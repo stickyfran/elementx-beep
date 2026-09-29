@@ -11,16 +11,20 @@ package io.element.android.features.messages.impl.timeline.components.event
 import android.text.SpannedString
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.features.beeperbridge.api.components.BeeperMessageActionButton
+import io.element.android.features.beeperbridge.api.components.BeeperMessageActionType
 import io.element.android.features.messages.impl.timeline.components.layout.ContentAvoidingLayout
 import io.element.android.features.messages.impl.timeline.components.layout.ContentAvoidingLayoutData
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
@@ -31,6 +35,7 @@ import io.element.android.libraries.androidutils.text.LinkifyHelper
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.utils.LocalUiTestMode
+import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.textcomposer.ElementRichTextEditorStyle
 import io.element.android.libraries.textcomposer.mentions.LocalMentionSpanUpdater
 import io.element.android.wysiwyg.compose.EditorStyledText
@@ -42,6 +47,8 @@ fun TimelineItemTextView(
     onLinkClick: (Link) -> Unit,
     onLinkLongClick: (Link) -> Unit,
     modifier: Modifier = Modifier,
+    senderId: UserId? = null,
+    roomName: String? = null,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit = {},
 ) {
     // The View <-> Compose interop is not working well with Compose UI tests (it loops indefinitely), so we skip it in the UI test mode.
@@ -58,15 +65,58 @@ fun TimelineItemTextView(
         LocalTextStyle provides textStyle
     ) {
         val text = getTextWithResolvedMentions(content)
-        Box(modifier.semantics { contentDescription = content.plainText }) {
-            EditorStyledText(
-                text = text,
-                onLinkClickedListener = onLinkClick,
-                onLinkLongClickedListener = onLinkLongClick,
-                style = ElementRichTextEditorStyle.textStyle(),
-                onTextLayout = ContentAvoidingLayout.measureLegacyLastTextLine(onContentLayoutChange = onContentLayoutChange),
-                releaseOnDetach = false,
-            )
+        val bodyText = content.body
+        val senderMxid = senderId?.value.orEmpty()
+
+        val isWhatsAppAction = remember(bodyText, senderMxid) {
+            val isExplicitWhatsApp = bodyText.contains("open it on the WhatsApp app", ignoreCase = true) ||
+                bodyText.contains("abrirlo en la aplicación de WhatsApp", ignoreCase = true) ||
+                bodyText.contains("abrirlo en WhatsApp", ignoreCase = true) ||
+                bodyText.contains("Incoming call. Use the WhatsApp app to answer", ignoreCase = true) ||
+                bodyText.contains("Use the WhatsApp app to answer", ignoreCase = true)
+            val isGenericViewOnce = bodyText.contains("view once", ignoreCase = true) ||
+                bodyText.contains("visualización única", ignoreCase = true) ||
+                bodyText.contains("vista única", ignoreCase = true)
+            isExplicitWhatsApp ||
+                (isGenericViewOnce && (senderMxid.contains("whatsapp", ignoreCase = true) || !senderMxid.contains("instagram", ignoreCase = true)))
+        }
+
+        val isInstagramAction = remember(bodyText, senderMxid) {
+            val isExplicitInstagram = bodyText.contains("open it on the Instagram app", ignoreCase = true) ||
+                bodyText.contains("abrirlo en la aplicación de Instagram", ignoreCase = true) ||
+                bodyText.contains("abrirlo en Instagram", ignoreCase = true) ||
+                bodyText.contains("not supported on this version of Instagram", ignoreCase = true) ||
+                bodyText.contains("no es compatible con esta versión de Instagram", ignoreCase = true)
+            val isGenericViewOnce = bodyText.contains("view once", ignoreCase = true) ||
+                bodyText.contains("visualización única", ignoreCase = true) ||
+                bodyText.contains("vista única", ignoreCase = true)
+            isExplicitInstagram || (isGenericViewOnce && senderMxid.contains("instagram", ignoreCase = true))
+        }
+
+        Column(modifier = modifier) {
+            Box(modifier = Modifier.semantics { contentDescription = content.plainText }) {
+                EditorStyledText(
+                    text = text,
+                    onLinkClickedListener = onLinkClick,
+                    onLinkLongClickedListener = onLinkLongClick,
+                    style = ElementRichTextEditorStyle.textStyle(),
+                    onTextLayout = ContentAvoidingLayout.measureLegacyLastTextLine(onContentLayoutChange = onContentLayoutChange),
+                    releaseOnDetach = false,
+                )
+            }
+            if (isWhatsAppAction) {
+                BeeperMessageActionButton(
+                    type = BeeperMessageActionType.WHATSAPP,
+                    senderMxid = senderMxid,
+                    roomName = roomName,
+                )
+            } else if (isInstagramAction) {
+                BeeperMessageActionButton(
+                    type = BeeperMessageActionType.INSTAGRAM,
+                    senderMxid = senderMxid,
+                    roomName = roomName,
+                )
+            }
         }
     }
 }

@@ -40,7 +40,6 @@ class DefaultBeeperSyncService @Inject constructor(
     private val beeperLabelsRepository: BeeperLabelsRepository,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
 ) : BeeperSyncService {
-
     private val _syncState = MutableStateFlow<BeeperSyncState>(BeeperSyncState.Idle)
     override val syncState: StateFlow<BeeperSyncState> = _syncState.asStateFlow()
 

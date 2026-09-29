@@ -35,6 +35,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -43,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val PAGE_SIZE = 250
@@ -63,18 +65,19 @@ class RoomListDataSource(
     private val analyticsService: AnalyticsService,
     private val beeperBridgeService: BeeperBridgeService,
 ) {
-    init {
-        observeNotificationSettings()
-        observeDateTimeChanges()
-        observeBeeperBridgeUpdates()
-    }
-
     private val roomList = roomListService.createRoomList(
         pageSize = PAGE_SIZE,
         source = RoomList.Source.All,
         coroutineScope = sessionCoroutineScope
     )
     private val _roomSummariesFlow = MutableSharedFlow<ImmutableList<RoomListRoomSummary>>(replay = 1)
+
+    init {
+        observeNotificationSettings()
+        observeDateTimeChanges()
+        observeBeeperBridgeUpdates()
+        launchIn(sessionCoroutineScope)
+    }
 
     private val lock = Mutex()
     private val diffCache = MutableListDiffCache<RoomListRoomSummary>()
@@ -93,10 +96,12 @@ class RoomListDataSource(
         }
     }
 
+    @OptIn(FlowPreview::class)
     fun launchIn(coroutineScope: CoroutineScope): Job {
         loadAllRooms()
         return roomList
             .summaries
+            .debounce(80.milliseconds)
             .onEach { roomSummaries ->
                 replaceWith(roomSummaries)
             }
@@ -161,10 +166,23 @@ class RoomListDataSource(
     private fun observeBeeperBridgeUpdates() {
         beeperBridgeService.cacheUpdates
             .debounce(0.3.seconds)
-            .onEach {
-                rebuildAllRoomSummaries()
+            .onEach { updatedRoomId ->
+                rebuildRoomSummary(updatedRoomId)
             }
             .launchIn(sessionCoroutineScope)
+    }
+
+    private suspend fun rebuildRoomSummary(updatedRoomId: String) = withContext(coroutineDispatchers.computation) {
+        lock.withLock {
+            val roomSummaries = roomList.summaries.replayCache.firstOrNull() ?: return@withLock
+            val index = diffCache.indices().firstOrNull { idx ->
+                diffCache.get(idx)?.roomId?.value == updatedRoomId
+            }
+            if (index != null) {
+                diffCache[index] = null
+                buildAndEmitAllRooms(roomSummaries, useCache = true)
+            }
+        }
     }
 
     private suspend fun replaceWith(roomSummaries: List<RoomSummary>) = withContext(coroutineDispatchers.computation) {
@@ -179,50 +197,24 @@ class RoomListDataSource(
     }
 
     private suspend fun buildAndEmitAllRooms(roomSummaries: List<RoomSummary>, useCache: Boolean = true) {
-        // Used to detect duplicates in the room list summaries - see comment below
-        data class CacheResult(val index: Int, val fromCache: Boolean)
-
-        val cachingResults = mutableMapOf<RoomId, MutableList<CacheResult>>()
+        val seenRoomIds = HashSet<RoomId>(diffCache.indices().count())
+        var hasDuplicates = false
 
         val roomListRoomSummaries = diffCache.indices().mapNotNull { index ->
-            if (useCache) {
-                diffCache.get(index)?.let { cachedItem ->
-                    // Add the cached item to the caching results
-                    val pairs = cachingResults.getOrDefault(cachedItem.roomId, mutableListOf())
-                    pairs.add(CacheResult(index, fromCache = true))
-                    cachingResults[cachedItem.roomId] = pairs
-                    cachedItem
-                } ?: run {
-                    roomSummaries.getOrNull(index)?.roomId?.let {
-                        // Add the non-cached item to the caching results
-                        val pairs = cachingResults.getOrDefault(it, mutableListOf())
-                        pairs.add(CacheResult(index, fromCache = false))
-                        cachingResults[it] = pairs
-                    }
-                    buildAndCacheItem(roomSummaries, index)
-                }
+            val item = if (useCache) {
+                diffCache.get(index) ?: buildAndCacheItem(roomSummaries, index)
             } else {
-                roomSummaries.getOrNull(index)?.roomId?.let {
-                    // Add the non-cached item to the caching results
-                    val pairs = cachingResults.getOrDefault(it, mutableListOf())
-                    pairs.add(CacheResult(index, fromCache = false))
-                    cachingResults[it] = pairs
-                }
                 buildAndCacheItem(roomSummaries, index)
             }
+            if (item != null) {
+                if (!seenRoomIds.add(item.roomId)) {
+                    hasDuplicates = true
+                }
+            }
+            item
         }
 
-        // TODO remove once https://github.com/element-hq/element-x-android/issues/5031 has been confirmed as fixed
-        val duplicates = cachingResults.filter { (_, operations) -> operations.size > 1 }
-        if (duplicates.isNotEmpty()) {
-            analyticsService.trackError(
-                IllegalStateException(
-                    "Found duplicates in room summaries after a local UI update: $duplicates. " +
-                        "This could be a race condition/caching issue of some kind"
-                )
-            )
-
-            // Remove duplicates before emitting the new values
+        if (hasDuplicates) {
             _roomSummariesFlow.emit(roomListRoomSummaries.distinctBy { it.roomId }.toImmutableList())
         } else {
             _roomSummariesFlow.emit(roomListRoomSummaries.toImmutableList())

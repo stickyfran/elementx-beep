@@ -235,6 +235,27 @@ fun RoomDetailsView(
                     )
                 }
             }
+            PreferenceCategory {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(id = CommonStrings.screen_room_details_ai_summary_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = stringResource(id = CommonStrings.screen_room_details_ai_summary_subtitle),
+                        )
+                    },
+                    onClick = {
+                        state.eventSink(RoomDetailsEvent.RequestAiSummary)
+                    },
+                    leadingContent = ListItemContent.Icon(
+                        iconSource = IconSource.Vector(CompoundIcons.Document())
+                    ),
+                )
+            }
             // Room content
             PreferenceCategory {
                 MediaGalleryItem(

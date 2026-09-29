@@ -46,8 +46,11 @@ class DefaultBeeperMergeRepository @Inject constructor(
     private val roomToMergeId = ConcurrentHashMap<String, String>()
 
     companion object {
-        const val ACCOUNT_DATA_KEY = "com.beeper.merged_contacts"
-        const val FALLBACK_ACCOUNT_DATA_KEY = "m.fluffybeep.merges"
+        const val ACCOUNT_DATA_KEY_CHATS = "com.beeper.merged_chats"
+        const val ACCOUNT_DATA_KEY_CONTACTS = "com.beeper.merged_contacts"
+        const val ACCOUNT_DATA_KEY_FALLBACK = "m.fluffybeep.merges"
+        const val ACCOUNT_DATA_KEY = ACCOUNT_DATA_KEY_CHATS
+        const val FALLBACK_ACCOUNT_DATA_KEY = ACCOUNT_DATA_KEY_FALLBACK
         private const val MILLIS_IN_SECOND = 1000L
     }
 
@@ -150,20 +153,24 @@ class DefaultBeeperMergeRepository @Inject constructor(
 
     override suspend fun syncFromRemote(): Result<Unit> {
         return runCatchingExceptions {
-            var remoteJson = matrixAccountDataService.getAccountData(ACCOUNT_DATA_KEY).getOrNull()
-            var remoteContacts = remoteJson?.let { parseContacts(it) }.orEmpty()
-            if (remoteContacts.isEmpty()) {
-                val fallbackJson = matrixAccountDataService.getAccountData(FALLBACK_ACCOUNT_DATA_KEY).getOrNull()
-                if (fallbackJson != null) {
-                    val fallbackContacts = parseContacts(fallbackJson)
-                    if (fallbackContacts.isNotEmpty()) {
-                        remoteContacts = fallbackContacts
-                        remoteJson = fallbackJson
+            val remoteContacts = mutableMapOf<String, MergedContact>()
+            val keys = listOf(
+                ACCOUNT_DATA_KEY_CHATS,
+                ACCOUNT_DATA_KEY_CONTACTS,
+                ACCOUNT_DATA_KEY_FALLBACK,
+            )
+            for (key in keys) {
+                val remoteJson = matrixAccountDataService.getAccountData(key).getOrNull()
+                if (!remoteJson.isNullOrBlank()) {
+                    val parsed = parseContacts(remoteJson)
+                    if (parsed.isNotEmpty()) {
+                        Timber.d("BeeperMergeRepository: Found %d merged contacts from key %s", parsed.size, key)
+                        remoteContacts.putAll(parsed)
                     }
                 }
             }
             if (remoteContacts.isNotEmpty()) {
-                Timber.d("BeeperMergeRepository: Synced %d merged contacts from remote", remoteContacts.size)
+                Timber.d("BeeperMergeRepository: Synced %d total merged contacts from remote", remoteContacts.size)
                 dataStore.edit { prefs ->
                     prefs[contactsKey] = serializeContacts(remoteContacts)
                 }
@@ -175,16 +182,17 @@ class DefaultBeeperMergeRepository @Inject constructor(
     }
 
     private suspend fun persistAndSync(contacts: Map<String, MergedContact>, deletedMergeId: String? = null) {
-        var remoteContacts = matrixAccountDataService.getAccountData(ACCOUNT_DATA_KEY).getOrNull()
-            ?.let { parseContacts(it) }
-            .orEmpty()
-        if (remoteContacts.isEmpty()) {
-            val fallbackJson = matrixAccountDataService.getAccountData(FALLBACK_ACCOUNT_DATA_KEY).getOrNull()
-            if (fallbackJson != null) {
-                val fallbackContacts = parseContacts(fallbackJson)
-                if (fallbackContacts.isNotEmpty()) {
-                    remoteContacts = fallbackContacts
-                }
+        val remoteContacts = mutableMapOf<String, MergedContact>()
+        val keys = listOf(
+            ACCOUNT_DATA_KEY_CHATS,
+            ACCOUNT_DATA_KEY_CONTACTS,
+            ACCOUNT_DATA_KEY_FALLBACK,
+        )
+        for (key in keys) {
+            val remoteJson = matrixAccountDataService.getAccountData(key).getOrNull()
+            if (!remoteJson.isNullOrBlank()) {
+                val parsed = parseContacts(remoteJson)
+                remoteContacts.putAll(parsed)
             }
         }
 
@@ -199,24 +207,37 @@ class DefaultBeeperMergeRepository @Inject constructor(
         dataStore.edit { prefs ->
             prefs[contactsKey] = jsonStr
         }
-        matrixAccountDataService.setAccountData(ACCOUNT_DATA_KEY, jsonStr)
-        matrixAccountDataService.setAccountData(FALLBACK_ACCOUNT_DATA_KEY, jsonStr)
+        matrixAccountDataService.setAccountData(ACCOUNT_DATA_KEY_CHATS, jsonStr)
+        matrixAccountDataService.setAccountData(ACCOUNT_DATA_KEY_CONTACTS, jsonStr)
+        matrixAccountDataService.setAccountData(ACCOUNT_DATA_KEY_FALLBACK, jsonStr)
     }
 
     private fun parseContacts(jsonStr: String): Map<String, MergedContact> {
         val result = mutableMapOf<String, MergedContact>()
-        if (jsonStr.isBlank() || jsonStr.trim() == "{}") return result
+        val trimmed = jsonStr.trim()
+        if (trimmed.isBlank() || trimmed == "{}" || trimmed == "[]") return result
         try {
-            val root = JSONObject(jsonStr)
+            if (trimmed.startsWith("[")) {
+                val arr = JSONArray(trimmed)
+                parseContactsFromArray(arr, result)
+                return result
+            }
+
+            val root = JSONObject(trimmed)
 
             // Format 1: Beeper / FluffyBeep standard: { "contacts": { "<id>": { ... } } }
             val contactsObj = root.optJSONObject("contacts")
+                ?: root.optJSONObject("merged_chats")
+                ?: root.optJSONObject("chats")
             if (contactsObj != null) {
                 parseContactsFromObject(contactsObj, result)
             }
 
             // Format 2: Fallback array: { "merges": [ { "id": "...", ... } ] }
             val mergesArray = root.optJSONArray("merges")
+                ?: root.optJSONArray("chats")
+                ?: root.optJSONArray("contacts")
+                ?: root.optJSONArray("merged_chats")
             if (mergesArray != null && result.isEmpty()) {
                 parseContactsFromArray(mergesArray, result)
             }
@@ -235,7 +256,7 @@ class DefaultBeeperMergeRepository @Inject constructor(
         val keys = objMap.keys()
         while (keys.hasNext()) {
             val mergeId = keys.next()
-            if (mergeId == "contacts" || mergeId == "merges" || mergeId.startsWith("_")) continue
+            if (mergeId == "contacts" || mergeId == "merges" || mergeId == "merged_chats" || mergeId == "chats" || mergeId.startsWith("_")) continue
             val obj = objMap.optJSONObject(mergeId) ?: continue
             val contact = parseSingleContact(mergeId, obj) ?: continue
             result[mergeId] = contact
@@ -245,19 +266,32 @@ class DefaultBeeperMergeRepository @Inject constructor(
     private fun parseContactsFromArray(arr: JSONArray, result: MutableMap<String, MergedContact>) {
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
-            val mergeId = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val mergeId = obj.optString("id").takeIf { it.isNotBlank() }
+                ?: obj.optString("merge_id").takeIf { it.isNotBlank() }
+                ?: obj.optString("mergeId").takeIf { it.isNotBlank() }
+                ?: "mc_${System.currentTimeMillis()}_$i"
             val contact = parseSingleContact(mergeId, obj) ?: continue
             result[mergeId] = contact
         }
     }
 
     private fun parseSingleContact(mergeId: String, obj: JSONObject): MergedContact? {
-        val rawName = obj.optString("displayName", "").ifEmpty { obj.optString("name", "") }
+        val rawName = obj.optString("displayName", "")
+            .ifEmpty { obj.optString("display_name", "") }
+            .ifEmpty { obj.optString("name", "") }
+            .ifEmpty { obj.optString("title", "") }
         val displayName = DisplayNameSanitizer.sanitize(rawName).ifEmpty { rawName }
-        val avatarMxc = obj.optString("avatarMxc").takeIf { it.isNotBlank() } ?: obj.optString("avatar_url").takeIf { it.isNotBlank() }
+        val avatarMxc = obj.optString("avatarMxc").takeIf { it.isNotBlank() }
+            ?: obj.optString("avatar_mxc").takeIf { it.isNotBlank() }
+            ?: obj.optString("avatar_url").takeIf { it.isNotBlank() }
+            ?: obj.optString("avatarUrl").takeIf { it.isNotBlank() }
 
         val roomIdsList = mutableListOf<String>()
-        val roomIdsArray = obj.optJSONArray("roomIds") ?: obj.optJSONArray("rooms")
+        val roomIdsArray = obj.optJSONArray("roomIds")
+            ?: obj.optJSONArray("room_ids")
+            ?: obj.optJSONArray("rooms")
+            ?: obj.optJSONArray("chats")
+            ?: obj.optJSONArray("chat_ids")
         if (roomIdsArray != null) {
             for (i in 0 until roomIdsArray.length()) {
                 val rId = roomIdsArray.optString(i)
@@ -270,9 +304,12 @@ class DefaultBeeperMergeRepository @Inject constructor(
         }
 
         val phoneContactId = obj.optString("phoneContactId").takeIf { it.isNotBlank() }
+            ?: obj.optString("phone_contact_id").takeIf { it.isNotBlank() }
         val customWhatsAppPhone = obj.optString("customWhatsAppPhone").takeIf { it.isNotBlank() }
+            ?: obj.optString("custom_whatsapp_phone").takeIf { it.isNotBlank() }
         val customInstagramHandle = obj.optString("customInstagramHandle").takeIf { it.isNotBlank() }
-        val createdAt = obj.optLong("createdAt", System.currentTimeMillis() / MILLIS_IN_SECOND)
+            ?: obj.optString("custom_instagram_handle").takeIf { it.isNotBlank() }
+        val createdAt = obj.optLong("createdAt", obj.optLong("created_at", System.currentTimeMillis() / MILLIS_IN_SECOND))
 
         return MergedContact(
             id = mergeId,

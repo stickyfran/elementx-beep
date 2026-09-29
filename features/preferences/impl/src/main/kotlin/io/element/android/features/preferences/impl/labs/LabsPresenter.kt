@@ -27,7 +27,9 @@ import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import androidx.compose.runtime.collectAsState
 import io.element.android.libraries.featureflag.ui.model.FeatureUiModel
+import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
 import io.element.android.services.toolbox.api.strings.StringProvider
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -38,6 +40,7 @@ class LabsPresenter(
     private val stringProvider: StringProvider,
     private val featureFlagService: FeatureFlagService,
     private val clearCacheUseCase: ClearCacheUseCase,
+    private val sessionPreferencesStore: SessionPreferencesStore,
 ) : Presenter<LabsState> {
     @Composable
     override fun present(): LabsState {
@@ -53,6 +56,13 @@ class LabsPresenter(
         }
         var isApplyingChanges by remember { mutableStateOf(false) }
         val featureUiModels = createUiModels(enabledFeatures)
+
+        val isManualReadReceiptsEnabled by sessionPreferencesStore.isManualReadReceiptsEnabled().collectAsState(initial = false)
+        val isShowManualReadBannerEnabled by sessionPreferencesStore.isShowManualReadBannerEnabled().collectAsState(initial = true)
+        val isShowManualReadBottomEnabled by sessionPreferencesStore.isShowManualReadBottomEnabled().collectAsState(initial = true)
+        val isShowManualReadInputBarEnabled by sessionPreferencesStore.isShowManualReadInputBarEnabled().collectAsState(initial = true)
+        val isHideNotEncryptedBadgeEnabled by sessionPreferencesStore.isHideNotEncryptedBadgeEnabled().collectAsState(initial = false)
+        val isFloatingAiButtonEnabled by sessionPreferencesStore.isFloatingAiButtonEnabled().collectAsState(initial = true)
 
         fun handleEvent(event: LabsEvents) {
             when (event) {
@@ -72,11 +82,35 @@ class LabsPresenter(
                         }
                     }
                 }
+                is LabsEvents.SetManualReadReceiptsEnabled -> coroutineScope.launch {
+                    sessionPreferencesStore.setManualReadReceiptsEnabled(event.isEnabled)
+                }
+                is LabsEvents.SetShowManualReadBanner -> coroutineScope.launch {
+                    sessionPreferencesStore.setShowManualReadBanner(event.isEnabled)
+                }
+                is LabsEvents.SetShowManualReadBottom -> coroutineScope.launch {
+                    sessionPreferencesStore.setShowManualReadBottom(event.isEnabled)
+                }
+                is LabsEvents.SetShowManualReadInputBar -> coroutineScope.launch {
+                    sessionPreferencesStore.setShowManualReadInputBar(event.isEnabled)
+                }
+                is LabsEvents.SetHideNotEncryptedBadgeEnabled -> coroutineScope.launch {
+                    sessionPreferencesStore.setHideNotEncryptedBadgeEnabled(event.isEnabled)
+                }
+                is LabsEvents.SetFloatingAiButtonEnabled -> coroutineScope.launch {
+                    sessionPreferencesStore.setFloatingAiButtonEnabled(event.isEnabled)
+                }
             }
         }
         return LabsState(
             features = featureUiModels,
             isApplyingChanges = isApplyingChanges,
+            isManualReadReceiptsEnabled = isManualReadReceiptsEnabled,
+            isShowManualReadBannerEnabled = isShowManualReadBannerEnabled,
+            isShowManualReadBottomEnabled = isShowManualReadBottomEnabled,
+            isShowManualReadInputBarEnabled = isShowManualReadInputBarEnabled,
+            isHideNotEncryptedBadgeEnabled = isHideNotEncryptedBadgeEnabled,
+            isFloatingAiButtonEnabled = isFloatingAiButtonEnabled,
             eventSink = ::handleEvent,
         )
     }

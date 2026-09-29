@@ -14,6 +14,7 @@ import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.log.logger.LoggerTag
 import io.element.android.libraries.core.meta.BuildMeta
+import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.history.PushHistoryService
 import io.element.android.libraries.push.impl.history.onDiagnosticPush
@@ -56,6 +57,7 @@ class DefaultPushHandler(
     private val syncPendingNotificationsRequestFactory: SyncPendingNotificationsRequestBuilder.Factory,
     resultProcessor: NotificationResultProcessor,
     private val dispatchers: CoroutineDispatchers,
+    private val sessionStore: io.element.android.libraries.sessionstorage.api.SessionStore,
 ) : PushHandler {
     init {
         resultProcessor.start()
@@ -112,7 +114,14 @@ class DefaultPushHandler(
                 Timber.tag(loggerTag.value).d("## handleInternal()")
             }
             // Get userId from client secret
-            val userId = pushClientSecret.getUserIdFromSecret(pushData.clientSecret)
+            var userId = pushClientSecret.getUserIdFromSecret(pushData.clientSecret)
+            if (userId == null) {
+                val sessions = sessionStore.getAllSessions()
+                if (sessions.isNotEmpty()) {
+                    userId = UserId(sessions.first().userId)
+                    Timber.d("Fallback: resolved userId $userId from sessionStore")
+                }
+            }
             if (userId == null) {
                 Timber.w("Unable to get userId from client secret")
                 pushHistoryService.onUnableToRetrieveSession(

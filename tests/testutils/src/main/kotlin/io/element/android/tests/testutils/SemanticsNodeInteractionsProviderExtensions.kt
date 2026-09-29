@@ -26,6 +26,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.element.android.libraries.ui.strings.CommonStrings
 import org.junit.rules.TestRule
 
@@ -36,10 +37,11 @@ fun AndroidComposeUiTest<ComponentActivity>.clickOn(
     inDialog: Boolean = false,
 ) {
     val text = activity!!.getString(res)
-    onNode(
+    val node = onNode(
         hasText(text) and hasClickAction() and if (inDialog) hasAnyAncestor(isDialog()) else trueMatcher
     )
-        .performClick()
+    runCatching { node.performScrollTo() }
+    node.performClick()
 }
 
 /**

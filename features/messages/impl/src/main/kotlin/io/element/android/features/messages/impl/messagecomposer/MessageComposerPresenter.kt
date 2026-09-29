@@ -10,6 +10,9 @@ package io.element.android.features.messages.impl.messagecomposer
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
@@ -31,6 +34,8 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.Composer
 import im.vector.app.features.analytics.plan.Interaction
+import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.features.contentscanner.api.ContentScannerService
 import io.element.android.features.location.api.LocationService
 import io.element.android.features.messages.impl.MessagesNavigator
@@ -47,12 +52,15 @@ import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.mimetype.MimeTypes
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
+import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
+import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.permalink.PermalinkBuilder
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.room.IntentionalMention
@@ -96,6 +104,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +117,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 import io.element.android.libraries.core.mimetype.MimeTypes.Any as AnyMimeTypes
 
@@ -142,6 +152,11 @@ class MessageComposerPresenter(
     private val featureFlagService: FeatureFlagService,
     private val contentScannerService: ContentScannerService,
     private val contentValidationCache: EventContentValidationCache,
+    private val beeperStickersRepository: io.element.android.features.beeperbridge.api.BeeperStickersRepository =
+        io.element.android.features.beeperbridge.api.FakeBeeperStickersRepository(),
+    @ApplicationContext private val context: Context,
+    private val matrixMediaLoader: MatrixMediaLoader,
+    private val beeperBridgeService: BeeperBridgeService,
 ) : Presenter<MessageComposerState> {
     @AssistedFactory
     interface Factory {
@@ -211,10 +226,17 @@ class MessageComposerPresenter(
             mutableStateOf(false)
         }
         var showAttachmentSourcePicker: Boolean by remember { mutableStateOf(false) }
+        var showStickerPicker: Boolean by remember { mutableStateOf(false) }
+        val stickers by remember {
+            beeperStickersRepository.getStickersFlow()
+        }.collectAsState(initial = persistentListOf())
 
         val sendTypingNotifications by remember {
             sessionPreferencesStore.isSendTypingNotificationsEnabled()
         }.collectAsState(initial = true)
+
+        var lastTypingSentTime by remember { mutableStateOf(0L) }
+        var lastTypingState by remember { mutableStateOf(false) }
 
         LaunchedEffect(cameraPermissionState.permissionGranted) {
             if (cameraPermissionState.permissionGranted) {
@@ -233,19 +255,24 @@ class MessageComposerPresenter(
         DisposableEffect(Unit) {
             // Declare that the user is not typing anymore when the composer is disposed
             onDispose {
-                sessionCoroutineScope.launch {
-                    if (sendTypingNotifications) {
-                        room.typingNotice(false)
+                if (lastTypingState) {
+                    lastTypingState = false
+                    sessionCoroutineScope.launch {
+                        if (sendTypingNotifications) {
+                            room.typingNotice(false)
+                        }
                     }
                 }
             }
         }
 
+        val isHideNotEncryptedBadge by sessionPreferencesStore.isHideNotEncryptedBadgeEnabled().collectAsState(initial = false)
+        val isEncrypted = if (isHideNotEncryptedBadge) null else (roomInfo.isEncrypted == true)
         val textEditorState by rememberUpdatedState(
             if (showTextFormatting) {
-                TextEditorState.Rich(richTextEditorState, roomInfo.isEncrypted == true)
+                TextEditorState.Rich(richTextEditorState, isEncrypted)
             } else {
-                TextEditorState.Markdown(markdownTextEditorState, roomInfo.isEncrypted == true)
+                TextEditorState.Markdown(markdownTextEditorState, isEncrypted)
             }
         )
 
@@ -275,6 +302,12 @@ class MessageComposerPresenter(
                     }
                 }
                 is MessageComposerEvent.SendMessage -> {
+                    if (lastTypingState) {
+                        lastTypingState = false
+                        localCoroutineScope.launch {
+                            room.typingNotice(false)
+                        }
+                    }
                     sessionCoroutineScope.sendMessage(
                         markdownTextEditorState = markdownTextEditorState,
                         richTextEditorState = richTextEditorState,
@@ -304,6 +337,72 @@ class MessageComposerPresenter(
                     showAttachmentSourcePicker = true
                 }
                 MessageComposerEvent.DismissAttachmentMenu -> showAttachmentSourcePicker = false
+                MessageComposerEvent.PickAttachmentSource.Stickers -> {
+                    showAttachmentSourcePicker = false
+                    showStickerPicker = true
+                }
+                is MessageComposerEvent.ToggleStickerPicker -> {
+                    showStickerPicker = event.show
+                }
+                is MessageComposerEvent.SendSticker -> localCoroutineScope.launch {
+                    val isInstagram = beeperBridgeService.getNetworkForRoom(room.roomId.value) == BeeperNetwork.INSTAGRAM ||
+                        room.roomId.value.contains("instagram")
+                    if (isInstagram) {
+                        try {
+                            val mediaSource = MediaSource(url = event.sticker.url)
+                            val byteArray = matrixMediaLoader.loadMediaContent(mediaSource).getOrThrow()
+                            val inReplyToEventId = (messageComposerContext.composerMode as? MessageComposerMode.Reply)?.eventId
+                            if (event.sticker.mimeType == "image/gif") {
+                                val tempFile = File.createTempFile("sticker_", ".gif", context.cacheDir)
+                                try {
+                                    tempFile.writeBytes(byteArray)
+                                    sendMedia(
+                                        uri = Uri.fromFile(tempFile),
+                                        mimeType = "image/gif",
+                                        inReplyToEventId = inReplyToEventId,
+                                    )
+                                    resetComposerModeAfterAttaching()
+                                    return@launch
+                                } finally {
+                                    tempFile.delete()
+                                }
+                            } else {
+                                val bitmap = BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
+                                if (bitmap != null) {
+                                    val tempFile = File.createTempFile("sticker_", ".png", context.cacheDir)
+                                    try {
+                                        tempFile.outputStream().use { out ->
+                                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                                        }
+                                        sendMedia(
+                                            uri = Uri.fromFile(tempFile),
+                                            mimeType = "image/png",
+                                            inReplyToEventId = inReplyToEventId,
+                                        )
+                                        resetComposerModeAfterAttaching()
+                                        return@launch
+                                    } finally {
+                                        tempFile.delete()
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Timber.e(e, "Failed to send Instagram sticker as image, falling back to raw sticker")
+                        }
+                    }
+
+                    val infoObj = org.json.JSONObject().apply {
+                        event.sticker.width?.let { put("w", it) }
+                        event.sticker.height?.let { put("h", it) }
+                        put("mimetype", event.sticker.mimeType ?: "image/webp")
+                    }
+                    val stickerObj = org.json.JSONObject().apply {
+                        put("body", event.sticker.body)
+                        put("info", infoObj)
+                        put("url", event.sticker.url)
+                    }
+                    room.sendRaw("m.sticker", stickerObj.toString())
+                }
                 MessageComposerEvent.PickAttachmentSource.FromGallery -> localCoroutineScope.launch {
                     showAttachmentSourcePicker = false
                     if (isSendGalleryMessagesEnabled) {
@@ -355,8 +454,23 @@ class MessageComposerPresenter(
                 }
                 is MessageComposerEvent.TypingNotice -> {
                     if (sendTypingNotifications) {
-                        localCoroutineScope.launch {
-                            room.typingNotice(event.isTyping)
+                        val now = System.currentTimeMillis()
+                        if (event.isTyping) {
+                            if (!lastTypingState || now - lastTypingSentTime > 4000L) {
+                                lastTypingState = true
+                                lastTypingSentTime = now
+                                localCoroutineScope.launch {
+                                    room.typingNotice(true)
+                                }
+                            }
+                        } else {
+                            if (lastTypingState) {
+                                lastTypingState = false
+                                lastTypingSentTime = now
+                                localCoroutineScope.launch {
+                                    room.typingNotice(false)
+                                }
+                            }
                         }
                     }
                 }
@@ -426,6 +540,8 @@ class MessageComposerPresenter(
             isFullScreen = isFullScreen.value,
             mode = messageComposerContext.composerMode,
             showAttachmentSourcePicker = showAttachmentSourcePicker,
+            showStickerPicker = showStickerPicker,
+            stickers = stickers.toImmutableList(),
             showTextFormatting = showTextFormatting,
             canShareLocation = canShareLocation.value,
             suggestions = suggestions.toImmutableList(),
@@ -594,13 +710,17 @@ class MessageComposerPresenter(
         val roomInfo = room.info()
         val roomMembers = room.membersStateFlow.value
 
-        notificationConversationService.onSendMessage(
-            sessionId = room.sessionId,
-            roomId = roomInfo.id,
-            roomName = roomInfo.name,
-            roomIsDirect = roomInfo.isDm,
-            roomAvatarUrl = roomInfo.avatarUrl ?: roomMembers.getDirectRoomMember(roomInfo = roomInfo, sessionId = room.sessionId)?.avatarUrl,
-        )
+        sessionCoroutineScope.launch(Dispatchers.IO) {
+            runCatchingExceptions {
+                notificationConversationService.onSendMessage(
+                    sessionId = room.sessionId,
+                    roomId = roomInfo.id,
+                    roomName = roomInfo.name,
+                    roomIsDirect = roomInfo.isDm,
+                    roomAvatarUrl = roomInfo.avatarUrl ?: roomMembers.getDirectRoomMember(roomInfo = roomInfo, sessionId = room.sessionId)?.avatarUrl,
+                )
+            }
+        }
 
         analyticsService.capture(
             Composer(
@@ -875,11 +995,15 @@ class MessageComposerPresenter(
         fromEdit: Boolean,
     ) {
         // Use the volatile draft only when coming from edit mode otherwise.
-        val draft = draftService.loadDraft(
-            roomId = room.roomId,
-            threadRoot = threadRoot,
-            isVolatile = true
-        ).takeIf { fromEdit }
+        val draft = if (fromEdit) {
+            draftService.loadDraft(
+                roomId = room.roomId,
+                threadRoot = threadRoot,
+                isVolatile = true
+            )
+        } else {
+            null
+        }
         if (draft != null) {
             applyDraft(draft, markdownTextEditorState, richTextEditorState)
         } else {

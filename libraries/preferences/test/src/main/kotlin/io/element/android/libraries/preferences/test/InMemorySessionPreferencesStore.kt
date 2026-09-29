@@ -26,6 +26,8 @@ class InMemorySessionPreferencesStore(
     isShowManualReadBannerEnabled: Boolean = true,
     isShowManualReadBottomEnabled: Boolean = true,
     isShowManualReadInputBarEnabled: Boolean = true,
+    isHideNotEncryptedBadgeEnabled: Boolean = false,
+    isFloatingAiButtonEnabled: Boolean = true,
 ) : SessionPreferencesStore {
     private val isSharePresenceEnabled = MutableStateFlow(isSharePresenceEnabled)
     private val isSendPublicReadReceiptsEnabled = MutableStateFlow(isSendPublicReadReceiptsEnabled)
@@ -39,6 +41,8 @@ class InMemorySessionPreferencesStore(
     private val isShowManualReadBannerEnabled = MutableStateFlow(isShowManualReadBannerEnabled)
     private val isShowManualReadBottomEnabled = MutableStateFlow(isShowManualReadBottomEnabled)
     private val isShowManualReadInputBarEnabled = MutableStateFlow(isShowManualReadInputBarEnabled)
+    private val isHideNotEncryptedBadgeEnabled = MutableStateFlow(isHideNotEncryptedBadgeEnabled)
+    private val isFloatingAiButtonEnabled = MutableStateFlow(isFloatingAiButtonEnabled)
     var clearCallCount = 0
         private set
 
@@ -115,6 +119,18 @@ class InMemorySessionPreferencesStore(
     }
 
     override fun isShowManualReadInputBarEnabled(): Flow<Boolean> = isShowManualReadInputBarEnabled
+
+    override suspend fun setHideNotEncryptedBadgeEnabled(enabled: Boolean) {
+        isHideNotEncryptedBadgeEnabled.tryEmit(enabled)
+    }
+
+    override fun isHideNotEncryptedBadgeEnabled(): Flow<Boolean> = isHideNotEncryptedBadgeEnabled
+
+    override suspend fun setFloatingAiButtonEnabled(enabled: Boolean) {
+        isFloatingAiButtonEnabled.tryEmit(enabled)
+    }
+
+    override fun isFloatingAiButtonEnabled(): Flow<Boolean> = isFloatingAiButtonEnabled
 
     override suspend fun clear() {
         clearCallCount++

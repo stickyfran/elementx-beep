@@ -58,6 +58,7 @@ dependencies {
     implementation(projects.libraries.troubleshoot.api)
     implementation(projects.libraries.workmanager.api)
     implementation(projects.features.announcement.api)
+    implementation(projects.features.beeperbridge.api)
     implementation(projects.features.call.api)
     implementation(projects.features.enterprise.api)
     implementation(projects.features.lockscreen.api)

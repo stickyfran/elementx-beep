@@ -40,6 +40,7 @@ class DefaultTextPillificationHelper(
 ) : TextPillificationHelper {
     @Suppress("LoopWithTooManyJumpStatements")
     override fun pillify(text: CharSequence, pillifyPermalinks: Boolean): CharSequence {
+        if (text.isEmpty()) return text
         return SpannableStringBuilder(text).apply {
             pillifyMatrixPatterns(this)
             if (pillifyPermalinks) {

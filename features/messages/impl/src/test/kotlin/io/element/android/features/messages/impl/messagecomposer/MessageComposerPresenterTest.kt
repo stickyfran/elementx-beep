@@ -10,6 +10,7 @@
 
 package io.element.android.features.messages.impl.messagecomposer
 
+import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.remember
 import app.cash.molecule.RecompositionMode
@@ -19,6 +20,10 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Composer
 import im.vector.app.features.analytics.plan.Interaction
+import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperNetwork
+import io.element.android.features.beeperbridge.api.BeeperSticker
+import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
 import io.element.android.features.location.api.LocationService
 import io.element.android.features.location.test.FakeLocationService
 import io.element.android.features.messages.impl.FakeMessagesNavigator
@@ -40,6 +45,7 @@ import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.media.ImageInfo
+import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.VideoInfo
 import io.element.android.libraries.matrix.api.permalink.PermalinkBuilder
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
@@ -66,6 +72,7 @@ import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.A_USER_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID_3
 import io.element.android.libraries.matrix.test.A_USER_ID_4
+import io.element.android.libraries.matrix.test.media.FakeMatrixMediaLoader
 import io.element.android.libraries.matrix.test.media.FakeMediaUploadHandler
 import io.element.android.libraries.matrix.test.permalink.FakePermalinkBuilder
 import io.element.android.libraries.matrix.test.permalink.FakePermalinkParser
@@ -122,6 +129,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import uniffi.wysiwyg_composer.MentionsState
 import java.io.File
 
@@ -1577,6 +1585,65 @@ class MessageComposerPresenterTest : RobolectricTest() {
         }
     }
 
+    @Test
+    fun `send sticker in normal room sends raw m-sticker`() = runTest {
+        var sentEventType: String? = null
+        val room = FakeJoinedRoom().apply {
+            sendRawResult = { eventType, _ ->
+                sentEventType = eventType
+                Result.success(Unit)
+            }
+        }
+        val presenter = createPresenter(room = room)
+        presenter.test {
+            val state = awaitFirstItem()
+            val sticker = BeeperSticker(
+                id = "1",
+                url = "mxc://example.com/sticker1",
+                body = "sticker_1",
+                mimeType = "image/webp",
+            )
+            state.eventSink(MessageComposerEvent.SendSticker(sticker))
+            advanceUntilIdle()
+            assertThat(sentEventType).isEqualTo("m.sticker")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `send sticker in instagram room converts and sends as image`() = runTest {
+        val fakeBridgeService = FakeBeeperBridgeService().apply {
+            networkToReturn = BeeperNetwork.INSTAGRAM
+        }
+        val onePixelPngBytes = android.util.Base64.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            android.util.Base64.DEFAULT
+        )
+        val customMediaLoader = object : MatrixMediaLoader by FakeMatrixMediaLoader() {
+            override suspend fun loadMediaContent(source: io.element.android.libraries.matrix.api.media.MediaSource): Result<ByteArray> {
+                return Result.success(onePixelPngBytes)
+            }
+        }
+        val presenter = createPresenter(
+            beeperBridgeService = fakeBridgeService,
+            matrixMediaLoader = customMediaLoader,
+        )
+        presenter.test {
+            val state = awaitFirstItem()
+            val sticker = BeeperSticker(
+                id = "1",
+                url = "mxc://example.com/sticker1",
+                body = "sticker_1",
+                mimeType = "image/webp",
+            )
+            val preProcessorInitialCount = mediaPreProcessor.processCallCount
+            state.eventSink(MessageComposerEvent.SendSticker(sticker))
+            advanceUntilIdle()
+            assertThat(mediaPreProcessor.processCallCount).isEqualTo(preProcessorInitialCount + 1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private suspend fun ReceiveTurbine<MessageComposerState>.backToNormalMode(state: MessageComposerState, skipCount: Int = 0): MessageComposerState {
         state.eventSink.invoke(MessageComposerEvent.CloseSpecialMode)
         skipItems(skipCount)
@@ -1611,6 +1678,9 @@ class MessageComposerPresenterTest : RobolectricTest() {
         threadRoot: ThreadId? = null,
         slashCommandService: SlashCommandService = FakeSlashCommandService(),
         featureFlagService: FakeFeatureFlagService = FakeFeatureFlagService(),
+        context: Context = RuntimeEnvironment.getApplication() as Context,
+        matrixMediaLoader: MatrixMediaLoader = FakeMatrixMediaLoader(),
+        beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
     ) = MessageComposerPresenter(
         navigator = navigator,
         sessionCoroutineScope = this,
@@ -1652,6 +1722,9 @@ class MessageComposerPresenterTest : RobolectricTest() {
         featureFlagService = featureFlagService,
         contentScannerService = { _, _, _ -> },
         contentValidationCache = InMemoryEventContentValidationCache(),
+        context = context,
+        matrixMediaLoader = matrixMediaLoader,
+        beeperBridgeService = beeperBridgeService,
     ).apply {
         isTesting = true
         showTextFormatting = isRichTextEditorEnabled

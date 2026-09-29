@@ -76,6 +76,8 @@ fun TimelineItemEventContentView(
     onLinkLongClick: (Link) -> Unit,
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
+    senderId: io.element.android.libraries.matrix.api.core.UserId? = null,
+    roomName: String? = null,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit = {},
 ) {
     val hideMediaContent = remember(eventId, timelineProtectionState.protectionState) {
@@ -143,6 +145,8 @@ fun TimelineItemEventContentView(
                     content = content,
                     onLinkClick = onLinkClick,
                     onLinkLongClick = onLinkLongClick,
+                    senderId = senderId,
+                    roomName = roomName,
                     onContentLayoutChange = calculatedOnContentLayoutChange,
                 )
                 is TimelineItemUnknownContent -> TimelineItemUnknownView(

@@ -21,6 +21,8 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.Interaction
+import io.element.android.features.beeperbridge.api.AiSummaryScope
+import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
 import io.element.android.features.knockrequests.api.KnockRequestPermissions
 import io.element.android.features.knockrequests.api.knockRequestPermissions
 import io.element.android.features.leaveroom.api.LeaveRoomEvent
@@ -77,6 +79,7 @@ class RoomDetailsPresenter(
     private val appPreferencesStore: AppPreferencesStore,
     private val sessionPreferencesStore: SessionPreferencesStore,
     private val notificationCleaner: NotificationCleaner,
+    private val beeperAiSummaryService: BeeperAiSummaryService,
 ) : Presenter<RoomDetailsState> {
     @AssistedFactory
     interface Factory {
@@ -172,6 +175,16 @@ class RoomDetailsPresenter(
                 }
                 is RoomDetailsEvent.MarkAsRead -> scope.markAsRead()
                 is RoomDetailsEvent.MarkAsUnread -> scope.markAsUnread()
+                RoomDetailsEvent.RequestAiSummary -> {
+                    scope.launch {
+                        beeperAiSummaryService.generateSummary(
+                            roomId = room.roomId.value,
+                            roomName = roomName,
+                            scope = AiSummaryScope.ALL,
+                        )
+                    }
+                    navigator.onDone()
+                }
             }
         }
 

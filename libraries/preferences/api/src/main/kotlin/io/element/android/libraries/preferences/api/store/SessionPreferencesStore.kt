@@ -48,5 +48,13 @@ interface SessionPreferencesStore {
     suspend fun setShowManualReadInputBar(enabled: Boolean)
     fun isShowManualReadInputBarEnabled(): Flow<Boolean>
 
+    // Hide unencrypted warning
+    suspend fun setHideNotEncryptedBadgeEnabled(enabled: Boolean)
+    fun isHideNotEncryptedBadgeEnabled(): Flow<Boolean>
+
+    // Floating AI button
+    suspend fun setFloatingAiButtonEnabled(enabled: Boolean)
+    fun isFloatingAiButtonEnabled(): Flow<Boolean>
+
     suspend fun clear()
 }

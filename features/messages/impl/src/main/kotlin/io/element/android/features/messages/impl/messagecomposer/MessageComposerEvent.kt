@@ -28,8 +28,11 @@ sealed interface MessageComposerEvent {
         data object VideoFromCamera : PickAttachmentSource
         data object Location : PickAttachmentSource
         data object Poll : PickAttachmentSource
+        data object Stickers : PickAttachmentSource
     }
 
+    data class ToggleStickerPicker(val show: Boolean) : MessageComposerEvent
+    data class SendSticker(val sticker: io.element.android.features.beeperbridge.api.BeeperSticker) : MessageComposerEvent
     data class ToggleTextFormatting(val enabled: Boolean) : MessageComposerEvent
     data class Error(val error: Throwable) : MessageComposerEvent
     data class TypingNotice(val isTyping: Boolean) : MessageComposerEvent

@@ -22,6 +22,7 @@ import kotlin.reflect.KClass
 @DependencyGraph(AppScope::class)
 interface AppGraph : NodeFactoriesBindings {
     val sessionGraphFactory: SessionGraph.Factory
+    val beeperAppLauncher: io.element.android.features.beeperbridge.api.BeeperAppLauncher
 
     @Multibinds
     val workerProviders:

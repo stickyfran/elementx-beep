@@ -184,6 +184,7 @@ internal fun aRoomListRoomSummary(
     isTombstoned: Boolean = false,
     isSpace: Boolean = false,
     dmUserStatus: DisplayedStatus? = null,
+    latestEventTimestamp: Long? = 0L,
 ) = RoomListRoomSummary(
     id = id,
     roomId = RoomId(id),
@@ -193,6 +194,7 @@ internal fun aRoomListRoomSummary(
     numberOfUnreadNotifications = numberOfUnreadNotifications,
     isMarkedUnread = isMarkedUnread,
     timestamp = timestamp,
+    latestEventTimestamp = latestEventTimestamp,
     latestEvent = latestEvent,
     avatarData = avatarData,
     userDefinedNotificationMode = notificationMode,

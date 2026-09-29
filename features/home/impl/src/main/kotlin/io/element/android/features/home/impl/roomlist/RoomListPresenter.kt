@@ -409,7 +409,6 @@ class RoomListPresenter(
         spaceId: io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId,
         labels: List<io.element.android.features.beeperbridge.api.BeeperLabel>,
     ): List<RoomListRoomSummary> {
-        timber.log.Timber.d("BeeperBridge: filterRoomsForSpace IN with ${rooms.size} rooms, spaceId: ${spaceId.javaClass.simpleName}")
         val result = when (spaceId) {
             is io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.AllChats -> {
                 val hiddenRoomIds = beeperLabelsRepository.getHiddenRoomIds()
@@ -441,7 +440,6 @@ class RoomListPresenter(
                 rooms
             }
         }
-        timber.log.Timber.d("BeeperBridge: filterRoomsForSpace OUT with ${result.size} rooms")
         return result
     }
 
@@ -458,7 +456,9 @@ class RoomListPresenter(
             }
         }
 
+        val roomsById = rooms.associateBy { it.id }
         val processedContacts = mutableSetOf<String>()
+        val roomOrder = rooms.withIndex().associate { it.value.id to it.index }
         val result = mutableListOf<RoomListRoomSummary>()
 
         for (room in rooms) {
@@ -467,8 +467,18 @@ class RoomListPresenter(
                 result.add(room)
             } else {
                 if (processedContacts.add(contact.id)) {
-                    val siblingRooms = rooms.filter { contact.roomIds.contains(it.id) }
-                    val primaryRoom = siblingRooms.firstOrNull() ?: room
+                    val siblingRooms = contact.roomIds.mapNotNull { roomsById[it] }
+                    // Prioritize sibling rooms with unread notifications/messages, then by recency (latest timestamp)
+                    val primaryRoom = siblingRooms.maxWithOrNull(
+                        compareBy<RoomListRoomSummary> {
+                            it.isHighlighted || it.numberOfUnreadNotifications > 0 || it.numberOfUnreadMessages > 0 || it.isMarkedUnread
+                        }.thenBy {
+                            it.latestEventTimestamp ?: 0L
+                        }.thenBy {
+                            -(roomOrder[it.id] ?: Int.MAX_VALUE)
+                        }
+                    ) ?: room
+
                     val totalUnreadMessages = siblingRooms.sumOf { it.numberOfUnreadMessages }
                     val totalUnreadMentions = siblingRooms.sumOf { it.numberOfUnreadMentions }
                     val totalUnreadNotifications = siblingRooms.sumOf { it.numberOfUnreadNotifications }
@@ -491,8 +501,17 @@ class RoomListPresenter(
                         allNetworks.toImmutableList()
                     }
 
+                    val avatarData = if (contact.avatarMxc != null) {
+                        primaryRoom.avatarData.copy(url = contact.avatarMxc, name = contact.displayName.ifEmpty { primaryRoom.name })
+                    } else if (contact.displayName.isNotEmpty()) {
+                        primaryRoom.avatarData.copy(name = contact.displayName)
+                    } else {
+                        primaryRoom.avatarData
+                    }
+
                     val mergedSummary = primaryRoom.copy(
                         name = contact.displayName.ifEmpty { primaryRoom.name },
+                        avatarData = avatarData,
                         numberOfUnreadMessages = totalUnreadMessages,
                         numberOfUnreadMentions = totalUnreadMentions,
                         numberOfUnreadNotifications = totalUnreadNotifications,

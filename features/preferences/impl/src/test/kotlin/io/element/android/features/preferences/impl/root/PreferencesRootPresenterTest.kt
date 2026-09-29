@@ -258,7 +258,7 @@ class PreferencesRootPresenterTest {
     }
 
     @Test
-    fun `present - labs can't be shown if all feature flags in labs are finished`() = runTest {
+    fun `present - labs is always shown because manual read receipts is in labs`() = runTest {
         createPresenter(
             featureFlagService = FakeFeatureFlagService(
                 getAvailableFeaturesResult = { _, _ ->
@@ -270,8 +270,7 @@ class PreferencesRootPresenterTest {
                 accountManagementUrlResult = { Result.success(null) },
             ),
         ).test {
-            skipItems(1)
-            assertThat(awaitItem().showLabsItem).isFalse()
+            assertThat(awaitItem().showLabsItem).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }

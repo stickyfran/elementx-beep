@@ -165,6 +165,25 @@ class DefaultNotifiableEventResolver(
                     senderDisambiguatedDisplayName = senderDisambiguatedDisplayName,
                     hasImageUri = imageUriString != null,
                 )
+                val isWhatsAppCall = messageBody != null && (
+                    messageBody.contains("Incoming call. Use the WhatsApp app to answer", ignoreCase = true) ||
+                    messageBody.contains("Use the WhatsApp app to answer", ignoreCase = true) ||
+                    (messageBody.contains("Llamada entrante", ignoreCase = true) && messageBody.contains("WhatsApp", ignoreCase = true))
+                )
+                if (isWhatsAppCall) {
+                    val eventAge = kotlin.math.abs(System.currentTimeMillis() - this.timestamp)
+                    if (eventAge < 45_000L) {
+                        Timber.tag(
+                            loggerTag.value
+                        ).i("DefaultNotifiableEventResolver: Incoming WhatsApp call detected. Waking screen and launching WhatsApp...")
+                        io.element.android.features.beeperbridge.api.BeeperAppLauncher.launchWhatsApp(
+                            context = context,
+                            senderMxid = content.senderId.value,
+                            roomName = roomDisplayName,
+                            wakeScreen = true,
+                        )
+                    }
+                }
                 val notifiableMessageEvent = buildNotifiableMessageEvent(
                     sessionId = userId,
                     senderId = content.senderId,

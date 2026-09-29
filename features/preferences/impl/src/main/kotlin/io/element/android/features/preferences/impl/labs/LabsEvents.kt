@@ -12,4 +12,10 @@ import io.element.android.libraries.featureflag.ui.model.FeatureUiModel
 
 sealed interface LabsEvents {
     data class ToggleFeature(val feature: FeatureUiModel) : LabsEvents
+    data class SetManualReadReceiptsEnabled(val isEnabled: Boolean) : LabsEvents
+    data class SetShowManualReadBanner(val isEnabled: Boolean) : LabsEvents
+    data class SetShowManualReadBottom(val isEnabled: Boolean) : LabsEvents
+    data class SetShowManualReadInputBar(val isEnabled: Boolean) : LabsEvents
+    data class SetHideNotEncryptedBadgeEnabled(val isEnabled: Boolean) : LabsEvents
+    data class SetFloatingAiButtonEnabled(val isEnabled: Boolean) : LabsEvents
 }

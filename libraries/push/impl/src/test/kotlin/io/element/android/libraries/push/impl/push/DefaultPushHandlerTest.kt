@@ -231,6 +231,7 @@ class DefaultPushHandlerTest {
             stop = {},
         ),
         dispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
+        sessionStore: io.element.android.libraries.sessionstorage.api.SessionStore = io.element.android.libraries.sessionstorage.test.InMemorySessionStore(),
     ): DefaultPushHandler {
         return DefaultPushHandler(
             incrementPushDataStore = object : IncrementPushDataStore {
@@ -252,6 +253,7 @@ class DefaultPushHandlerTest {
                 FakeSyncPendingNotificationsRequestBuilder()
             },
             dispatchers = dispatchers,
+            sessionStore = sessionStore,
         )
     }
 }

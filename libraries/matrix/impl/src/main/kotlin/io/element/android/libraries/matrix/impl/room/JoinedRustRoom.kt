@@ -153,11 +153,15 @@ class JoinedRustRoom(
 
     override val liveTimeline = liveInnerTimeline.map(mode = Timeline.Mode.Live)
 
-    override val threadsListService: ThreadsListService = RustThreadsListService(
-        inner = innerRoom.threadListService(),
-        contentMapper = TimelineEventContentMapper(),
-        roomCoroutineScope = roomCoroutineScope,
-    )
+    private val _threadsListService = lazy {
+        RustThreadsListService(
+            inner = innerRoom.threadListService(),
+            contentMapper = TimelineEventContentMapper(),
+            roomCoroutineScope = roomCoroutineScope,
+        )
+    }
+    override val threadsListService: ThreadsListService
+        get() = _threadsListService.value
 
     override val syncUpdateFlow = flow {
         var counter = 0L
@@ -562,12 +566,20 @@ class JoinedRustRoom(
         }
     }
 
+    override suspend fun sendRaw(eventType: String, content: String): Result<Unit> = withContext(roomDispatcher) {
+        runCatchingExceptions {
+            innerRoom.sendRaw(eventType, content)
+        }
+    }
+
     override fun close() = destroy()
 
     override fun destroy() {
         baseRoom.destroy()
         liveTimeline.close()
-        threadsListService.destroy()
+        if (_threadsListService.isInitialized()) {
+            _threadsListService.value.destroy()
+        }
         Timber.d("Room $roomId destroyed")
     }
 

@@ -219,4 +219,9 @@ interface JoinedRoom : BaseRoom {
      * the user's display name across all of their rooms.
      */
     suspend fun setOwnMemberDisplayName(displayName: String): Result<Unit>
+
+    /**
+     * Send a raw event with eventType and JSON content.
+     */
+    suspend fun sendRaw(eventType: String, content: String): Result<Unit>
 }

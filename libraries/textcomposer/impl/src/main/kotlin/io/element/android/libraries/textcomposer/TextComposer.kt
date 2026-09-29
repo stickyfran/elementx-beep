@@ -118,6 +118,7 @@ fun TextComposer(
     onSendMessage: () -> Unit,
     onResetComposerMode: () -> Unit,
     onAddAttachment: () -> Unit,
+    onStickersClick: (() -> Unit)? = null,
     onDismissTextFormatting: () -> Unit,
     onVoiceRecorderEvent: (VoiceMessageRecorderEvent) -> Unit,
     onVoicePlayerEvent: (VoiceMessagePlayerEvent) -> Unit,
@@ -406,6 +407,7 @@ fun TextComposer(
             endButtonParams = endButtonParams,
             voiceRecording = voiceRecording,
             onAddAttachment = onAddAttachment,
+            onStickersClick = onStickersClick,
             onDeleteVoiceMessage = onDeleteVoiceMessage,
             onVoiceRecorderEvent = onVoiceRecorderEvent,
             onResetComposerMode = onResetComposerMode,
@@ -456,6 +458,7 @@ private fun StandardLayout(
     voiceRecording: @Composable () -> Unit,
     endButtonParams: EndButtonParams,
     onAddAttachment: () -> Unit,
+    onStickersClick: (() -> Unit)? = null,
     onDeleteVoiceMessage: () -> Unit,
     onVoiceRecorderEvent: (VoiceMessageRecorderEvent) -> Unit,
     onResetComposerMode: () -> Unit,
@@ -514,6 +517,26 @@ private fun StandardLayout(
                                 is VoiceMessageState.Recording ->
                                     VoiceMessageDeleteButtonIcon(enabled = true)
                             }
+                        }
+                    }
+
+                    if (voiceMessageState is VoiceMessageState.Idle && onStickersClick != null) {
+                        IconButton(
+                            modifier = Modifier
+                                .padding(top = 5.dp, bottom = 5.dp, end = endPadding)
+                                .size(48.dp),
+                            onClick = onStickersClick,
+                        ) {
+                            Icon(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .size(30.dp)
+                                    .background(ElementTheme.colors.bgSubtleSecondary)
+                                    .padding(5.dp),
+                                imageVector = CompoundIcons.Favourite(),
+                                contentDescription = "Stickers",
+                                tint = ElementTheme.colors.iconPrimary,
+                            )
                         }
                     }
                 }

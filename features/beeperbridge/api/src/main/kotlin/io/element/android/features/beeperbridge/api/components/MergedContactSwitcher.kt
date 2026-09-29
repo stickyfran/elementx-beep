@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.element.android.features.beeperbridge.api.DisplayNameSanitizer
 import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
 import kotlinx.collections.immutable.ImmutableList
@@ -154,8 +155,10 @@ fun MergedContactSwitcher(
 
                     Spacer(modifier = Modifier.width(6.dp))
 
+                    val rawName = channel.displayName ?: network.displayName
+                    val sanitizedName = DisplayNameSanitizer.sanitize(rawName).ifEmpty { rawName }
                     Text(
-                        text = channel.displayName ?: network.displayName,
+                        text = sanitizedName,
                         fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) Color(colorHex) else MaterialTheme.colorScheme.onSurface

@@ -76,7 +76,12 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.beeperbridge.api.AiSummaryState
+import io.element.android.features.beeperbridge.api.components.AiChatBottomSheet
+import io.element.android.features.beeperbridge.api.components.AiSummaryCard
+import io.element.android.features.beeperbridge.api.components.AiSummaryScopeDialog
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureView
+import io.element.android.features.messages.impl.timeline.components.FloatingAiSummaryButton
 import io.element.android.features.messages.impl.timeline.components.FloatingDateBadgeOverlay
 import io.element.android.features.messages.impl.timeline.components.ManualReadButton
 import io.element.android.features.messages.impl.timeline.components.TimelineItemRow
@@ -116,6 +121,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -189,18 +195,32 @@ fun TimelineView(
         state.eventSink(TimelineEvent.LoadMore(Timeline.PaginationDirection.BACKWARDS))
     }
 
-    // Animate alpha when timeline is first displayed, to avoid flashes or glitching when viewing rooms
-    AnimatedVisibility(visible = true, enter = fadeIn()) {
-        Box(modifier) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(nestedScrollConnection)
-                    .testTag(TestTags.timeline),
+    var showAiChatBottomSheet by remember { mutableStateOf(false) }
+
+    Box(modifier) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScrollConnection)
+                .testTag(TestTags.timeline),
                 state = lazyListState,
                 reverseLayout = true,
                 contentPadding = PaddingValues(top = 64.dp, bottom = 8.dp),
             ) {
+                val shouldShowSummaryCard = when (val aiState = state.aiSummaryState) {
+                    is AiSummaryState.Idle -> false
+                    is AiSummaryState.Success -> !aiState.isDismissedFromTimeline && aiState.summary.isNotBlank()
+                    is AiSummaryState.Loading, is AiSummaryState.Error -> true
+                }
+                if (shouldShowSummaryCard) {
+                    item(key = "ai_summary_card") {
+                        AiSummaryCard(
+                            state = state.aiSummaryState,
+                            onDismiss = { state.eventSink(TimelineEvent.DismissAiSummary) },
+                            onOpenChat = { showAiChatBottomSheet = true },
+                        )
+                    }
+                }
                 if (state.canShowManualReadBottom) {
                     item(key = "manual_read_bottom_item") {
                         ManualReadBottomButton(
@@ -245,6 +265,8 @@ fun TimelineView(
             )
 
             TimelinePrefetchingHelper(
+                isLive = state.isLive,
+                hasItems = state.timelineItems.isNotEmpty(),
                 lazyListState = lazyListState,
                 prefetch = ::prefetchMoreItems
             )
@@ -262,6 +284,8 @@ fun TimelineView(
                 hasUnreadMessages = state.hasUnreadMessages,
                 isManualReadReceiptsEnabled = state.isManualReadReceiptsEnabled,
                 isShowManualReadInputBarEnabled = state.isShowManualReadInputBarEnabled,
+                isFloatingAiButtonEnabled = state.isFloatingAiButtonEnabled,
+                onAiSummaryClick = { showAiChatBottomSheet = true },
                 onScrollFinishAt = ::onScrollFinishAt,
                 onJumpToLive = ::onJumpToLive,
                 onFocusEventRender = ::onFocusEventRender,
@@ -276,11 +300,28 @@ fun TimelineView(
                 topOffset = floatingDateTopOffset,
             )
         }
-    }
 
     ResolveVerifiedUserSendFailureView(state = state.resolveVerifiedUserSendFailureState)
 
     MessageShieldDialog(state)
+
+    if (showAiChatBottomSheet) {
+        AiChatBottomSheet(
+            state = state.aiSummaryState,
+            onSelectScope = { scope ->
+                state.eventSink(TimelineEvent.RequestAiSummary(scope))
+            },
+            onAskFollowUp = { query ->
+                state.eventSink(TimelineEvent.AskAiFollowUp(query))
+            },
+            onClearHistory = {
+                state.eventSink(TimelineEvent.ClearAiHistory)
+            },
+            onDismiss = {
+                showAiChatBottomSheet = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -294,12 +335,14 @@ private fun MessageShieldDialog(state: TimelineState) {
 
 @Composable
 private fun TimelinePrefetchingHelper(
+    isLive: Boolean,
+    hasItems: Boolean,
     lazyListState: LazyListState,
     prefetch: () -> Unit,
 ) {
     val latestPrefetch by rememberUpdatedState(prefetch)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hasItems, isLive) {
         // We're using snapshot flows for these because using `LaunchedEffect` with `derivedState` doesn't seem to be responsive enough
         val firstVisibleItemIndexFlow = snapshotFlow { lazyListState.firstVisibleItemIndex }
         val layoutInfoFlow = snapshotFlow { lazyListState.layoutInfo }
@@ -317,7 +360,11 @@ private fun TimelinePrefetchingHelper(
 
         // If we have no timeline items, we need to back paginate to load some messages. This usually happens on all timelines except for live ones.
         // This automatic pagination was previously done by the SDK, and we received a `Reset` update, but now we need to do it ourselves.
-        val isEmptyTimelineFlow = layoutInfoFlow.map { it.totalItemsCount == 0 }
+        val isEmptyTimelineFlow = if (hasItems) {
+            flowOf(false)
+        } else {
+            layoutInfoFlow.map { it.totalItemsCount == 0 }
+        }
 
         combine(
             isCloseToStartOfLoadedTimelineFlow.distinctUntilChanged(),
@@ -350,6 +397,8 @@ private fun BoxScope.TimelineScrollHelper(
     hasUnreadMessages: Boolean,
     isManualReadReceiptsEnabled: Boolean,
     isShowManualReadInputBarEnabled: Boolean,
+    isFloatingAiButtonEnabled: Boolean,
+    onAiSummaryClick: () -> Unit,
     onScrollFinishAt: (Int) -> Unit,
     onJumpToLive: () -> Unit,
     onFocusEventRender: () -> Unit,
@@ -458,6 +507,14 @@ private fun BoxScope.TimelineScrollHelper(
         val isManualReadButtonVisible = isManualReadReceiptsEnabled &&
             isShowManualReadInputBarEnabled &&
             (hasUnreadMessages || jumpToUnread != JumpToUnreadState.Hidden)
+
+        val isAiSummaryButtonVisible = isFloatingAiButtonEnabled
+
+        FloatingAiSummaryButton(
+            isVisible = isAiSummaryButtonVisible,
+            onClick = onAiSummaryClick,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
 
         ManualReadButton(
             isVisible = isManualReadButtonVisible,

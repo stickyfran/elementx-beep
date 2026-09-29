@@ -9,18 +9,29 @@ package io.element.android.features.beeperbridge.api
 
 object DisplayNameSanitizer {
     private val phoneSuffixRegex = Regex("""\s*\(?\+{1,2}[0-9\s.\-]+\)?$""")
+    private val networkSuffixRegex = Regex(
+        """\s*\((?:whatsapp|instagram|telegram|signal|discord|facebook(?: messenger)?|messenger|slack|google chat|google messages|twitter|x|sms|imessage|android sms)\)\s*$""",
+        RegexOption.IGNORE_CASE
+    )
     private val hasLettersRegex = Regex("""\p{L}""")
 
     /**
-     * Sanitizes display names by removing trailing phone numbers or artifacts (e.g. "Name (+549...)" -> "Name"),
+     * Sanitizes display names by removing trailing phone numbers or network tags (e.g. "Name (+549...)" -> "Name", "Name (WhatsApp)" -> "Name"),
      * while preserving bare phone numbers (e.g. "+54911...") for unsaved contacts.
      */
     fun sanitize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val trimmed = raw.trim()
-        val cleaned = trimmed.replace(phoneSuffixRegex, "").trim()
-        if (cleaned.isNotEmpty() && hasLettersRegex.containsMatchIn(cleaned)) {
-            return cleaned.replace("++", "+")
+        var current = trimmed
+        var changed = true
+        while (changed) {
+            val prev = current
+            current = current.replace(networkSuffixRegex, "").trim()
+            current = current.replace(phoneSuffixRegex, "").trim()
+            changed = current != prev
+        }
+        if (current.isNotEmpty() && hasLettersRegex.containsMatchIn(current)) {
+            return current.replace("++", "+")
         }
         return trimmed.replace("++", "+")
     }

@@ -49,7 +49,92 @@ object SimplePlayerModule {
     @Provides
     fun simplePlayerProvider(
         @ApplicationContext context: Context,
-    ): SimplePlayer = DefaultSimplePlayer(ExoPlayer.Builder(context).build())
+    ): SimplePlayer = LazySimplePlayer(context)
+}
+
+/**
+ * Lazy implementation of [SimplePlayer] that defers creating the media3 [ExoPlayer]
+ * until media is actually prepared or played.
+ * This prevents blocking the main thread for 50-80ms on room entry.
+ */
+class LazySimplePlayer(
+    private val context: Context,
+) : SimplePlayer {
+    private var player: Player? = null
+    private val listeners = mutableListOf<SimplePlayer.Listener>()
+
+    private fun getOrCreatePlayer(): Player {
+        val p = player
+        if (p != null) return p
+        val newPlayer = ExoPlayer.Builder(context).build()
+        for (listener in listeners) {
+            newPlayer.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) = listener.onIsPlayingChanged(isPlaying)
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = listener.onMediaItemTransition(mediaItem)
+                override fun onPlaybackStateChanged(playbackState: Int) = listener.onPlaybackStateChanged(playbackState)
+            })
+        }
+        player = newPlayer
+        return newPlayer
+    }
+
+    override fun addListener(listener: SimplePlayer.Listener) {
+        listeners.add(listener)
+        player?.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = listener.onIsPlayingChanged(isPlaying)
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = listener.onMediaItemTransition(mediaItem)
+            override fun onPlaybackStateChanged(playbackState: Int) = listener.onPlaybackStateChanged(playbackState)
+        })
+    }
+
+    override val currentPosition: Long
+        get() = player?.currentPosition ?: 0L
+
+    override val playbackState: Int
+        get() = player?.playbackState ?: Player.STATE_IDLE
+
+    override val duration: Long
+        get() = player?.duration ?: 0L
+
+    override fun clearMediaItems() {
+        player?.clearMediaItems()
+    }
+
+    override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
+        getOrCreatePlayer().setMediaItem(mediaItem, startPositionMs)
+    }
+
+    override fun getCurrentMediaItem(): MediaItem? = player?.currentMediaItem
+
+    override fun prepare() {
+        getOrCreatePlayer().prepare()
+    }
+
+    override fun play() {
+        getOrCreatePlayer().play()
+    }
+
+    override fun isPlaying(): Boolean = player?.isPlaying ?: false
+
+    override fun pause() {
+        player?.pause()
+    }
+
+    override fun seekTo(positionMs: Long) {
+        getOrCreatePlayer().seekTo(positionMs)
+    }
+
+    override fun setPlaybackSpeed(speed: Float) {
+        player?.let { p ->
+            p.setPlaybackParameters(p.playbackParameters.withSpeed(speed))
+        }
+    }
+
+    override fun release() {
+        player?.release()
+        player = null
+        listeners.clear()
+    }
 }
 
 /**

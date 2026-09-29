@@ -21,4 +21,3 @@ interface BeeperLabelsRepository {
     fun isSpacesTabVisibleFlow(): Flow<Boolean>
     suspend fun setSpacesTabVisible(visible: Boolean)
 }
-

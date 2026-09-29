@@ -19,4 +19,3 @@ interface BeeperBridgeService {
     suspend fun refreshRoomData(roomId: String)
     suspend fun syncDirectChats(): Result<Unit>
 }
-

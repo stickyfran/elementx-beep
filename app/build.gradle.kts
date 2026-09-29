@@ -250,6 +250,7 @@ dependencies {
         implementation(projects.appicon.element)
     }
     allFeaturesImpl(project)
+    implementation(projects.features.beeperbridge.api)
     implementation(projects.features.migration.api)
     implementation(projects.appnav)
     implementation(projects.appconfig)

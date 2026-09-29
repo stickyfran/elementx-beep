@@ -105,6 +105,7 @@ internal fun MessageComposerView(
         showTextFormatting = state.showTextFormatting,
         onResetComposerMode = ::onCloseSpecialMode,
         onAddAttachment = ::onAddAttachment,
+        onStickersClick = { state.eventSink(MessageComposerEvent.ToggleStickerPicker(true)) },
         onDismissTextFormatting = ::onDismissTextFormatting,
         onVoiceRecorderEvent = onVoiceRecorderEvent,
         onVoicePlayerEvent = onVoicePlayerEvent,
@@ -117,6 +118,18 @@ internal fun MessageComposerView(
         onTyping = ::onTyping,
         onSelectRichContent = ::sendUri,
     )
+
+    if (state.showStickerPicker) {
+        StickerPickerBottomSheet(
+            stickers = state.stickers,
+            onStickerSelected = { sticker ->
+                state.eventSink(MessageComposerEvent.SendSticker(sticker))
+            },
+            onDismiss = {
+                state.eventSink(MessageComposerEvent.ToggleStickerPicker(false))
+            }
+        )
+    }
 
     AsyncActionView(
         async = state.slashCommandAction,

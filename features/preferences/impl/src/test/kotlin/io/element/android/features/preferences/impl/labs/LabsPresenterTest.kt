@@ -22,6 +22,9 @@ import io.element.android.tests.testutils.test
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
+import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
+
 class LabsPresenterTest {
     @Test
     fun `present - ensures features are displayed in the correct order`() = runTest {
@@ -107,14 +110,33 @@ class LabsPresenterTest {
         }
     }
 
+    @Test
+    fun `present - toggle manual read receipts updates session preferences`() = runTest {
+        val preferencesStore = InMemorySessionPreferencesStore()
+        createLabsPresenter(
+            sessionPreferencesStore = preferencesStore,
+        ).test {
+            val initialItem = awaitItem()
+            assertThat(initialItem.isManualReadReceiptsEnabled).isFalse()
+            initialItem.eventSink(LabsEvents.SetManualReadReceiptsEnabled(true))
+            assertThat(awaitItem().isManualReadReceiptsEnabled).isTrue()
+            initialItem.eventSink(LabsEvents.SetShowManualReadBanner(false))
+            assertThat(awaitItem().isShowManualReadBannerEnabled).isFalse()
+            initialItem.eventSink(LabsEvents.SetHideNotEncryptedBadgeEnabled(true))
+            assertThat(awaitItem().isHideNotEncryptedBadgeEnabled).isTrue()
+        }
+    }
+
     private fun createLabsPresenter(
         getAvailableFeaturesResult: (Boolean, Boolean) -> List<Feature> = { _, _ -> emptyList() },
         clearCacheUseCase: ClearCacheUseCase = FakeClearCacheUseCase(),
+        sessionPreferencesStore: SessionPreferencesStore = InMemorySessionPreferencesStore(),
     ): LabsPresenter {
         return LabsPresenter(
             stringProvider = FakeStringProvider(),
             featureFlagService = FakeFeatureFlagService(getAvailableFeaturesResult = getAvailableFeaturesResult),
             clearCacheUseCase = clearCacheUseCase,
+            sessionPreferencesStore = sessionPreferencesStore,
         )
     }
 }

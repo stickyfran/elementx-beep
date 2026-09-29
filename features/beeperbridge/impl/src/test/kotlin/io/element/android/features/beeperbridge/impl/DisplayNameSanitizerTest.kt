@@ -19,6 +19,14 @@ class DisplayNameSanitizerTest {
     }
 
     @Test
+    fun `strips network suffixes in parentheses from contact name`() {
+        assertThat(DisplayNameSanitizer.sanitize("Franco Musco (WhatsApp)")).isEqualTo("Franco Musco")
+        assertThat(DisplayNameSanitizer.sanitize("Franco Musco (Instagram)")).isEqualTo("Franco Musco")
+        assertThat(DisplayNameSanitizer.sanitize("Franco Musco (Telegram)")).isEqualTo("Franco Musco")
+        assertThat(DisplayNameSanitizer.sanitize("Franco Musco (WhatsApp) (+5491127536793)")).isEqualTo("Franco Musco")
+    }
+
+    @Test
     fun `strips phone number without parentheses from contact name`() {
         val result = DisplayNameSanitizer.sanitize("Juan Perez +5491112345678")
         assertThat(result).isEqualTo("Juan Perez")

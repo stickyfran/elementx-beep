@@ -37,6 +37,7 @@ import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.ModalBottomSheet
 import io.element.android.libraries.designsystem.theme.components.Text
+import io.element.android.libraries.ui.strings.CommonStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,6 +141,13 @@ private fun AttachmentSourcePickerMenu(
             },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Polls())),
             headlineContent = { Text(stringResource(R.string.screen_room_attachment_source_poll)) },
+        )
+        ListItem(
+            modifier = Modifier.clickable {
+                state.eventSink(MessageComposerEvent.PickAttachmentSource.Stickers)
+            },
+            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Favourite())),
+            headlineContent = { Text(stringResource(CommonStrings.stickers_title)) },
         )
         if (enableTextFormatting) {
             ListItem(

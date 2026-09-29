@@ -12,6 +12,8 @@ import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.beeperbridge.api.BeeperBridgeService
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
+import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
+import io.element.android.features.beeperbridge.test.FakeBeeperAiSummaryService
 import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
 import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
@@ -1552,6 +1554,43 @@ class TimelinePresenterTest {
         }
     }
 
+    @Test
+    fun `present - AI summary events update state and service`() = runTest {
+        val fakeAiService = FakeBeeperAiSummaryService()
+        val presenter = createTimelinePresenter(
+            beeperAiSummaryService = fakeAiService,
+        )
+        presenter.test {
+            val initialState = awaitFirstItem()
+            assertThat(initialState.aiSummaryState).isEqualTo(io.element.android.features.beeperbridge.api.AiSummaryState.Idle)
+
+            initialState.eventSink(TimelineEvent.RequestAiSummary(io.element.android.features.beeperbridge.api.AiSummaryScope.WEEK))
+            advanceUntilIdle()
+
+            val stateWithSummary = awaitItem()
+            assertThat(stateWithSummary.aiSummaryState).isInstanceOf(io.element.android.features.beeperbridge.api.AiSummaryState.Success::class.java)
+
+            initialState.eventSink(TimelineEvent.AskAiFollowUp("¿Quién organizó la fiesta?"))
+            advanceUntilIdle()
+
+            val stateWithFollowUp = awaitItem()
+            val success = stateWithFollowUp.aiSummaryState as io.element.android.features.beeperbridge.api.AiSummaryState.Success
+            assertThat(success.conversation).hasSize(2)
+
+            initialState.eventSink(TimelineEvent.DismissAiSummary)
+            advanceUntilIdle()
+            val stateDismissed = awaitItem()
+            assertThat((stateDismissed.aiSummaryState as io.element.android.features.beeperbridge.api.AiSummaryState.Success).isDismissedFromTimeline).isTrue()
+
+            initialState.eventSink(TimelineEvent.ClearAiHistory)
+            advanceUntilIdle()
+            val stateCleared = awaitItem()
+            assertThat(stateCleared.aiSummaryState).isEqualTo(io.element.android.features.beeperbridge.api.AiSummaryState.Idle)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private suspend fun <T> ReceiveTurbine<T>.awaitFirstItem(): T {
         return awaitItem()
     }
@@ -1595,6 +1634,7 @@ class TimelinePresenterTest {
         timelineProtectionPresenter: Presenter<TimelineProtectionState> = { aTimelineProtectionState() },
         beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
         beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
+        beeperAiSummaryService: BeeperAiSummaryService = FakeBeeperAiSummaryService(),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -1618,6 +1658,7 @@ class TimelinePresenterTest {
             timelineProtectionPresenter = timelineProtectionPresenter,
             beeperMergeRepository = beeperMergeRepository,
             beeperBridgeService = beeperBridgeService,
+            beeperAiSummaryService = beeperAiSummaryService,
         )
     }
 }

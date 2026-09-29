@@ -10,6 +10,7 @@ package io.element.android.features.home.impl
 
 import io.element.android.features.beeperbridge.api.BeeperLabel
 import io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId
+import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.roomlist.RoomListState
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
@@ -31,6 +32,7 @@ data class HomeState(
     val selectedVirtualSpaceId: VirtualSpaceId = VirtualSpaceId.AllChats,
     val beeperLabels: ImmutableList<BeeperLabel> = persistentListOf(),
     val showSpacesTab: Boolean = false,
+    val allRooms: ImmutableList<RoomListRoomSummary> = persistentListOf(),
     val roomListState: RoomListState,
     val homeSpacesState: HomeSpacesState,
     val snackbarMessage: SnackbarMessage?,

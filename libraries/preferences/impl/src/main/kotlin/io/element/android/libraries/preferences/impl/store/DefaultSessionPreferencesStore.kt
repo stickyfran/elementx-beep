@@ -51,6 +51,8 @@ class DefaultSessionPreferencesStore(
     private val showManualReadBannerKey = booleanPreferencesKey("manualReadShowBanner")
     private val showManualReadBottomKey = booleanPreferencesKey("manualReadShowBottom")
     private val showManualReadInputBarKey = booleanPreferencesKey("manualReadShowInputBar")
+    private val hideNotEncryptedBadgeKey = booleanPreferencesKey("hideNotEncryptedBadge")
+    private val floatingAiButtonKey = booleanPreferencesKey("floatingAiButton")
 
     private val dataStoreFile = storeFile(context, sessionId)
     private val store = PreferenceDataStoreFactory.create(
@@ -109,6 +111,12 @@ class DefaultSessionPreferencesStore(
 
     override suspend fun setShowManualReadInputBar(enabled: Boolean) = update(showManualReadInputBarKey, enabled)
     override fun isShowManualReadInputBarEnabled(): Flow<Boolean> = get(showManualReadInputBarKey) { true }
+
+    override suspend fun setHideNotEncryptedBadgeEnabled(enabled: Boolean) = update(hideNotEncryptedBadgeKey, enabled)
+    override fun isHideNotEncryptedBadgeEnabled(): Flow<Boolean> = get(hideNotEncryptedBadgeKey) { false }
+
+    override suspend fun setFloatingAiButtonEnabled(enabled: Boolean) = update(floatingAiButtonKey, enabled)
+    override fun isFloatingAiButtonEnabled(): Flow<Boolean> = get(floatingAiButtonKey) { true }
 
     override suspend fun clear() {
         dataStoreFile.safeDelete()

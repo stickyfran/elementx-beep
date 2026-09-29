@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.impl.timeline
 
+import io.element.android.features.beeperbridge.api.AiSummaryScope
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.libraries.matrix.api.core.EventId
@@ -25,6 +26,10 @@ sealed interface TimelineEvent {
     data object OnFocusEventRender : TimelineEvent
     data object JumpToLive : TimelineEvent
     data class SwitchMergedRoom(val roomId: RoomId) : TimelineEvent
+    data class RequestAiSummary(val scope: AiSummaryScope) : TimelineEvent
+    data class AskAiFollowUp(val query: String) : TimelineEvent
+    data object DismissAiSummary : TimelineEvent
+    data object ClearAiHistory : TimelineEvent
 
     data object HideShieldDialog : TimelineEvent
 

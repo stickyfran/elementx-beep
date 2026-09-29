@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -121,9 +122,29 @@ class HomePresenter(
                         )
                     }
                 }
+                is HomeEvent.UpdateLabelContacts -> coroutineState.launch {
+                    val labels = beeperLabelsRepository.getLabels()
+                    val label = labels.find { it.id == event.labelId } ?: return@launch
+                    beeperLabelsRepository.saveLabel(label.copy(roomIds = event.roomIds))
+                }
+                is HomeEvent.DeleteLabel -> coroutineState.launch {
+                    beeperLabelsRepository.deleteLabel(event.labelId)
+                    virtualSpacesProvider.selectSpace(io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.AllChats)
+                }
             }
         }
 
+        val allRoomsFromDataSource by roomListDataSource?.roomSummariesFlow?.collectAsState(initial = persistentListOf())
+            ?: remember { mutableStateOf(persistentListOf()) }
+        val allRooms = remember(allRoomsFromDataSource, roomListState.contentState) {
+            if (allRoomsFromDataSource.isNotEmpty()) {
+                allRoomsFromDataSource
+            } else if (roomListState.contentState is io.element.android.features.home.impl.roomlist.RoomListContentState.Rooms) {
+                roomListState.contentState.summaries
+            } else {
+                persistentListOf()
+            }
+        }
         val beeperSyncState by beeperSyncService.syncState.collectAsState()
         val snackbarMessage by snackbarDispatcher.collectSnackbarMessageAsState()
         return HomeState(
@@ -134,6 +155,7 @@ class HomePresenter(
             selectedVirtualSpaceId = selectedVirtualSpaceId,
             beeperLabels = beeperLabels,
             showSpacesTab = showSpacesTab,
+            allRooms = allRooms,
             roomListState = roomListState,
             homeSpacesState = homeSpacesState,
             snackbarMessage = snackbarMessage,

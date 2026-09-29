@@ -48,15 +48,17 @@ class PinnedMessagesBannerPresenter(
 
         var currentPinnedMessageIndex by rememberSaveable { mutableIntStateOf(-1) }
 
-        PinnedMessagesBannerItemsEffect(
-            onItemsChange = { newItems ->
-                val pinnedMessageCount = newItems.dataOrNull().orEmpty().size
-                if (currentPinnedMessageIndex >= pinnedMessageCount || currentPinnedMessageIndex < 0) {
-                    currentPinnedMessageIndex = pinnedMessageCount - 1
-                }
-                pinnedItems.value = newItems
-            },
-        )
+        if (expectedPinnedMessagesCount > 0) {
+            PinnedMessagesBannerItemsEffect(
+                onItemsChange = { newItems ->
+                    val pinnedMessageCount = newItems.dataOrNull().orEmpty().size
+                    if (currentPinnedMessageIndex >= pinnedMessageCount || currentPinnedMessageIndex < 0) {
+                        currentPinnedMessageIndex = pinnedMessageCount - 1
+                    }
+                    pinnedItems.value = newItems
+                },
+            )
+        }
 
         fun handleEvent(event: PinnedMessagesBannerEvent) {
             when (event) {

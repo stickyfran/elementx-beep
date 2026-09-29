@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline
 
 import androidx.compose.runtime.Immutable
+import io.element.android.features.beeperbridge.api.AiSummaryState
 import io.element.android.features.beeperbridge.api.components.MergedChannelItem
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
@@ -42,6 +43,8 @@ data class TimelineState(
     val isShowManualReadBottomEnabled: Boolean,
     val isShowManualReadInputBarEnabled: Boolean,
     val mergedChannels: ImmutableList<MergedChannelItem>,
+    val aiSummaryState: AiSummaryState = AiSummaryState.Idle,
+    val isFloatingAiButtonEnabled: Boolean = true,
     val eventSink: (TimelineEvent) -> Unit,
 ) {
     private val lastTimelineEvent = timelineItems.firstOrNull { it is TimelineItem.Event } as? TimelineItem.Event
@@ -94,6 +97,8 @@ data class TimelineRoomInfo(
     val pinnedEventIds: ImmutableList<EventId>,
     val typingNotificationState: TypingNotificationState,
     val predecessorRoom: PredecessorRoom?,
+    val isManualReadReceiptsEnabled: Boolean = false,
+    val isShowManualReadBannerEnabled: Boolean = true,
 )
 
 /**

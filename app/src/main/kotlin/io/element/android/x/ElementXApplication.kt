@@ -39,6 +39,8 @@ class ElementXApplication : Application(), DependencyInjectionGraphOwner, Config
         }
 
         logApplicationInfo(this)
+        // Eagerly instantiate BeeperAppLauncher so static BeeperAppLauncher.current is initialized
+        graph.beeperAppLauncher
 
         // Disable the strict offset check for anchored draggable components, as it can cause issues with bottom sheets.
         // Remove once https://issuetracker.google.com/issues/477038695 is fixed.

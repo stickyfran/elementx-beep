@@ -91,11 +91,17 @@ class DefaultPushService(
     override suspend fun ensurePusherIsRegistered(matrixClient: MatrixClient): Result<Unit> {
         val verificationStatus = matrixClient.sessionVerificationService.sessionVerifiedStatus.first()
         if (verificationStatus != SessionVerifiedStatus.Verified) {
-            return Result.failure<Unit>(PusherRegistrationFailure.AccountNotVerified())
-                .also { Timber.w("Account is not verified") }
+            Timber.w("Account is not verified, but proceeding with pusher registration for Beeper bridge notifications")
         }
         Timber.d("Ensure pusher is registered")
-        val currentPushProvider = getCurrentPushProvider(matrixClient.sessionId)
+        var currentPushProvider = getCurrentPushProvider(matrixClient.sessionId)
+        val unifiedPushProvider = pushProviders.find { it.name == "UnifiedPush" }
+        if ((currentPushProvider == null || currentPushProvider.name == "Firebase") &&
+            unifiedPushProvider != null && unifiedPushProvider.getDistributors().isNotEmpty()) {
+            Timber.d("UnifiedPush distributor found (${unifiedPushProvider.getDistributors().first().name}), prioritizing UnifiedPush")
+            currentPushProvider = unifiedPushProvider
+            selectPushProvider(matrixClient.sessionId, unifiedPushProvider)
+        }
         val result = if (currentPushProvider == null) {
             Timber.d("Register with the first available push provider with at least one distributor")
             val pushProvider = getAvailablePushProviders()

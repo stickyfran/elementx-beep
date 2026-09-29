@@ -8,14 +8,19 @@
 
 package io.element.android.features.home.impl.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -103,6 +108,7 @@ fun HomeTopBar(
     spaceFiltersState: SpaceFiltersState,
     onSyncClick: () -> Unit = {},
     isSyncing: Boolean = false,
+    onLabelEditClick: ((io.element.android.features.beeperbridge.api.BeeperLabel) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -113,34 +119,53 @@ fun HomeTopBar(
                 )
                 .statusBarsPadding(),
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
+                containerColor = ElementTheme.colors.bgCanvasDefault,
+                scrolledContainerColor = ElementTheme.colors.bgCanvasDefault,
             ),
             title = {
+                val currentLabel = if (selectedVirtualSpaceId is io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace) {
+                    beeperLabels.find { it.id == selectedVirtualSpaceId.labelId }
+                } else null
+
                 val displayTitle = when (selectedNavigationItem) {
                     HomeNavigationBarItem.Chats -> {
                         when {
                             spaceFiltersState is SpaceFiltersState.Selected -> spaceFiltersState.selectedFilter.spaceRoom.displayName
-                            selectedVirtualSpaceId is io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace -> {
-                                val label = beeperLabels.find { it.id == selectedVirtualSpaceId.labelId }
-                                if (label != null) {
-                                    if (label.emoji != null) "${label.emoji} ${label.title}" else label.title
-                                } else {
-                                    stringResource(selectedNavigationItem.labelRes)
-                                }
+                            currentLabel != null -> {
+                                if (currentLabel.emoji != null) "${currentLabel.emoji} ${currentLabel.title}" else currentLabel.title
                             }
                             else -> stringResource(selectedNavigationItem.labelRes)
                         }
                     }
                     HomeNavigationBarItem.Spaces -> stringResource(selectedNavigationItem.labelRes)
                 }
-                Text(
-                    modifier = Modifier.semantics {
-                        heading()
-                    },
-                    style = ElementTheme.typography.aliasScreenTitle,
-                    text = displayTitle,
-                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = if (currentLabel != null && onLabelEditClick != null) {
+                        Modifier
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                            .clickable { onLabelEditClick(currentLabel) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    } else Modifier
+                ) {
+                    Text(
+                        modifier = Modifier.semantics {
+                            heading()
+                        },
+                        style = ElementTheme.typography.aliasScreenTitle,
+                        text = displayTitle,
+                    )
+                    if (currentLabel != null && onLabelEditClick != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = CompoundIcons.Edit(),
+                            contentDescription = "Editar contactos",
+                            modifier = Modifier.size(16.dp),
+                            tint = ElementTheme.colors.iconSecondary,
+                        )
+                    }
+                }
             },
             navigationIcon = {
                 NavigationIcon(

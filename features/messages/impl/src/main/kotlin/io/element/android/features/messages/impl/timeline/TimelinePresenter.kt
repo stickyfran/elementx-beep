@@ -20,16 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.features.beeperbridge.api.BeeperBridgeService
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
 import io.element.android.features.beeperbridge.api.BeeperNetwork
+import io.element.android.features.beeperbridge.api.DisplayNameSanitizer
+import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
 import io.element.android.features.beeperbridge.api.components.MergedChannelItem
-import io.element.android.libraries.designsystem.components.avatar.AvatarData
-import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.features.location.api.live.ActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.MessagesNavigator
 import io.element.android.features.messages.impl.UserEventPermissions
@@ -52,6 +51,8 @@ import io.element.android.features.poll.api.actions.SendPollResponseAction
 import io.element.android.features.roomcall.api.RoomCallState
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
+import io.element.android.libraries.designsystem.components.avatar.AvatarData
+import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -75,8 +76,10 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -84,6 +87,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import kotlin.time.Duration.Companion.milliseconds
 
 const val FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS = 200L
 
@@ -111,6 +115,7 @@ class TimelinePresenter(
     private val timelineProtectionPresenter: Presenter<TimelineProtectionState>,
     private val beeperMergeRepository: BeeperMergeRepository,
     private val beeperBridgeService: BeeperBridgeService,
+    private val beeperAiSummaryService: BeeperAiSummaryService,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -147,10 +152,43 @@ class TimelinePresenter(
 
         val roomInfo by room.roomInfoFlow.collectAsState()
 
+        val aiSummaryState by beeperAiSummaryService.getSummaryStateFlow(room.roomId.value).collectAsState()
+
         val mergedContacts by beeperMergeRepository.mergedContactsFlow.collectAsState()
-        val cacheUpdates by beeperBridgeService.cacheUpdates.collectAsState(initial = "")
-        val mergedChannels = remember(mergedContacts, room.roomId, cacheUpdates) {
-            val contact = mergedContacts.values.find { it.roomIds.contains(room.roomId.value) }
+
+        // Identify this contact once whenever mergedContacts or room changes.
+        // This is pure in-memory map lookup — no I/O.
+        val thisContact by remember(mergedContacts, room.roomId) {
+            derivedStateOf {
+                mergedContacts.values.find { it.roomIds.contains(room.roomId.value) }
+            }
+        }
+
+        // Build a stable set of sibling room IDs for this contact so we can filter
+        // the global cacheUpdates flow cheaply.
+        val siblingRoomIds by remember(thisContact) {
+            derivedStateOf {
+                thisContact?.roomIds?.toHashSet() ?: hashSetOf<String>()
+            }
+        }
+
+        // Collect cacheUpdates ONLY when an update concerns one of our siblings.
+        // Without this filter, every background cache write for any of the 2500+ rooms
+        // on this server triggers a recomposition of the entire chat screen.
+        val relevantCacheUpdate = remember(thisContact) { mutableStateOf("") }
+        LaunchedEffect(thisContact) {
+            beeperBridgeService.cacheUpdates
+                .onEach { updatedRoomId ->
+                    if (siblingRoomIds.contains(updatedRoomId)) {
+                        relevantCacheUpdate.value = updatedRoomId
+                    }
+                }
+                .launchIn(this)
+        }
+
+        // Re-build the channel pill list only when our contact or a relevant sibling changes.
+        val mergedChannels = remember(thisContact, relevantCacheUpdate.value) {
+            val contact = thisContact
             if (contact == null || contact.roomIds.size <= 1) {
                 persistentListOf<MergedChannelItem>()
             } else {
@@ -159,19 +197,23 @@ class TimelinePresenter(
                     val network = roomData?.network
                         ?: beeperBridgeService.getNetworkForRoom(siblingId)
                         ?: BeeperNetwork.UNKNOWN
-                    val name = roomData?.overrideDisplayName
-                        ?: if (network != BeeperNetwork.UNKNOWN) network.displayName else "Chat"
-                    val avatarUrl = roomData?.overrideAvatarUrl ?: contact.avatarMxc
+                    val rawContactName = roomData?.overrideDisplayName?.ifEmpty { null }
+                        ?: contact.displayName.ifEmpty { null }
+                        ?: "Contacto"
+                    val contactName = DisplayNameSanitizer.sanitize(rawContactName).ifEmpty { rawContactName }
+                    val pillLabel = contactName
+                    val avatarUrl = roomData?.overrideAvatarUrl
+                        ?: contact.avatarMxc
                     val avatarData = AvatarData(
                         id = siblingId,
-                        name = name,
+                        name = contactName,
                         url = avatarUrl,
                         size = AvatarSize.TimelineRoom,
                     )
                     MergedChannelItem(
                         roomId = siblingId,
                         network = network,
-                        displayName = name,
+                        displayName = pillLabel,
                         avatarData = avatarData,
                         unreadCount = 0,
                     )
@@ -179,16 +221,23 @@ class TimelinePresenter(
             }
         }
 
+        // Refresh sibling room data once per sibling, on the session scope (not the
+        // composition coroutine), so heavy SDK calls never block the first render frame.
         val checkedSiblings = remember(room.roomId) { mutableSetOf<String>() }
-        LaunchedEffect(mergedContacts, room.roomId) {
-            val contact = mergedContacts.values.find { it.roomIds.contains(room.roomId.value) }
+        LaunchedEffect(thisContact, room.roomId) {
+            val contact = thisContact
             if (contact != null) {
                 contact.roomIds.forEach { siblingId ->
                     if (!checkedSiblings.contains(siblingId)) {
                         checkedSiblings.add(siblingId)
                         val roomData = beeperBridgeService.getRoomData(siblingId)
-                        if (roomData == null || roomData.network == BeeperNetwork.UNKNOWN || roomData.overrideAvatarUrl == null) {
-                            beeperBridgeService.refreshRoomData(siblingId)
+                        if (roomData == null || roomData.fromCache || roomData.network == BeeperNetwork.UNKNOWN || roomData.overrideAvatarUrl == null ||
+                            roomData.overrideDisplayName == null) {
+                            // Launch on the session scope so this work is completely
+                            // detached from the composition coroutine — no jank.
+                            sessionCoroutineScope.launch {
+                                beeperBridgeService.refreshRoomData(siblingId)
+                            }
                         }
                     }
                 }
@@ -230,8 +279,12 @@ class TimelinePresenter(
         val isShowManualReadInputBarEnabled by remember {
             sessionPreferencesStore.isShowManualReadInputBarEnabled()
         }.collectAsState(initial = true)
+        val isFloatingAiButtonEnabled by remember {
+            sessionPreferencesStore.isFloatingAiButtonEnabled()
+        }.collectAsState(initial = true)
 
         val timelineProtectionState = timelineProtectionPresenter.present()
+        val paginationJob = remember { java.util.concurrent.atomic.AtomicReference<Job?>(null) }
 
         fun handleEvent(event: TimelineEvent) {
             when (event) {
@@ -240,9 +293,13 @@ class TimelinePresenter(
                         // Do not paginate forwards in thread mode, as it's not supported
                         return
                     }
-                    localScope.launch {
+                    if (paginationJob.get()?.isActive == true) {
+                        return
+                    }
+                    val job = localScope.launch {
                         timelineController.paginate(direction = event.direction)
                     }
+                    paginationJob.set(job)
                 }
                 is TimelineEvent.OnScrollFinished -> {
                     if (isLive) {
@@ -250,7 +307,9 @@ class TimelinePresenter(
                             newEventState.value = NewEventState.None
                         }
                         Timber.tag(tag).d("## sendReadReceiptIfNeeded firstVisibleIndex: ${event.firstIndex}")
-                        sessionCoroutineScope.launch {
+                        sessionCoroutineScope.launch(dispatchers.io) {
+                            // Delay slightly so read receipts and room summary updates don't compete with screen transition
+                            delay(500.milliseconds)
                             val isManualRead = sessionPreferencesStore.isManualReadReceiptsEnabled().first()
                             if (!isManualRead) {
                                 val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
@@ -309,12 +368,18 @@ class TimelinePresenter(
                 }
                 TimelineEvent.HideShieldDialog -> messageShieldDialogData.value = null
                 TimelineEvent.MarkAllAsRead -> sessionCoroutineScope.launch {
+                    suppressJumpToUnread.value = true
                     val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
                         Timber.tag(tag).w(it, "Failed to get latest event id to mark as fully read")
                         null
-                    } ?: return@launch
-                    markAsFullyRead(room.roomId, latestEventId)
-                    suppressJumpToUnread.value = true
+                    }
+                    if (latestEventId != null) {
+                        markAsFullyRead(room.roomId, latestEventId)
+                    }
+                    val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
+                    val readReceiptType = if (sendPublicReadReceipts) ReceiptType.READ else ReceiptType.READ_PRIVATE
+                    room.markAsRead(readReceiptType)
+                    room.setUnreadFlag(isUnread = false)
                 }
                 is TimelineEvent.ShowShieldDialog -> messageShieldDialogData.value = event.messageShieldData
                 is TimelineEvent.ComputeVerifiedUserSendFailure -> {
@@ -338,13 +403,44 @@ class TimelinePresenter(
                 is TimelineEvent.ValidateMedia -> {
                     timelineProtectionState.eventSink(TimelineProtectionEvent.ValidateContent(event.eventId, event.mediaSources, event.validationState))
                 }
+                is TimelineEvent.RequestAiSummary -> {
+                    localScope.launch {
+                        beeperAiSummaryService.generateSummary(
+                            roomId = room.roomId.value,
+                            roomName = roomInfo.name ?: "este chat",
+                            scope = event.scope,
+                        )
+                    }
+                }
+                is TimelineEvent.AskAiFollowUp -> {
+                    localScope.launch {
+                        beeperAiSummaryService.askFollowUp(
+                            roomId = room.roomId.value,
+                            roomName = roomInfo.name ?: "este chat",
+                            query = event.query,
+                        )
+                    }
+                }
+                TimelineEvent.DismissAiSummary -> {
+                    localScope.launch {
+                        beeperAiSummaryService.dismissSummary(room.roomId.value)
+                    }
+                }
+                TimelineEvent.ClearAiHistory -> {
+                    localScope.launch {
+                        beeperAiSummaryService.clearHistory(room.roomId.value)
+                    }
+                }
             }
         }
 
         LaunchedEffect(Unit) {
             timelineItemsFactory.timelineItems
+                .conflate()
                 .onEach { newTimelineItems ->
-                    timelineItemIndexer.process(newTimelineItems)
+                    withContext(dispatchers.computation) {
+                        timelineItemIndexer.process(newTimelineItems)
+                    }
                     timelineItems = newTimelineItems.toImmutableList()
 
                     analyticsService.run {
@@ -379,6 +475,13 @@ class TimelinePresenter(
             computeNewItemState(timelineItems, prevMostRecentItemId, newEventState)
         }
 
+        // Materialise the identifier list once per timelineItems reference change
+        // using derivedStateOf, so the O(N) allocation runs only when the SDK
+        // actually pushes new items — not on every recomposition.
+        val timelineItemIds by remember {
+            derivedStateOf { timelineItems.map { it.identifier() } }
+        }
+
         // Keyed on the full [timelineItems] reference (not just .size) so we re-scan when the
         // read marker advances in place — the SDK swaps the marker virtual item to a new position
         // without changing the list length, e.g. when [markRoomAsFullyRead] is sent while at the
@@ -395,11 +498,14 @@ class TimelinePresenter(
         val jumpToUnread = remember { mutableStateOf<JumpToUnreadState>(JumpToUnreadState.Hidden) }
         // The SDK is authoritative again once it pushes a new fully-read marker, so drop the
         // post-mark-as-read suppression and let the recompute below pick up the new value.
-        LaunchedEffect(roomInfo.fullyReadEventId) {
-            suppressJumpToUnread.value = false
+        LaunchedEffect(newEventState.value) {
+            if (newEventState.value is NewEventState.FromOther) {
+                suppressJumpToUnread.value = false
+            }
         }
+
         LaunchedEffect(
-            timelineItems.map { it.identifier() },
+            timelineItemIds,
             displayJumpToUnread,
             roomInfo.fullyReadEventId,
             roomInfo.numUnreadMessages,
@@ -439,7 +545,9 @@ class TimelinePresenter(
         // jumping to an out-of-window read marker in a busy room, where both windows fill to the
         // same page size. With .size as the key the effect wouldn't re-run, the focused event's
         // index would stay unresolved, and the scroll would never fire until a second tap.
-        LaunchedEffect(timelineItems.map { it.identifier() }, focusRequestState.value) {
+        // We reuse the already-derived timelineItemIds so we pay the O(N) cost at most once per
+        // actual timeline push, not once per recomposition.
+        LaunchedEffect(timelineItemIds, focusRequestState.value) {
             val currentFocusRequestState = focusRequestState.value
             if (currentFocusRequestState is FocusRequestState.Success && !currentFocusRequestState.rendered) {
                 val eventId = currentFocusRequestState.eventId
@@ -457,20 +565,43 @@ class TimelinePresenter(
         val userEventPermissions by room.permissionsAsState(UserEventPermissions.DEFAULT) { perms ->
             perms.userEventPermissions()
         }
-        val timelineRoomInfo by remember(typingNotificationState, roomCallState, roomInfo) {
+        val isDm = roomInfo.isDm || beeperBridgeService.isFakeDm(room.roomId.value)
+        val timelineRoomInfo by remember(typingNotificationState, roomCallState, roomInfo, isDm, isManualReadReceiptsEnabled, isShowManualReadBannerEnabled) {
             derivedStateOf {
                 TimelineRoomInfo(
                     name = roomInfo.name,
-                    isDm = roomInfo.isDm,
+                    isDm = isDm,
                     userHasPermissionToSendMessage = userEventPermissions.canSendMessage,
                     userHasPermissionToSendReaction = userEventPermissions.canSendReaction,
                     roomCallState = roomCallState,
                     pinnedEventIds = roomInfo.pinnedEventIds,
                     typingNotificationState = typingNotificationState,
                     predecessorRoom = room.predecessorRoom(),
+                    isManualReadReceiptsEnabled = isManualReadReceiptsEnabled,
+                    isShowManualReadBannerEnabled = isShowManualReadBannerEnabled,
                 )
             }
         }
+
+        val hasUnreadMarker = remember(timelineItemIds) {
+            timelineItems.any { (it as? TimelineItem.Virtual)?.model is TimelineItemReadMarkerModel }
+        }
+        val lastRealMessage = remember(timelineItemIds) {
+            timelineItems.firstOrNull { it is TimelineItem.Event } as? TimelineItem.Event
+        }
+        val isLastMessageMine = lastRealMessage?.isMine == true
+        val isRoomUnread = (roomInfo.numUnreadMessages > 0 ||
+            roomInfo.numUnreadNotifications > 0 ||
+            roomInfo.notificationCount > 0 ||
+            roomInfo.numUnreadMentions > 0 ||
+            roomInfo.isMarkedUnread ||
+            hasUnreadMarker ||
+            newEventState.value is NewEventState.FromOther) &&
+            !(isLastMessageMine && !roomInfo.isMarkedUnread && roomInfo.numUnreadMessages == 0L && roomInfo.numUnreadNotifications == 0L &&
+                roomInfo.notificationCount == 0L &&
+                !hasUnreadMarker)
+
+        val hasUnreadMessages = isRoomUnread && !suppressJumpToUnread.value
 
         LaunchedEffect(focusRequestState.value) {
             Timber.tag(tag).d("Timeline: $timelineMode | focus state: ${focusRequestState.value}")
@@ -488,12 +619,14 @@ class TimelinePresenter(
             displayThreadSummaries = displayThreadSummaries,
             displayJumpToUnread = displayJumpToUnread,
             jumpToUnread = jumpToUnread.value,
-            hasUnreadMessages = (roomInfo.numUnreadMessages > 0 || roomInfo.isMarkedUnread) && !suppressJumpToUnread.value,
+            hasUnreadMessages = hasUnreadMessages,
             isManualReadReceiptsEnabled = isManualReadReceiptsEnabled,
             isShowManualReadBannerEnabled = isShowManualReadBannerEnabled,
             isShowManualReadBottomEnabled = isShowManualReadBottomEnabled,
             isShowManualReadInputBarEnabled = isShowManualReadInputBarEnabled,
             mergedChannels = mergedChannels,
+            aiSummaryState = aiSummaryState,
+            isFloatingAiButtonEnabled = isFloatingAiButtonEnabled,
             eventSink = ::handleEvent,
         )
     }

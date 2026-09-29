@@ -25,6 +25,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.preferences.impl.R
+import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.libraries.designsystem.atomic.molecules.IconTitleSubtitleMolecule
 import io.element.android.libraries.designsystem.atomic.pages.HeaderFooterPage
 import io.element.android.libraries.designsystem.components.BigIcon
@@ -34,6 +35,7 @@ import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.list.SwitchListItem
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 
 /**
@@ -83,6 +85,77 @@ fun LabsView(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 20.dp),
             ) {
+                item {
+                    SwitchListItem(
+                        leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.MarkAsRead())),
+                        headline = "Lectura manual de mensajes",
+                        supportingText = "No marca los mensajes como leídos al abrir el chat hasta que presiones \"Marcar como leído\".",
+                        value = state.isManualReadReceiptsEnabled,
+                        onChange = {
+                            state.eventSink(LabsEvents.SetManualReadReceiptsEnabled(it))
+                        }
+                    )
+                }
+                if (state.isManualReadReceiptsEnabled) {
+                    item {
+                        SwitchListItem(
+                            modifier = Modifier.padding(start = 24.dp),
+                            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.TextFormatting())),
+                            headline = "En el separador \"Leer hasta aquí\"",
+                            supportingText = "Muestra el botón junto al divisor de mensajes no leídos.",
+                            value = state.isShowManualReadBannerEnabled,
+                            onChange = {
+                                state.eventSink(LabsEvents.SetShowManualReadBanner(it))
+                            }
+                        )
+                    }
+                    item {
+                        SwitchListItem(
+                            modifier = Modifier.padding(start = 24.dp),
+                            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.ChevronDown())),
+                            headline = "Al fondo del chat",
+                            supportingText = "Muestra un botón al final de los mensajes del chat.",
+                            value = state.isShowManualReadBottomEnabled,
+                            onChange = {
+                                state.eventSink(LabsEvents.SetShowManualReadBottom(it))
+                            }
+                        )
+                    }
+                    item {
+                        SwitchListItem(
+                            modifier = Modifier.padding(start = 24.dp),
+                            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.MicOn())),
+                            headline = "A la izquierda del micrófono",
+                            supportingText = "Muestra un botón junto al botón de enviar / nota de voz.",
+                            value = state.isShowManualReadInputBarEnabled,
+                            onChange = {
+                                state.eventSink(LabsEvents.SetShowManualReadInputBar(it))
+                            }
+                        )
+                    }
+                }
+                item {
+                    SwitchListItem(
+                        leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.LockOff())),
+                        headline = "Ocultar aviso 'No cifrado'",
+                        supportingText = "Oculta el indicador de chat no cifrado sobre el cuadro de redacción de mensajes.",
+                        value = state.isHideNotEncryptedBadgeEnabled,
+                        onChange = {
+                            state.eventSink(LabsEvents.SetHideNotEncryptedBadgeEnabled(it))
+                        }
+                    )
+                }
+                item {
+                    SwitchListItem(
+                        leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Document())),
+                        headline = stringResource(id = CommonStrings.screen_labs_floating_ai_button_title),
+                        supportingText = stringResource(id = CommonStrings.screen_labs_floating_ai_button_description),
+                        value = state.isFloatingAiButtonEnabled,
+                        onChange = {
+                            state.eventSink(LabsEvents.SetFloatingAiButtonEnabled(it))
+                        }
+                    )
+                }
                 items(items = state.features, key = { it.key }) { feature ->
                     SwitchListItem(
                         leadingContent = feature.icon?.let { ListItemContent.Icon(it) },

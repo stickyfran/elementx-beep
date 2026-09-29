@@ -169,52 +169,62 @@ class HomeFlowNode(
             val activity = requireNotNull(LocalActivity.current)
 
             val loadingJoinedRoomJob = remember { mutableStateOf<AsyncData<Job>>(AsyncData.Uninitialized) }
-            if (loadingJoinedRoomJob.value.isLoading()) {
-                DelayedVisibility(duration = 400.milliseconds) {
-                    ProgressDialog(
-                        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true),
-                        onDismissRequest = {
-                            loadingJoinedRoomJob.value.dataOrNull()?.cancel()
-                            loadingJoinedRoomJob.value = AsyncData.Uninitialized
-                        }
-                    )
+            LoadingJoinedRoomDialog(
+                loadingJobState = loadingJoinedRoomJob,
+                onDismiss = {
+                    loadingJoinedRoomJob.value.dataOrNull()?.cancel()
+                    loadingJoinedRoomJob.value = AsyncData.Uninitialized
                 }
-            }
+            )
+
+            var lastRoomClickTimestamp = remember { 0L }
 
             fun navigateToRoom(
                 roomId: RoomId,
             ) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastRoomClickTimestamp < 800) {
+                    Timber.w("Already navigating or click too fast, ignoring navigateToRoom for $roomId")
+                    return
+                }
+                lastRoomClickTimestamp = now
                 if (!loadingJoinedRoomJob.value.isUninitialized()) {
                     Timber.w("Already loading a room, ignoring navigateToRoom for $roomId")
                     return
                 }
 
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                Timber.i("PERF: [HomeFlowNode] navigateToRoom clicked for $roomId at t0=$t0")
+
                 val job = sessionCoroutineScope.launch {
+                    val loadingTimer = launch {
+                        delay(250.milliseconds)
+                        loadingJoinedRoomJob.value = AsyncData.Loading(coroutineContext.job)
+                    }
                     runCatchingExceptions {
                         matrixClient.getJoinedRoom(roomId)
                     }.fold(
                         onSuccess = { joinedRoom ->
+                            loadingTimer.cancel()
+                            loadingJoinedRoomJob.value = AsyncData.Uninitialized
+                            val t1 = android.os.SystemClock.elapsedRealtime()
+                            Timber.i("PERF: [HomeFlowNode] getJoinedRoom SUCCESS in ${t1 - t0}ms for $roomId")
                             if (isActive) {
                                 callback.navigateToRoom(roomId, joinedRoom)
-                                loadingJoinedRoomJob.value = AsyncData.Success(coroutineContext.job)
-                                // Wait a bit before resetting the state to avoid allowing to open several rooms
-                                delay(200.milliseconds)
-                                loadingJoinedRoomJob.value = AsyncData.Uninitialized
                             }
                         },
                         onFailure = {
+                            loadingTimer.cancel()
+                            loadingJoinedRoomJob.value = AsyncData.Uninitialized
+                            val t1 = android.os.SystemClock.elapsedRealtime()
+                            Timber.i("PERF: [HomeFlowNode] getJoinedRoom FAILURE in ${t1 - t0}ms for $roomId: $it")
                             // If the operation wasn't cancelled, navigate without the room, using the room id
                             if (it !is CancellationException) {
                                 callback.navigateToRoom(roomId, null)
                             }
-                            loadingJoinedRoomJob.value = AsyncData.Failure(error = it, prevData = coroutineContext.job)
-                            // Wait a bit before resetting the state to avoid allowing to open several rooms
-                            delay(200.milliseconds)
-                            loadingJoinedRoomJob.value = AsyncData.Uninitialized
                         }
                     )
                 }
-                loadingJoinedRoomJob.value = AsyncData.Loading(job)
             }
 
             HomeView(
@@ -284,3 +294,19 @@ class HomeFlowNode(
         }
     }
 }
+
+@Composable
+private fun LoadingJoinedRoomDialog(
+    loadingJobState: androidx.compose.runtime.State<AsyncData<Job>>,
+    onDismiss: () -> Unit,
+) {
+    if (loadingJobState.value.isLoading()) {
+        DelayedVisibility(duration = 400.milliseconds) {
+            ProgressDialog(
+                properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true),
+                onDismissRequest = onDismiss,
+            )
+        }
+    }
+}
+

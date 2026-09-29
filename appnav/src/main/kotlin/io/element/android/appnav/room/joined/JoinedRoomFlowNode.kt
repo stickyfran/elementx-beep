@@ -24,6 +24,7 @@ import com.bumble.appyx.core.node.node
 import com.bumble.appyx.core.plugin.Plugin
 import com.bumble.appyx.core.plugin.plugins
 import com.bumble.appyx.navmodel.backstack.BackStack
+import com.bumble.appyx.navmodel.backstack.active
 import com.bumble.appyx.navmodel.backstack.operation.newRoot
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
@@ -61,7 +62,14 @@ class JoinedRoomFlowNode(
 ) :
     BaseFlowNode<JoinedRoomFlowNode.NavTarget>(
         backstack = BackStack(
-            initialElement = NavTarget.Loading,
+            initialElement = run {
+                val joinedRoom = plugins.filterIsInstance<Inputs>().firstOrNull()?.joinedRoom
+                if (joinedRoom != null) {
+                    NavTarget.Loaded
+                } else {
+                    NavTarget.Loading
+                }
+            },
             savedStateMap = buildContext.savedStateMap,
         ),
         buildContext = buildContext,
@@ -97,10 +105,15 @@ class JoinedRoomFlowNode(
             }
             .distinctUntilChanged()
             .onEach { isLoaded ->
+                val currentTarget = backstack.active?.key?.navTarget
                 if (isLoaded) {
-                    backstack.newRoot(NavTarget.Loaded)
+                    if (currentTarget != NavTarget.Loaded) {
+                        backstack.newRoot(NavTarget.Loaded)
+                    }
                 } else {
-                    backstack.newRoot(NavTarget.Loading)
+                    if (currentTarget != NavTarget.Loading) {
+                        backstack.newRoot(NavTarget.Loading)
+                    }
                 }
             }
             .launchIn(lifecycleScope)
@@ -110,10 +123,11 @@ class JoinedRoomFlowNode(
         return when (navTarget) {
             NavTarget.Loaded -> {
                 val roomFlowNodeCallback = plugins<JoinedRoomLoadedFlowNode.Callback>()
-                val awaitRoomState = loadingRoomStateStateFlow.value
-                if (awaitRoomState is LoadingRoomState.Loaded) {
+                val room = (loadingRoomStateStateFlow.value as? LoadingRoomState.Loaded)?.room
+                    ?: inputs.joinedRoom
+                if (room != null) {
                     val inputs = JoinedRoomLoadedFlowNode.Inputs(
-                        room = awaitRoomState.room,
+                        room = room,
                         initialElement = inputs.initialElement
                     )
                     createNode<JoinedRoomLoadedFlowNode>(buildContext, plugins = listOf(inputs) + roomFlowNodeCallback)

@@ -35,7 +35,12 @@ class ReactionSummaryPresenter(
         val target: MutableState<ReactionSummaryState.Summary?> = remember {
             mutableStateOf(null)
         }
-        val targetWithAvatars = populateSenderAvatars(members = membersState.roomMembers().orEmpty().toImmutableList(), summary = target.value)
+        val currentTarget = target.value
+        val targetWithAvatars = if (currentTarget != null) {
+            populateSenderAvatars(members = membersState.roomMembers().orEmpty().toImmutableList(), summary = currentTarget)
+        } else {
+            remember { mutableStateOf(null) }
+        }
 
         fun handleEvent(event: ReactionSummaryEvent) {
             when (event) {

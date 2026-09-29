@@ -29,7 +29,6 @@ class CustomReactionPresenter(
     @Composable
     override fun present(): CustomReactionState {
         var internalTarget by remember { mutableStateOf<InternalTarget>(InternalTarget.None) }
-        val emojiPickerState = emojiPickerPresenter.present()
 
         fun handleEvent(event: CustomReactionEvent) {
             when (event) {
@@ -44,13 +43,16 @@ class CustomReactionPresenter(
 
         val computedTarget = when (val target = internalTarget) {
             InternalTarget.None -> CustomReactionState.Target.None
-            is InternalTarget.Showing -> if (emojiPickerState.isReady) {
-                CustomReactionState.Target.Success(
-                    event = target.event,
-                    emojiPickerState = emojiPickerState,
-                )
-            } else {
-                CustomReactionState.Target.Loading(target.event)
+            is InternalTarget.Showing -> {
+                val emojiPickerState = emojiPickerPresenter.present()
+                if (emojiPickerState.isReady) {
+                    CustomReactionState.Target.Success(
+                        event = target.event,
+                        emojiPickerState = emojiPickerState,
+                    )
+                } else {
+                    CustomReactionState.Target.Loading(target.event)
+                }
             }
         }
 

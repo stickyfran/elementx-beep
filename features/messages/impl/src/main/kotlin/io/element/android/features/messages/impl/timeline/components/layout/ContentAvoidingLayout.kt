@@ -85,13 +85,20 @@ fun ContentAvoidingLayout(
         var layoutHeight = contentPlaceable.height
 
         val data = scope.data.value
+        val nonOverlappingContentWidth = if (data.contentWidth > 0) {
+            data.nonOverlappingContentWidth
+        } else {
+            // Conservative initial estimate: on first pass before text callback fires,
+            // assume content takes full width so dimensions are correct on pass 1.
+            contentPlaceable.width
+        }
 
         // Free space = width of the whole component - width of its non overlapping contents
-        val freeSpace = max(contentPlaceable.width - data.nonOverlappingContentWidth, 0)
+        val freeSpace = max(contentPlaceable.width - nonOverlappingContentWidth, 0)
 
         when {
             // When the content + the overlay don't fit in the available max width, we need to move the overlay to a new row
-            !shrinkContent && data.nonOverlappingContentWidth + overlayPlaceable.width > constraints.maxWidth -> {
+            !shrinkContent && nonOverlappingContentWidth + overlayPlaceable.width > constraints.maxWidth -> {
                 layoutHeight += overlayPlaceable.height + overlayOffset.y.roundToPx()
             }
             // If the content is smaller than the available max width, we can move the overlay to the right of the content
@@ -99,7 +106,7 @@ fun ContentAvoidingLayout(
                 // If both the content and the overlay plus the padding can fit inside the current layoutWidth, there is no need to increase it
                 if (freeSpace < overlayPlaceable.width + spacing.roundToPx()) {
                     // Otherwise, we need to increase it by the width of the overlay + some padding adjustments
-                    val calculatedWidth = max(data.nonOverlappingContentWidth + overlayPlaceable.width + spacing.roundToPx(), contentPlaceable.width)
+                    val calculatedWidth = max(nonOverlappingContentWidth + overlayPlaceable.width + spacing.roundToPx(), contentPlaceable.width)
                     layoutWidth = min(calculatedWidth, constraints.maxWidth)
                 }
             }

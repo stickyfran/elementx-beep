@@ -117,7 +117,7 @@ class PreferencesRootPresenter(
                 .launchIn(this)
         }
 
-        val showLabsItem = remember { featureFlagService.getAvailableFeatures(isInLabs = true).isNotEmpty() }
+        val showLabsItem = true
 
         val directLogoutState = directLogoutPresenter.present()
 

@@ -44,11 +44,11 @@ internal fun ReadReceiptBottomSheet(
 ) {
     val isVisible = state.selectedEvent != null
 
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-    )
-    val coroutineScope = rememberCoroutineScope()
     if (isVisible) {
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+        )
+        val coroutineScope = rememberCoroutineScope()
         ModalBottomSheet(
             modifier = modifier,
 //            modifier = modifier.navigationBarsPadding() - FIXME after https://issuetracker.google.com/issues/275849044

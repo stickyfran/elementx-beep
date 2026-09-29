@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.element.android.features.beeperbridge.api.BeeperNetwork
 import kotlinx.collections.immutable.ImmutableList
-
 import kotlinx.collections.immutable.persistentListOf
 
 private const val MAX_STACKED_NETWORKS = 4
@@ -84,4 +83,3 @@ fun BeeperStackedNetworkBadges(
         }
     }
 }
-

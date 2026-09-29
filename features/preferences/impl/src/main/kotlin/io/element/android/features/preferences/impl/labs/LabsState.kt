@@ -14,5 +14,11 @@ import kotlinx.collections.immutable.ImmutableList
 data class LabsState(
     val features: ImmutableList<FeatureUiModel>,
     val isApplyingChanges: Boolean,
+    val isManualReadReceiptsEnabled: Boolean = false,
+    val isShowManualReadBannerEnabled: Boolean = true,
+    val isShowManualReadBottomEnabled: Boolean = true,
+    val isShowManualReadInputBarEnabled: Boolean = true,
+    val isHideNotEncryptedBadgeEnabled: Boolean = false,
+    val isFloatingAiButtonEnabled: Boolean = true,
     val eventSink: (LabsEvents) -> Unit,
 )

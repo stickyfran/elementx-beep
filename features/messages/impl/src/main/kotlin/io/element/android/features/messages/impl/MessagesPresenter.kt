@@ -94,6 +94,7 @@ import io.element.android.services.analytics.api.AnalyticsService
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
@@ -101,6 +102,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.milliseconds
 
 @AssistedInject
 class MessagesPresenter(
@@ -134,6 +136,8 @@ class MessagesPresenter(
     private val liveLocationShareManager: ActiveLiveLocationShareManager,
     private val sessionPreferencesStore: SessionPreferencesStore,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
+    private val beeperStickersRepository: io.element.android.features.beeperbridge.api.BeeperStickersRepository =
+        io.element.android.features.beeperbridge.api.FakeBeeperStickersRepository(),
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
@@ -172,13 +176,14 @@ class MessagesPresenter(
         val pinnedMessagesBannerState = pinnedMessagesBannerPresenter.present()
         val roomCallState = roomCallStatePresenter.present()
         val roomMemberModerationState = roomMemberModerationPresenter.present()
-        val threadsList by produceState(persistentListOf()) {
-            room.threadsListService.subscribeToItemUpdates()
-                .onStart { room.threadsListService.paginate() }
-                .collectLatest { value = it.toImmutableList() }
-        }
-
         val canOpenThreadList by featureFlagService.isFeatureEnabledFlow(FeatureFlags.RoomThreadList).collectAsState(initial = false)
+        val threadsList by produceState(persistentListOf(), canOpenThreadList) {
+            if (canOpenThreadList) {
+                room.threadsListService.subscribeToItemUpdates()
+                    .onStart { room.threadsListService.paginate() }
+                    .collectLatest { value = it.toImmutableList() }
+            }
+        }
         val isCurrentlySharingLiveLocationInRoom by remember { liveLocationShareManager.isCurrentlySharing(room.roomId) }.collectAsState()
 
         val userEventPermissions by room.permissionsAsState(UserEventPermissions.DEFAULT) { perms ->
@@ -199,6 +204,8 @@ class MessagesPresenter(
         LaunchedEffect(Unit) {
             // Remove the unread flag on entering but don't send read receipts
             // as those will be handled by the timeline.
+            // Delay slightly so we don't trigger room summary updates in the home screen while the transition is animating.
+            delay(500.milliseconds)
             withContext(dispatchers.io) {
                 val isManualRead = sessionPreferencesStore.isManualReadReceiptsEnabled().first()
                 if (!isManualRead) {
@@ -237,10 +244,13 @@ class MessagesPresenter(
         LifecycleResumeEffect(dmRoomMember, roomInfo.isEncrypted) {
             if (roomInfo.isEncrypted == true) {
                 val dmRoomMemberId = dmRoomMember?.userId
-                localCoroutineScope.launch {
+                localCoroutineScope.launch(dispatchers.io) {
                     dmRoomMemberId?.let { userId ->
-                        dmUserVerificationState = roomMemberIdentityStateChanges.find { it.identityRoomMember.userId == userId }?.identityState
+                        val state = roomMemberIdentityStateChanges.find { it.identityRoomMember.userId == userId }?.identityState
                             ?: encryptionService.getUserIdentity(userId).getOrNull()
+                        withContext(dispatchers.main) {
+                            dmUserVerificationState = state
+                        }
                     }
                 }
             }
@@ -409,9 +419,61 @@ class MessagesPresenter(
             TimelineItemAction.EndPoll -> handleEndPollAction(targetEvent, timelineState)
             TimelineItemAction.Pin -> handlePinAction(targetEvent)
             TimelineItemAction.Unpin -> handleUnpinAction(targetEvent)
+            TimelineItemAction.AddToStickers -> handleAddToStickers(targetEvent)
             TimelineItemAction.ViewInTimeline -> Unit
         }
     }
+
+    private suspend fun handleAddToStickers(targetEvent: TimelineItem.Event) {
+        val content = targetEvent.content
+        val (url, body, width, height, mimeType) = when (content) {
+            is io.element.android.features.messages.impl.timeline.model.event.TimelineItemStickerContent -> {
+                val mediaSource = content.preferredMediaSource ?: content.mediaSource
+                val w = content.width
+                val h = content.height
+                val name = content.filename.ifBlank { "sticker" }
+                val mime = content.mimeType.ifBlank { "image/webp" }
+                BeeperStickerInfo(mediaSource.safeUrl, name, w, h, mime)
+            }
+            is io.element.android.features.messages.impl.timeline.model.event.TimelineItemImageContent -> {
+                val w = content.width
+                val h = content.height
+                val name = content.filename.ifBlank { "sticker" }
+                val mime = content.mimeType.ifBlank { "image/webp" }
+                BeeperStickerInfo(content.mediaSource.safeUrl, name, w, h, mime)
+            }
+            else -> return
+        }
+
+        if (url.isBlank()) return
+
+        val result = beeperStickersRepository.addSticker(
+            url = url,
+            body = body,
+            width = width,
+            height = height,
+            mimeType = mimeType,
+        )
+
+        result.onSuccess { added ->
+            val messageRes = if (added) {
+                CommonStrings.sticker_added_to_pack
+            } else {
+                CommonStrings.sticker_already_in_pack
+            }
+            snackbarDispatcher.post(SnackbarMessage(messageRes))
+        }.onFailure {
+            snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_error))
+        }
+    }
+
+    private data class BeeperStickerInfo(
+        val url: String,
+        val body: String,
+        val width: Int?,
+        val height: Int?,
+        val mimeType: String?,
+    )
 
     private suspend fun handleRemoveCaption(targetEvent: TimelineItem.Event) {
         timelineController.invokeOnCurrentTimeline {

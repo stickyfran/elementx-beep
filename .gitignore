@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Android / Gradle
 *.iml
 .gradle/
@@ -23,7 +22,6 @@ Thumbs.db
 # Editor
 *.swp
 *.swo
-=======
 # Copyright (c) 2025 Element Creations Ltd.
 #
 # SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
@@ -141,7 +139,12 @@ lint/tmp/
 .DS_Store
 
 checkouts/**
->>>>>>> upstream/develop
 
 scratch/
 test-job-log-*.txt
+
+# Credentials and local secrets
+*credentials*.md
+*secrets*.md
+credentials.md
+.credentials.md

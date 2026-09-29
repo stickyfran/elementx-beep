@@ -260,6 +260,12 @@ class FakeJoinedRoom(
         setOwnMemberDisplayNameResult(displayName)
     }
 
+    var sendRawResult: (eventType: String, content: String) -> Result<Unit> = { _, _ -> Result.success(Unit) }
+
+    override suspend fun sendRaw(eventType: String, content: String): Result<Unit> = simulateLongTask {
+        sendRawResult(eventType, content)
+    }
+
     private suspend fun simulateSendMediaProgress(progressCallback: ProgressCallback?) {
         progressCallbackValues.forEach { (current, total) ->
             progressCallback?.onProgress(current, total)

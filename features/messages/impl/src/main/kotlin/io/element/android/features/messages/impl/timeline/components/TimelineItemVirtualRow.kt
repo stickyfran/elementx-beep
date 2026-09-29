@@ -42,7 +42,11 @@ fun TimelineItemVirtualRow(
         when (virtual.model) {
             is TimelineItemDaySeparatorModel -> TimelineItemDaySeparatorView(virtual.model)
             TimelineItemReadMarkerModel -> TimelineItemReadMarkerView(
-                onMarkAsReadClick = { eventSink(TimelineEvent.MarkAllAsRead) }
+                onMarkAsReadClick = if (timelineRoomInfo.isManualReadReceiptsEnabled && timelineRoomInfo.isShowManualReadBannerEnabled) {
+                    { eventSink(TimelineEvent.MarkAllAsRead) }
+                } else {
+                    null
+                }
             )
             TimelineItemRoomBeginningModel -> {
                 TimelineItemRoomBeginningView(
@@ -57,7 +61,7 @@ fun TimelineItemVirtualRow(
             is TimelineItemLoadingIndicatorModel -> {
                 TimelineLoadingMoreIndicator(virtual.model.direction)
                 val latestEventSink by rememberUpdatedState(eventSink)
-                LaunchedEffect(virtual.model.timestamp) {
+                LaunchedEffect(virtual.model.direction) {
                     Timber.d("Pagination triggered by load more indicator")
                     latestEventSink(TimelineEvent.LoadMore(virtual.model.direction))
                 }

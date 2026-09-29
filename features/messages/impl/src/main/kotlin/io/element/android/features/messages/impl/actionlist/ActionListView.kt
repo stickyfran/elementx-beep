@@ -112,16 +112,16 @@ fun ActionListView(
     onVerifiedUserSendFailureClick: (TimelineItem.Event) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val targetItem = (state.target as? ActionListState.Target.Success)?.event ?: return
+
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
     )
     val coroutineScope = rememberCoroutineScope()
-    val targetItem = (state.target as? ActionListState.Target.Success)?.event
 
     fun onItemActionClick(
         itemAction: TimelineItemAction
     ) {
-        if (targetItem == null) return
         sheetState.hide(coroutineScope) {
             state.eventSink(ActionListEvent.Clear)
             onSelectAction(itemAction, targetItem)
@@ -129,7 +129,6 @@ fun ActionListView(
     }
 
     fun onEmojiReactionClick(emoji: String) {
-        if (targetItem == null) return
         sheetState.hide(coroutineScope) {
             state.eventSink(ActionListEvent.Clear)
             onEmojiReactionClick(emoji, targetItem)
@@ -137,7 +136,6 @@ fun ActionListView(
     }
 
     fun onCustomReactionClick() {
-        if (targetItem == null) return
         sheetState.hide(coroutineScope) {
             state.eventSink(ActionListEvent.Clear)
             onCustomReactionClick(targetItem)
@@ -149,20 +147,18 @@ fun ActionListView(
     }
 
     fun onVerifiedUserSendFailureClick() {
-        if (targetItem == null) return
         sheetState.hide(coroutineScope) {
             state.eventSink(ActionListEvent.Clear)
             onVerifiedUserSendFailureClick(targetItem)
         }
     }
 
-    if (targetItem != null) {
-        ModalBottomSheet(
-            sheetState = sheetState,
-            onDismissRequest = ::onDismiss,
-            modifier = modifier,
-            scrollable = false,
-        ) {
+    ModalBottomSheet(
+        sheetState = sheetState,
+        onDismissRequest = ::onDismiss,
+        modifier = modifier,
+        scrollable = false,
+    ) {
             ActionListViewContent(
                 state = state,
                 onActionClick = ::onItemActionClick,
@@ -175,7 +171,6 @@ fun ActionListView(
             )
         }
     }
-}
 
 @Composable
 private fun ActionListViewContent(

@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.coroutines.core)
 
     testCommonDependencies(libs, true)
+    testImplementation(projects.features.beeperbridge.test)
     testImplementation(projects.libraries.matrix.test)
     testImplementation(projects.libraries.sessionStorage.test)
     testImplementation(projects.libraries.preferences.test)

@@ -183,6 +183,7 @@ fun TimelineItemEventRow(
 
         TimelineItemEventContentView(
             eventId = event.eventId,
+            senderId = event.senderId,
             content = event.content,
             timelineProtectionState = timelineProtectionState,
             onContentClick = onContentClick,
@@ -192,6 +193,7 @@ fun TimelineItemEventRow(
             onLinkLongClick = onLinkLongClick,
             eventSink = eventSink,
             modifier = contentModifier,
+            roomName = timelineRoomInfo.name,
             onContentLayoutChange = onContentLayoutChange,
         )
     },
@@ -444,6 +446,66 @@ private fun TimelineItemEventRowContent(
         start.linkTo(parent.start)
     }
 
+    val isEventPinned = timelineRoomInfo.pinnedEventIds.contains(event.eventId)
+
+    // Fast-path: in DMs with no pin icon and no reactions (the vast majority of messages),
+    // bypass the heavy ConstraintLayout solver entirely with a lightweight Box.
+    if (timelineRoomInfo.isDm && !isEventPinned && event.reactionsState.reactions.isEmpty()) {
+        val currentContentValidationState by rememberEventContentValidationState(eventId = event.eventId, needsValidation = event.content.isMedia)
+            .collectOverallState()
+        val needsInvalidContentCustomisations =
+            event.content !is TimelineItemGalleryContent &&
+                event.content !is TimelineItemAttachmentsContent &&
+                currentContentValidationState.hasError() &&
+                event.content.isMedia
+
+        val themeColors = ElementTheme.colors
+        val (dangerousContentBubbleColor, borderColor) = remember(themeColors.isLight, needsInvalidContentCustomisations, event.content.type) {
+            val background = themeColors.bgCriticalSubtle.takeIf { needsInvalidContentCustomisations }
+            val border = themeColors.borderCriticalSubtle.takeIf { needsInvalidContentCustomisations }
+            background to border
+        }
+
+        val bubbleState = BubbleState(
+            groupPosition = event.groupPosition,
+            isMine = event.isMine,
+            timelineRoomInfo = timelineRoomInfo,
+        )
+
+        Box(
+            modifier = modifier
+                .wrapContentHeight()
+                .fillMaxWidth(),
+            contentAlignment = if (event.isMine) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            val topMargin = if (bubbleState.cutTopStart) NEGATIVE_MARGIN_FOR_BUBBLE else 0.dp
+            MessageEventBubble(
+                modifier = Modifier.padding(
+                    start = if (event.isMine) 0.dp else 16.dp,
+                    end = if (event.isMine) 16.dp else 0.dp,
+                    top = topMargin,
+                ),
+                state = bubbleState,
+                interactionSource = interactionSource,
+                onClick = onContentClick,
+                onLongClick = onLongClick,
+                customBackgroundColor = dangerousContentBubbleColor,
+                borderColor = borderColor,
+            ) {
+                MessageEventBubbleContent(
+                    event = event,
+                    timelineMode = timelineMode,
+                    timelineProtectionState = timelineProtectionState,
+                    onMessageLongClick = onLongClick,
+                    inReplyToClick = inReplyToClick,
+                    eventSink = eventSink,
+                    eventContentView = eventContentView,
+                )
+            }
+        }
+        return
+    }
+
     ConstraintLayout(
         modifier = modifier
             .wrapContentHeight()
@@ -500,12 +562,17 @@ private fun TimelineItemEventRowContent(
         MessageEventBubble(
             modifier = Modifier
                 .constrainAs(message) {
+                    val hasSender = event.showSenderInformation && !timelineRoomInfo.isDm
                     val topMargin = if (bubbleState.cutTopStart) {
                         NEGATIVE_MARGIN_FOR_BUBBLE
                     } else {
                         0.dp
                     }
-                    top.linkTo(sender.bottom, margin = topMargin)
+                    if (hasSender) {
+                        top.linkTo(sender.bottom, margin = topMargin)
+                    } else {
+                        top.linkTo(parent.top, margin = topMargin)
+                    }
                     if (event.isMine) {
                         end.linkTo(parent.end, margin = 16.dp)
                     } else {
