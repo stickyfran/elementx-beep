@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK="app/build/outputs/apk/gplay/debug/app-gplay-arm64-v8a-debug.apk"
+FDROID_APK="app/build/outputs/apk/fdroid/debug/app-fdroid-arm64-v8a-debug.apk"
+GPLAY_APK="app/build/outputs/apk/gplay/debug/app-gplay-arm64-v8a-debug.apk"
 
-if [ ! -f "$APK" ]; then
-    echo "Error: APK not found at $APK"
+if [ -f "$FDROID_APK" ]; then
+    APK="$FDROID_APK"
+elif [ -f "$GPLAY_APK" ]; then
+    APK="$GPLAY_APK"
+else
+    echo "Error: No debug APK found in app/build/outputs/apk/"
     exit 1
 fi
 
