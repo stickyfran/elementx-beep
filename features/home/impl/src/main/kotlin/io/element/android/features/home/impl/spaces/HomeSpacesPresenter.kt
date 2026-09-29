@@ -31,9 +31,9 @@ class HomeSpacesPresenter(
 
         val selectedSpaceId by virtualSpacesProvider.getSelectedSpace().collectAsState()
 
-        fun handleEvent(event: HomeSpacesEvents) {
+        fun handleEvent(event: HomeSpacesEvent) {
             when (event) {
-                is HomeSpacesEvents.SelectSpace -> {
+                is HomeSpacesEvent.SelectSpace -> {
                     virtualSpacesProvider.selectSpace(event.spaceId)
                 }
             }

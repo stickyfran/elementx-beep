@@ -43,7 +43,7 @@ class HomeSpacesPresenterTest {
         )
         presenter.test {
             val state = awaitItem()
-            state.eventSink(HomeSpacesEvents.SelectSpace(VirtualSpaceId.NetworkSpace("whatsapp")))
+            state.eventSink(HomeSpacesEvent.SelectSpace(VirtualSpaceId.NetworkSpace("whatsapp")))
             val updatedState = awaitItem()
             assertThat(updatedState.selectedSpaceId).isEqualTo(VirtualSpaceId.NetworkSpace("whatsapp"))
         }

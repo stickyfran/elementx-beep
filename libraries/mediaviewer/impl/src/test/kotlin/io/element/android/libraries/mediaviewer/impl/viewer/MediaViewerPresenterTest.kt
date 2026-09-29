@@ -64,7 +64,6 @@ private val TESTED_MEDIA_INFO = anApkMediaInfo(
     senderId = A_USER_ID,
 )
 
-@Suppress("LargeClass")
 class MediaViewerPresenterTest {
     @get:Rule
     val warmUpRule = WarmUpRule()
@@ -970,7 +969,7 @@ internal fun TestScope.createMediaViewerPresenter(
             localMediaFactory = localMediaFactory,
             systemClock = FakeSystemClock(),
             pagerKeysHandler = PagerKeysHandler(),
-            contentScannerService = { _, _, _ -> },
+            contentScannerService = { _, _ -> },
             contentValidationCache = NoopEventContentValidationCache(),
         ),
         room = room,

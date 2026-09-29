@@ -8,15 +8,8 @@
 
 package io.element.android.libraries.mediaplayer.impl
 
-import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import dev.zacsweers.metro.BindingContainer
-import dev.zacsweers.metro.ContributesTo
-import dev.zacsweers.metro.Provides
-import io.element.android.libraries.di.RoomScope
-import io.element.android.libraries.di.annotations.ApplicationContext
 
 /**
  * A subset of media3 [Player] that only exposes the few methods we need making it easier to mock.
@@ -136,7 +129,6 @@ class LazySimplePlayer(
         listeners.clear()
     }
 }
-
 /**
  * Default implementation of [SimplePlayer] backed by a media3 [Player].
  */

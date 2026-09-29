@@ -15,5 +15,5 @@ import kotlinx.collections.immutable.ImmutableList
 data class HomeSpacesState(
     val spaces: ImmutableList<VirtualSpaceItem>,
     val selectedSpaceId: VirtualSpaceId,
-    val eventSink: (HomeSpacesEvents) -> Unit,
+    val eventSink: (HomeSpacesEvent) -> Unit,
 )

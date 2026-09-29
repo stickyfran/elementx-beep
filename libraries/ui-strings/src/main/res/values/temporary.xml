@@ -10,6 +10,7 @@
     <string name="a11y_state_collapsed">"Collapsed"</string>
     <string name="a11y_active">Active</string>
     <string name="a11y_inactive">Inactive</string>
+    <string name="common_switch_account">Switch accounts</string>
     <string name="action_add_to_stickers">Agregar a Mis stickers</string>
     <string name="sticker_added_to_pack">Sticker agregado a Mis stickers</string>
     <string name="sticker_already_in_pack">Este sticker ya está en tu paquete</string>

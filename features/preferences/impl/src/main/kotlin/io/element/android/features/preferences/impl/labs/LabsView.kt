@@ -92,7 +92,7 @@ fun LabsView(
                         supportingText = "No marca los mensajes como leídos al abrir el chat hasta que presiones \"Marcar como leído\".",
                         value = state.isManualReadReceiptsEnabled,
                         onChange = {
-                            state.eventSink(LabsEvents.SetManualReadReceiptsEnabled(it))
+                            state.eventSink(LabsEvent.SetManualReadReceiptsEnabled(it))
                         }
                     )
                 }
@@ -105,7 +105,7 @@ fun LabsView(
                             supportingText = "Muestra el botón junto al divisor de mensajes no leídos.",
                             value = state.isShowManualReadBannerEnabled,
                             onChange = {
-                                state.eventSink(LabsEvents.SetShowManualReadBanner(it))
+                                state.eventSink(LabsEvent.SetShowManualReadBanner(it))
                             }
                         )
                     }
@@ -117,7 +117,7 @@ fun LabsView(
                             supportingText = "Muestra un botón al final de los mensajes del chat.",
                             value = state.isShowManualReadBottomEnabled,
                             onChange = {
-                                state.eventSink(LabsEvents.SetShowManualReadBottom(it))
+                                state.eventSink(LabsEvent.SetShowManualReadBottom(it))
                             }
                         )
                     }
@@ -129,7 +129,7 @@ fun LabsView(
                             supportingText = "Muestra un botón junto al botón de enviar / nota de voz.",
                             value = state.isShowManualReadInputBarEnabled,
                             onChange = {
-                                state.eventSink(LabsEvents.SetShowManualReadInputBar(it))
+                                state.eventSink(LabsEvent.SetShowManualReadInputBar(it))
                             }
                         )
                     }
@@ -141,7 +141,7 @@ fun LabsView(
                         supportingText = "Oculta el indicador de chat no cifrado sobre el cuadro de redacción de mensajes.",
                         value = state.isHideNotEncryptedBadgeEnabled,
                         onChange = {
-                            state.eventSink(LabsEvents.SetHideNotEncryptedBadgeEnabled(it))
+                            state.eventSink(LabsEvent.SetHideNotEncryptedBadgeEnabled(it))
                         }
                     )
                 }
@@ -152,7 +152,7 @@ fun LabsView(
                         supportingText = stringResource(id = CommonStrings.screen_labs_floating_ai_button_description),
                         value = state.isFloatingAiButtonEnabled,
                         onChange = {
-                            state.eventSink(LabsEvents.SetFloatingAiButtonEnabled(it))
+                            state.eventSink(LabsEvent.SetFloatingAiButtonEnabled(it))
                         }
                     )
                 }
@@ -163,7 +163,7 @@ fun LabsView(
                         supportingText = feature.description,
                         value = feature.isEnabled,
                         onChange = {
-                            state.eventSink(LabsEvents.ToggleFeature(feature))
+                            state.eventSink(LabsEvent.ToggleFeature(feature))
                         }
                     )
                 }
@@ -174,7 +174,7 @@ fun LabsView(
 
 @PreviewsDayNight
 @Composable
-internal fun LabsViewPreview(@PreviewParameter(LabsStateProvider::class) state: LabsState) {
+internal fun LabsViewPreview(@PreviewParameter(LabsStatePreviewParam::class) state: LabsState) {
     ElementPreview {
         LabsView(state = state, onBack = {})
     }

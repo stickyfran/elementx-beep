@@ -64,9 +64,9 @@ class LabsPresenter(
         val isHideNotEncryptedBadgeEnabled by sessionPreferencesStore.isHideNotEncryptedBadgeEnabled().collectAsState(initial = false)
         val isFloatingAiButtonEnabled by sessionPreferencesStore.isFloatingAiButtonEnabled().collectAsState(initial = true)
 
-        fun handleEvent(event: LabsEvents) {
+        fun handleEvent(event: LabsEvent) {
             when (event) {
-                is LabsEvents.ToggleFeature -> coroutineScope.launch {
+                is LabsEvent.ToggleFeature -> coroutineScope.launch {
                     val featureIndex = enabledFeatures.indexOfFirst { it.feature.key == event.feature.key }.takeIf { it != -1 } ?: return@launch
                     val enabledFeature = enabledFeatures[featureIndex]
                     val feature = enabledFeature.feature
@@ -82,22 +82,22 @@ class LabsPresenter(
                         }
                     }
                 }
-                is LabsEvents.SetManualReadReceiptsEnabled -> coroutineScope.launch {
+                is LabsEvent.SetManualReadReceiptsEnabled -> coroutineScope.launch {
                     sessionPreferencesStore.setManualReadReceiptsEnabled(event.isEnabled)
                 }
-                is LabsEvents.SetShowManualReadBanner -> coroutineScope.launch {
+                is LabsEvent.SetShowManualReadBanner -> coroutineScope.launch {
                     sessionPreferencesStore.setShowManualReadBanner(event.isEnabled)
                 }
-                is LabsEvents.SetShowManualReadBottom -> coroutineScope.launch {
+                is LabsEvent.SetShowManualReadBottom -> coroutineScope.launch {
                     sessionPreferencesStore.setShowManualReadBottom(event.isEnabled)
                 }
-                is LabsEvents.SetShowManualReadInputBar -> coroutineScope.launch {
+                is LabsEvent.SetShowManualReadInputBar -> coroutineScope.launch {
                     sessionPreferencesStore.setShowManualReadInputBar(event.isEnabled)
                 }
-                is LabsEvents.SetHideNotEncryptedBadgeEnabled -> coroutineScope.launch {
+                is LabsEvent.SetHideNotEncryptedBadgeEnabled -> coroutineScope.launch {
                     sessionPreferencesStore.setHideNotEncryptedBadgeEnabled(event.isEnabled)
                 }
-                is LabsEvents.SetFloatingAiButtonEnabled -> coroutineScope.launch {
+                is LabsEvent.SetFloatingAiButtonEnabled -> coroutineScope.launch {
                     sessionPreferencesStore.setFloatingAiButtonEnabled(event.isEnabled)
                 }
             }
@@ -123,14 +123,20 @@ class LabsPresenter(
             key(enabledFeature.feature.key) {
                 val title = when (enabledFeature.feature) {
                     FeatureFlags.Threads -> stringProvider.getString(R.string.screen_labs_enable_threads)
+                    FeatureFlags.SendGalleryMessages -> stringProvider.getString(R.string.screen_labs_enable_gallery)
+                    FeatureFlags.Knock -> stringProvider.getString(R.string.screen_labs_enable_knocking)
                     else -> enabledFeature.feature.title
                 }
                 val description = when (enabledFeature.feature) {
                     FeatureFlags.Threads -> stringProvider.getString(R.string.screen_labs_enable_threads_description)
+                    FeatureFlags.SendGalleryMessages -> stringProvider.getString(R.string.screen_labs_enable_gallery_description)
+                    FeatureFlags.Knock -> stringProvider.getString(R.string.screen_labs_enable_knocking_description)
                     else -> enabledFeature.feature.description
                 }
                 val icon = when (enabledFeature.feature) {
                     FeatureFlags.Threads -> CompoundIcons.Threads()
+                    FeatureFlags.SendGalleryMessages -> CompoundIcons.Image()
+                    FeatureFlags.Knock -> CompoundIcons.AskToJoin()
                     else -> null
                 }
                 remember(enabledFeature) {

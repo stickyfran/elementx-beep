@@ -8,6 +8,7 @@
   <string name="a11y_collapse_message_text_field">"Minimiziraj tekstno polje poruke"</string>
   <string name="a11y_create_poll_votes_allowed_decrease">"Smanjenje dopuštenih glasova po osobi"</string>
   <string name="a11y_create_poll_votes_allowed_increase">"Povećanje broja dopuštenih glasova po osobi"</string>
+  <string name="a11y_custom_emoji">"Prilagođeni Emoji"</string>
   <string name="a11y_delete">"Izbriši"</string>
   <plurals name="a11y_digits_entered">
     <item quantity="one">"%1$d unesena znamenka"</item>
@@ -19,11 +20,21 @@
   <string name="a11y_edit_room_address_hint">"Potpuna adresa bit će %1$s"</string>
   <string name="a11y_encryption_details">"Pojedinosti o šifriranju"</string>
   <string name="a11y_expand_message_text_field">"Proširi tekstno polje poruke"</string>
+  <string name="a11y_gallery_attachment">"Galerija, prilog %1$d"</string>
+  <string name="a11y_gallery_failed_scan">"Galerija, neuspješno skeniranje %1$d"</string>
+  <string name="a11y_gallery_image">"Galerija, slika %1$d"</string>
+  <plurals name="a11y_gallery_more_media">
+    <item quantity="one">"Galerija, %1$d više medija"</item>
+    <item quantity="other">"Galerija, %1$d više medija"</item>
+  </plurals>
+  <string name="a11y_gallery_scanning">"Galerija, skeniranje %1$d"</string>
+  <string name="a11y_gallery_video">"Galerija, video %1$d"</string>
   <string name="a11y_hide_password">"Sakrij zaporku"</string>
   <string name="a11y_info">"Informacije"</string>
   <string name="a11y_join_call">"Pridruži se pozivu"</string>
   <string name="a11y_jump_to_bottom">"Idi na dno"</string>
   <string name="a11y_jump_to_unread">"Skoči na nepročitano"</string>
+  <string name="a11y_jump_to_unread_messages">"Skoči na prvu nepročitanu poruku."</string>
   <string name="a11y_move_the_map_to_my_location">"Pomakni kartu na moju lokaciju"</string>
   <string name="a11y_notifications_mentions_only">"Samo spominjanja"</string>
   <string name="a11y_notifications_muted">"Bez zvuka"</string>
@@ -64,6 +75,7 @@
   <string name="a11y_start_call">"Započni poziv"</string>
   <string name="a11y_start_video_call">"Započni videopoziv"</string>
   <string name="a11y_start_voice_call">"Započni glasovni poziv"</string>
+  <string name="a11y_status">"Stanje"</string>
   <string name="a11y_thread_in_room">"Nit u %1$s"</string>
   <string name="a11y_threads_in_room">"Teme u %1$s"</string>
   <string name="a11y_tombstoned_room">"Soba označena za uklanjanje"</string>
@@ -144,6 +156,7 @@
   <string name="action_manage_account_and_devices">"Upravljanje računom i uređajima"</string>
   <string name="action_manage_devices">"Upravljanje uređajima"</string>
   <string name="action_manage_rooms">"Upravljaj sobama"</string>
+  <string name="action_mark_as_read">"Označi kao pročitano"</string>
   <string name="action_message">"Poruka"</string>
   <string name="action_minimize">"Minimiziraj"</string>
   <string name="action_next">"Dalje"</string>
@@ -174,6 +187,7 @@
   <string name="action_retry_decryption">"Ponovno pokušaj dešifrirati"</string>
   <string name="action_save">"Spremi"</string>
   <string name="action_search">"Pretraži"</string>
+  <string name="action_select">"Odaberite"</string>
   <string name="action_select_all">"Odaberi sve"</string>
   <string name="action_send">"Pošalji"</string>
   <string name="action_send_edited_message">"Pošalji uređenu poruku"</string>
@@ -268,6 +282,14 @@ Razlog: %1$s ."</string>
   <string name="common_forward_message">"Proslijedi poruku"</string>
   <string name="common_frequently_used">"Često korišteno"</string>
   <string name="common_gallery">"Galerija"</string>
+  <plurals name="common_gallery_reply_attachments">
+    <item quantity="one">"%1$d prilog…"</item>
+    <item quantity="other">"%1$d prilozi…"</item>
+  </plurals>
+  <plurals name="common_gallery_reply_media_items">
+    <item quantity="one">"%1$d medijska stavka…"</item>
+    <item quantity="other">"%1$d medijske stavke…"</item>
+  </plurals>
   <string name="common_gif">"GIF"</string>
   <string name="common_group_call_in_progress">"Grupni poziv u tijeku"</string>
   <string name="common_image">"Slika"</string>
@@ -307,6 +329,7 @@ Razlog: %1$s ."</string>
   <string name="common_no_space_name">"Nema naziva prostora"</string>
   <string name="common_not_encrypted">"Nije šifrirano"</string>
   <string name="common_offline">"Izvan mreže"</string>
+  <string name="common_on_a_call">"Na pozivu"</string>
   <string name="common_open_source_licenses">"Licencije otvorenog koda"</string>
   <string name="common_or">"ili"</string>
   <string name="common_other_options">"Ostale opcije"</string>
@@ -514,6 +537,8 @@ Jeste li sigurni da želite nastaviti?"</string>
     <item quantity="other">"%1$d ljudi"</item>
   </plurals>
   <string name="screen_live_location_sheet_title">"Na karti"</string>
+  <string name="screen_local_network_opt_in_subtitle">"Vaš kućni poslužitelj je na vašoj lokalnoj mreži. Za povezivanje, %1$s je potrebno dopuštenje za pristup uređajima na ovoj mreži."</string>
+  <string name="screen_local_network_opt_in_title">"Dopusti pristup lokalnoj mreži"</string>
   <string name="screen_media_picker_error_failed_selection">"Odabir medija nije uspio, pokušajte ponovno."</string>
   <string name="screen_pinned_timeline_empty_state_description">"Pritisnite poruku i odaberite “%1$s” kako biste uključili ovdje."</string>
   <string name="screen_pinned_timeline_empty_state_headline">"Prikvačite važne poruke kako bi ih se lakše moglo pronaći"</string>
@@ -540,11 +565,16 @@ Jeste li sigurni da želite nastaviti?"</string>
   <string name="screen_room_grouped_state_events_expand">"Proširi"</string>
   <string name="screen_room_grouped_state_events_reduce">"Smanji"</string>
   <string name="screen_room_live_location_banner">"Dijeljenje lokacije uživo"</string>
+  <string name="screen_room_maximum_messages_selected">"Odabran je maksimalan broj poruka"</string>
   <string name="screen_room_permalink_same_room_android">"Već gledam ovu sobu!"</string>
   <string name="screen_room_pinned_banner_indicator">"%1$s od %2$s"</string>
   <string name="screen_room_pinned_banner_indicator_description">"%1$s Prikvačene poruke"</string>
   <string name="screen_room_pinned_banner_loading_description">"Učitavanje poruke…"</string>
   <string name="screen_room_pinned_banner_view_all_button_title">"Prikaži sve"</string>
+  <plurals name="screen_room_selection_count">
+    <item quantity="one">"Odabrana je poruka %1$d"</item>
+    <item quantity="other">"Odabrano je %1$d poruka"</item>
+  </plurals>
   <string name="screen_room_title">"Razgovor"</string>
   <string name="screen_share_location_title">"Podijeli lokaciju"</string>
   <string name="screen_share_my_location_action">"Podijeli moju lokaciju"</string>

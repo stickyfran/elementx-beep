@@ -20,5 +20,5 @@ data class LabsState(
     val isShowManualReadInputBarEnabled: Boolean = true,
     val isHideNotEncryptedBadgeEnabled: Boolean = false,
     val isFloatingAiButtonEnabled: Boolean = true,
-    val eventSink: (LabsEvents) -> Unit,
+    val eventSink: (LabsEvent) -> Unit,
 )

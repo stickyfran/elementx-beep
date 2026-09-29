@@ -53,6 +53,10 @@
   <string name="screen_edit_profile_error_title">"Неможливо оновити профіль"</string>
   <string name="screen_edit_profile_title">"Редагувати профіль"</string>
   <string name="screen_edit_profile_updating_details">"Оновлення профілю…"</string>
+  <string name="screen_labs_enable_gallery">"Галерея повідомлень"</string>
+  <string name="screen_labs_enable_gallery_description">"Одночасне надсилання кількох зображень або відео. Функція працює стабільно на мобільних пристроях, але поки що не підтримується у вебверсії."</string>
+  <string name="screen_labs_enable_knocking">"Запит на приєднання"</string>
+  <string name="screen_labs_enable_knocking_description">"Користувачі можуть подати запит на доступ до кімнати, яка не відкрита для загального доступу. Стабільна робота на мобільних пристроях; вебверсія існує, але перебуває на експериментальній стадії."</string>
   <string name="screen_labs_enable_threads">"Увімкнути відповіді в гілках"</string>
   <string name="screen_labs_enable_threads_description">"Застосунок перезапуститься, щоб застосувати цю зміну."</string>
   <string name="screen_labs_header_description">"Випробуйте найновіші ідеї наших розробників. Ці функції ще не завершені, вони можуть бути нестабільними та змінюватись."</string>
@@ -76,7 +80,7 @@
   <string name="screen_notification_settings_failed_fixing_configuration">"Конфігурацію не виправлено, спробуйте ще раз."</string>
   <string name="screen_notification_settings_group_chats">"Групові бесіди"</string>
   <string name="screen_notification_settings_invite_for_me_label">"Запрошення"</string>
-  <string name="screen_notification_settings_mentions_only_disclaimer">"Ваш домашній сервер не підтримує цю опцію в зашифрованих кімнатах, ви можете не отримати сповіщення в деяких кімнатах."</string>
+  <string name="screen_notification_settings_mentions_only_disclaimer">"Постачальник вашого облікового запису не підтримує цю опцію в зашифрованих бесідах, тому ви можете не отримувати сповіщення в деяких бесідах."</string>
   <string name="screen_notification_settings_mentions_section_title">"Згадки"</string>
   <string name="screen_notification_settings_message_sound_dialog_choose_other">"Обрати інший звук…"</string>
   <string name="screen_notification_settings_message_sound_dialog_current_subtitle">"Наразі використовується %1$s"</string>
@@ -85,7 +89,7 @@
   <string name="screen_notification_settings_mode_all">"Усі"</string>
   <string name="screen_notification_settings_mode_mentions">"Згадки"</string>
   <string name="screen_notification_settings_notification_section_title">"Сповіщати мене про"</string>
-  <string name="screen_notification_settings_room_mention_label">"Сповіщати про @room"</string>
+  <string name="screen_notification_settings_room_mention_label">"Згадки @room"</string>
   <string name="screen_notification_settings_sound_custom_fallback">"Власний"</string>
   <string name="screen_notification_settings_sound_custom_sound_button_title">"Користувацький звук…"</string>
   <string name="screen_notification_settings_sound_delete_sound_error_title">"Помилка видалення файлу"</string>
@@ -94,6 +98,7 @@
   <string name="screen_notification_settings_sound_import_sound_error_title">"Помилка імпорту файлу"</string>
   <string name="screen_notification_settings_sound_preview_sound_error_title">"Проблема з попереднім прослуховуванням звуку сповіщення"</string>
   <string name="screen_notification_settings_sound_section_title">"Звук"</string>
+  <string name="screen_notification_settings_sound_set_sound_error_dismiss_a11y">"Відхилити помилку звукового сповіщення"</string>
   <string name="screen_notification_settings_sound_set_sound_error_title">"Проблема налаштовування звуку сповіщення"</string>
   <string name="screen_notification_settings_sound_silent">"Без звуку"</string>
   <string name="screen_notification_settings_sound_system_default">"Як у системі"</string>
@@ -101,6 +106,14 @@
   <string name="screen_notification_settings_system_notifications_action_required_content_link">"системні налаштування"</string>
   <string name="screen_notification_settings_system_notifications_turned_off">"Системні сповіщення вимкнені"</string>
   <string name="screen_notification_settings_title">"Сповіщення"</string>
+  <string name="screen_settings_user_status_away">"Не на місці"</string>
+  <string name="screen_settings_user_status_be_right_back">"Зараз повернуся"</string>
+  <string name="screen_settings_user_status_custom">"Власний…"</string>
+  <string name="screen_settings_user_status_custom_hint">"Власний статус…"</string>
+  <string name="screen_settings_user_status_focus_time">"Зосереджений(а)"</string>
+  <string name="screen_settings_user_status_in_a_meeting">"На зустрічі"</string>
+  <string name="screen_settings_user_status_on_the_road">"У дорозі"</string>
+  <string name="screen_settings_user_status_placeholder">"Який у вас статус?"</string>
   <string name="theme_black">"Темна"</string>
   <string name="theme_dark">"Темна"</string>
   <string name="theme_light">"Світла"</string>

@@ -8,6 +8,7 @@
   <string name="a11y_collapse_message_text_field">"Üzenet szövegmezőjének minimalizálása"</string>
   <string name="a11y_create_poll_votes_allowed_decrease">"Személyenként engedélyezett szavazatok számának csökkentése"</string>
   <string name="a11y_create_poll_votes_allowed_increase">"Személyenként engedélyezett szavazatok számának növelése"</string>
+  <string name="a11y_custom_emoji">"Egyéni emoji"</string>
   <string name="a11y_delete">"Törlés"</string>
   <plurals name="a11y_digits_entered">
     <item quantity="one">"%1$d megadott számjegy"</item>
@@ -18,11 +19,21 @@
   <string name="a11y_edit_room_address_hint">"A teljes cím ez lesz: %1$s"</string>
   <string name="a11y_encryption_details">"Titkosítás részletei"</string>
   <string name="a11y_expand_message_text_field">"Üzenet szövegmezőjének kibontása"</string>
+  <string name="a11y_gallery_attachment">"Galéria, melléklet %1$d"</string>
+  <string name="a11y_gallery_failed_scan">"Galéria, sikertelen szkennelés %1$d"</string>
+  <string name="a11y_gallery_image">"Galéria, kép %1$d"</string>
+  <plurals name="a11y_gallery_more_media">
+    <item quantity="one">"Galéria, %1$d további médiatartalom"</item>
+    <item quantity="other">"Galéria, %1$d további médiatartalom"</item>
+  </plurals>
+  <string name="a11y_gallery_scanning">"Galéria, szkennelés %1$d"</string>
+  <string name="a11y_gallery_video">"Galéria, videó %1$d"</string>
   <string name="a11y_hide_password">"Jelszó elrejtése"</string>
   <string name="a11y_info">"Információ"</string>
   <string name="a11y_join_call">"Csatlakozás a híváshoz"</string>
   <string name="a11y_jump_to_bottom">"Ugrás az aljára"</string>
   <string name="a11y_jump_to_unread">"Ugrás az olvasatlanhoz"</string>
+  <string name="a11y_jump_to_unread_messages">"Ugrás az első olvasatlan üzenetre"</string>
   <string name="a11y_move_the_map_to_my_location">"Térkép áthelyezése a jelenlegi helyre"</string>
   <string name="a11y_notifications_mentions_only">"Csak megemlítések"</string>
   <string name="a11y_notifications_muted">"Némítva"</string>
@@ -63,6 +74,7 @@
   <string name="a11y_start_call">"Hanghívás indítása"</string>
   <string name="a11y_start_video_call">"Videohívás indítása"</string>
   <string name="a11y_start_voice_call">"Hanghívás indítása"</string>
+  <string name="a11y_status">"Állapot"</string>
   <string name="a11y_thread_in_room">"Üzenetszál itt: %1$s"</string>
   <string name="a11y_threads_in_room">"Üzenetszálak itt: %1$s"</string>
   <string name="a11y_tombstoned_room">"Elévült szoba"</string>
@@ -143,6 +155,7 @@
   <string name="action_manage_account_and_devices">"Fiók és eszközök kezelése"</string>
   <string name="action_manage_devices">"Eszközök kezelése"</string>
   <string name="action_manage_rooms">"Szobák kezelése"</string>
+  <string name="action_mark_as_read">"Megjelölés olvasottként"</string>
   <string name="action_message">"Üzenet"</string>
   <string name="action_minimize">"Minimalizálás"</string>
   <string name="action_next">"Következő"</string>
@@ -173,6 +186,7 @@
   <string name="action_retry_decryption">"Visszafejtés újbóli megpróbálása"</string>
   <string name="action_save">"Mentés"</string>
   <string name="action_search">"Keresés"</string>
+  <string name="action_select">"Kiválasztás"</string>
   <string name="action_select_all">"Összes kijelölése"</string>
   <string name="action_send">"Küldés"</string>
   <string name="action_send_edited_message">"Szerkesztett üzenet küldése"</string>
@@ -267,6 +281,14 @@ Ok: %1$s."</string>
   <string name="common_forward_message">"Üzenet továbbítása"</string>
   <string name="common_frequently_used">"Gyakran használt"</string>
   <string name="common_gallery">"Galéria"</string>
+  <plurals name="common_gallery_reply_attachments">
+    <item quantity="one">"%1$d melléklet…"</item>
+    <item quantity="other">"%1$d melléklet…"</item>
+  </plurals>
+  <plurals name="common_gallery_reply_media_items">
+    <item quantity="one">"%1$d média…"</item>
+    <item quantity="other">"%1$d média…"</item>
+  </plurals>
   <string name="common_gif">"GIF"</string>
   <string name="common_group_call_in_progress">"Csoportos hívás folyamatban"</string>
   <string name="common_image">"Kép"</string>
@@ -304,6 +326,7 @@ Ok: %1$s."</string>
   <string name="common_no_space_name">"Nincs térnév"</string>
   <string name="common_not_encrypted">"Nincs titkosítva"</string>
   <string name="common_offline">"Kapcsolat nélkül"</string>
+  <string name="common_on_a_call">"Hívásban"</string>
   <string name="common_open_source_licenses">"Nyílt forráskódú licencek"</string>
   <string name="common_or">"vagy"</string>
   <string name="common_other_options">"További lehetőségek"</string>
@@ -393,6 +416,7 @@ Ok: %1$s."</string>
   <string name="common_success">"Sikeres"</string>
   <string name="common_suggested">"Javaslat"</string>
   <string name="common_suggestions">"Javaslatok"</string>
+  <string name="common_switch_accounts">"Fiókváltás"</string>
   <string name="common_syncing">"Szinkronizálás"</string>
   <string name="common_text">"Szöveg"</string>
   <string name="common_third_party_notices">"Harmadik felek nyilatkozatai"</string>
@@ -505,6 +529,8 @@ Biztos, hogy folytatja?"</string>
     <item quantity="other">"%1$d személy"</item>
   </plurals>
   <string name="screen_live_location_sheet_title">"A térképen"</string>
+  <string name="screen_local_network_opt_in_subtitle">"A Matrix-kiszolgáló helyi hálózaton található. A csatlakozáshoz engedélyre van szüksége ennek: %1$s , hogy elérje a hálózaton lévő eszközöket."</string>
+  <string name="screen_local_network_opt_in_title">"Hozzáférés engedélyezése a helyi hálózathoz"</string>
   <string name="screen_media_picker_error_failed_selection">"Nem sikerült kiválasztani a médiát, próbálja újra."</string>
   <string name="screen_pinned_timeline_empty_state_description">"Nyomjon hosszan az üzenetre, és válassza a „%1$s” lehetőséget, hogy itt szerepeljen."</string>
   <string name="screen_pinned_timeline_empty_state_headline">"Tűzze ki a fontos üzeneteket, hogy könnyen felfedezhetők legyenek"</string>
@@ -530,11 +556,16 @@ Biztos, hogy folytatja?"</string>
   <string name="screen_room_grouped_state_events_expand">"Kibontás"</string>
   <string name="screen_room_grouped_state_events_reduce">"Csökkentés"</string>
   <string name="screen_room_live_location_banner">"Élő helymegosztás"</string>
+  <string name="screen_room_maximum_messages_selected">"Maximális üzenet kiválasztva"</string>
   <string name="screen_room_permalink_same_room_android">"Már ezt a szobát nézi!"</string>
   <string name="screen_room_pinned_banner_indicator">"%1$s. / %2$s"</string>
   <string name="screen_room_pinned_banner_indicator_description">"%1$s kitűzött üzenet"</string>
   <string name="screen_room_pinned_banner_loading_description">"Üzenet betöltése…"</string>
   <string name="screen_room_pinned_banner_view_all_button_title">"Összes megtekintése"</string>
+  <plurals name="screen_room_selection_count">
+    <item quantity="one">"%1$d üzenet kijelölve"</item>
+    <item quantity="other">"%1$d üzenet kijelölve"</item>
+  </plurals>
   <string name="screen_room_title">"Csevegés"</string>
   <string name="screen_share_location_title">"Hely megosztása"</string>
   <string name="screen_share_my_location_action">"Saját hely megosztása"</string>
