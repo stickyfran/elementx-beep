@@ -291,7 +291,6 @@ class TimelinePresenter(
             sessionPreferencesStore.isFloatingAiButtonEnabled()
         }.collectAsState(initial = true)
 
-        val timelineProtectionState = timelineProtectionPresenter.present()
         val paginationJob = remember { java.util.concurrent.atomic.AtomicReference<Job?>(null) }
 
         fun handleEvent(event: TimelineEvent) {

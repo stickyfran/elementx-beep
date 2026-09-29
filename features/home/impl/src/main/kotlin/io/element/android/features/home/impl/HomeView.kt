@@ -234,6 +234,7 @@ private fun HomeScaffold(
         }
     }
 
+    val hazeState = rememberHazeState()
     val roomsLazyListState = rememberLazyListState()
     val spacesLazyListState = rememberLazyListState()
     var activeManagingLabel by remember { mutableStateOf<BeeperLabel?>(null) }

@@ -350,14 +350,12 @@ private fun MessageShieldDialog(state: TimelineState) {
 
 @Composable
 private fun TimelinePrefetchingHelper(
-    isLive: Boolean,
-    hasItems: Boolean,
     lazyListState: LazyListState,
     prefetch: () -> Unit,
 ) {
     val latestPrefetch by rememberUpdatedState(prefetch)
 
-    LaunchedEffect(hasItems, isLive) {
+    LaunchedEffect(Unit) {
         // We're using snapshot flows for these because using `LaunchedEffect` with `derivedState` doesn't seem to be responsive enough
         val firstVisibleItemIndexFlow = snapshotFlow { lazyListState.firstVisibleItemIndex }
         val layoutInfoFlow = snapshotFlow { lazyListState.layoutInfo }
@@ -375,11 +373,7 @@ private fun TimelinePrefetchingHelper(
 
         // If we have no timeline items, we need to back paginate to load some messages. This usually happens on all timelines except for live ones.
         // This automatic pagination was previously done by the SDK, and we received a `Reset` update, but now we need to do it ourselves.
-        val isEmptyTimelineFlow = if (hasItems) {
-            flowOf(false)
-        } else {
-            layoutInfoFlow.map { it.totalItemsCount == 0 }
-        }
+        val isEmptyTimelineFlow = layoutInfoFlow.map { it.totalItemsCount == 0 }
 
         combine(
             isCloseToStartOfLoadedTimelineFlow.distinctUntilChanged(),
