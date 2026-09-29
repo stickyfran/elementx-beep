@@ -36,7 +36,7 @@ fun BeeperNetworksView(
         )
         state.networks.forEach { network ->
             ListItem(
-                headlineContent = { Text(network.displayName) },
+                content = { Text(network.displayName) },
                 leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Chat())), // Placeholder icon
                 trailingContent = ListItemContent.Text("Connect"), // We'll update this later based on actual status
                 onClick = {

@@ -503,7 +503,7 @@ private fun AiChatIntro(
         )
 
         ListItem(
-            headlineContent = {
+            content = {
                 Text(
                     text = stringResource(id = CommonStrings.screen_ai_summary_scope_all),
                     style = ElementTheme.typography.fontBodyLgRegular,
@@ -513,13 +513,12 @@ private fun AiChatIntro(
             leadingContent = ListItemContent.Icon(
                 iconSource = IconSource.Vector(CompoundIcons.Document())
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onSelectScope(AiSummaryScope.ALL) }
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onSelectScope(AiSummaryScope.ALL) },
         )
 
         ListItem(
-            headlineContent = {
+            content = {
                 Text(
                     text = stringResource(id = CommonStrings.screen_ai_summary_scope_week),
                     style = ElementTheme.typography.fontBodyLgRegular,
@@ -529,13 +528,12 @@ private fun AiChatIntro(
             leadingContent = ListItemContent.Icon(
                 iconSource = IconSource.Vector(CompoundIcons.Document())
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onSelectScope(AiSummaryScope.WEEK) }
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onSelectScope(AiSummaryScope.WEEK) },
         )
 
         ListItem(
-            headlineContent = {
+            content = {
                 Text(
                     text = stringResource(id = CommonStrings.screen_ai_summary_scope_unread),
                     style = ElementTheme.typography.fontBodyLgRegular,
@@ -545,9 +543,8 @@ private fun AiChatIntro(
             leadingContent = ListItemContent.Icon(
                 iconSource = IconSource.Vector(CompoundIcons.Document())
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onSelectScope(AiSummaryScope.UNREAD) }
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onSelectScope(AiSummaryScope.UNREAD) },
         )
     }
 }

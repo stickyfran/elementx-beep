@@ -147,7 +147,7 @@ private fun AttachmentSourcePickerMenu(
                 state.eventSink(MessageComposerEvent.PickAttachmentSource.Stickers)
             },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Favourite())),
-            headlineContent = { Text(stringResource(CommonStrings.stickers_title)) },
+            content = { Text(stringResource(CommonStrings.stickers_title)) },
         )
         if (enableTextFormatting) {
             ListItem(

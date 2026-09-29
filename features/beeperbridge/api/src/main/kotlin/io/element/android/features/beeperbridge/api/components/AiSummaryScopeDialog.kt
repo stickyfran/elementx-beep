@@ -51,7 +51,7 @@ fun AiSummaryScopeDialog(
             )
 
             ListItem(
-                headlineContent = {
+                content = {
                     Text(
                         text = stringResource(id = CommonStrings.screen_ai_summary_scope_unread),
                         style = ElementTheme.typography.fontBodyLgRegular,
@@ -61,15 +61,14 @@ fun AiSummaryScopeDialog(
                 leadingContent = ListItemContent.Icon(
                     iconSource = IconSource.Vector(CompoundIcons.Document())
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onSelectScope(AiSummaryScope.UNREAD)
-                    }
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onSelectScope(AiSummaryScope.UNREAD)
+                }
             )
 
             ListItem(
-                headlineContent = {
+                content = {
                     Text(
                         text = stringResource(id = CommonStrings.screen_ai_summary_scope_week),
                         style = ElementTheme.typography.fontBodyLgRegular,
@@ -79,11 +78,10 @@ fun AiSummaryScopeDialog(
                 leadingContent = ListItemContent.Icon(
                     iconSource = IconSource.Vector(CompoundIcons.Document())
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onSelectScope(AiSummaryScope.WEEK)
-                    }
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onSelectScope(AiSummaryScope.WEEK)
+                }
             )
         }
     }

@@ -179,7 +179,7 @@ private fun RoomListModalBottomSheetContent(
         )
         if (contextMenu.isDm) {
             ListItem(
-                headlineContent = {
+                content = {
                     Text(
                         text = if (contextMenu.isMerged) "Gestionar fusión de contacto" else "Fusionar con otro chat",
                         style = MaterialTheme.typography.bodyLarge,
@@ -195,7 +195,7 @@ private fun RoomListModalBottomSheetContent(
         }
         if (contextMenu.isDm && contextMenu.isMerged) {
             ListItem(
-                headlineContent = {
+                content = {
                     Text(
                         text = "Separar contacto",
                         style = MaterialTheme.typography.bodyLarge,

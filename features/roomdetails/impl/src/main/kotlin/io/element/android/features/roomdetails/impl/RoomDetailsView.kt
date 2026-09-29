@@ -241,7 +241,7 @@ fun RoomDetailsView(
             }
             PreferenceCategory {
                 ListItem(
-                    headlineContent = {
+                    content = {
                         Text(
                             text = stringResource(id = CommonStrings.screen_room_details_ai_summary_title),
                             style = MaterialTheme.typography.bodyLarge,
