@@ -19,11 +19,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
-<<<<<<<< HEAD:libraries/emoji/impl/src/main/kotlin/io/element/android/libraries/emoji/impl/picker/DefaultEmojiPickerStateProvider.kt
-internal class DefaultEmojiPickerStateProvider : PreviewParameterProvider<DefaultEmojiPickerState> {
-========
 internal class DefaultEmojiPickerStatePreviewParam : PreviewParameterProvider<DefaultEmojiPickerState> {
->>>>>>>> upstream/main:libraries/emoji/impl/src/main/kotlin/io/element/android/libraries/emoji/impl/picker/DefaultEmojiPickerStatePreviewParam.kt
     override val values: Sequence<DefaultEmojiPickerState>
         get() = sequenceOf(
             aDefaultEmojiPickerState(),
