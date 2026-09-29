@@ -6,10 +6,6 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-<<<<<<<< HEAD:libraries/emoji/api/src/main/kotlin/io/element/android/libraries/emoji/api/recentemojis/AddRecentEmoji.kt
-package io.element.android.libraries.emoji.api.recentemojis
-========
 package io.element.android.features.space.impl.settings
->>>>>>>> upstream/main:features/space/impl/src/main/kotlin/io/element/android/features/space/impl/settings/SpaceSettingsEvent.kt
 
 sealed interface SpaceSettingsEvent
