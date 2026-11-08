@@ -610,8 +610,17 @@ class AttachmentsPreviewPresenter(
         caption: String?,
         formattedCaption: String?,
     ): Result<Unit> = runCatchingExceptions {
+        val maxViewOnceSizeBytes = 35 * 1024 * 1024L
+        if (mediaUploadInfo.file.length() > maxViewOnceSizeBytes) {
+            throw IllegalStateException("El archivo es demasiado grande para enviar como efímero (máximo 35 MB).")
+        }
         val fileBytes = withContext(dispatchers.io) {
-            mediaUploadInfo.file.readBytes()
+            try {
+                mediaUploadInfo.file.readBytes()
+            } catch (oom: OutOfMemoryError) {
+                System.gc()
+                throw IllegalStateException("Memoria insuficiente para procesar el medio efímero.", oom)
+            }
         }
         val extraInfoJson = JSONObject()
         val (mimeType, msgType) = when (mediaUploadInfo) {

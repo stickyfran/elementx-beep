@@ -104,6 +104,7 @@ class MessagesNode(
     private val eventContentValidationCache: EventContentValidationCache,
     private val emojiPickerRenderer: EmojiPickerRenderer,
     private val timelineController: TimelineController,
+    private val draftService: io.element.android.features.messages.impl.draft.ComposerDraftService,
 ) : Node(buildContext, plugins = plugins), MessagesNavigator, TimelineSelectionOwner {
     data class Inputs(
         val focusedEventId: EventId?,
@@ -247,6 +248,18 @@ class MessagesNode(
         if (roomId == room.roomId) {
             displaySameRoomToast()
         } else {
+            sessionCoroutineScope.launch {
+                runCatching {
+                    val currentDraft = draftService.loadDraft(room.roomId, null, isVolatile = false)
+                        ?: draftService.loadDraft(room.roomId, null, isVolatile = true)
+                    if (currentDraft != null && currentDraft.plainText.isNotBlank()) {
+                        val targetDraft = draftService.loadDraft(roomId, null, isVolatile = false)
+                        if (targetDraft == null || targetDraft.plainText.isBlank()) {
+                            draftService.updateDraft(roomId, null, currentDraft, isVolatile = false)
+                        }
+                    }
+                }
+            }
             val permalinkData = PermalinkData.RoomLink(roomId.toRoomIdOrAlias(), null, viaParameters = serverNames.toImmutableList())
             callback.handlePermalinkClick(permalinkData, pushToBackstack = false)
         }

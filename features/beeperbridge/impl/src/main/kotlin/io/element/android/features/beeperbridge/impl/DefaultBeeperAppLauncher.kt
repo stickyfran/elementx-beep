@@ -144,6 +144,15 @@ class DefaultBeeperAppLauncher @Inject constructor(
                 if (clean.length in 8..16) {
                     return clean
                 }
+                // When contact is addressed via WhatsApp LID, match room display name in contact resolver
+                val resolvedContact = io.element.android.features.beeperbridge.api.BeeperContactResolver.current?.resolveContactCached(name = roomName)
+                val resolvedPhone = resolvedContact?.phoneNumber ?: resolvedContact?.phoneNumbers?.firstOrNull()
+                if (!resolvedPhone.isNullOrBlank()) {
+                    val cleanResolved = resolvedPhone.filter { it.isDigit() }
+                    if (cleanResolved.length in 7..16) {
+                        return cleanResolved
+                    }
+                }
             }
             return null
         }

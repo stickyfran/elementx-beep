@@ -205,6 +205,7 @@ class DefaultNotifiableEventResolver(
                     hasImageUri = imageUriString != null,
                 )
                 var finalMessageBody = messageBody
+                var shouldAutoTranscribe = false
                 val voiceType = content.messageType as? VoiceMessageType
                 if (voiceType != null) {
                     val transcriptionService = voiceTranscriptionServiceFactory.get(userId)
@@ -216,19 +217,7 @@ class DefaultNotifiableEventResolver(
                             .isAutoTranscribeVoiceNotesEnabled()
                             .firstOrNull() ?: false
                         if (isAutoTranscribe && isEnergyEfficientForBackgroundTranscription()) {
-                            resolverScope.launch {
-                                try {
-                                    Timber.tag(loggerTag.value).d("Starting background voice transcription for event ${eventId.value}")
-                                    transcriptionService.transcribeAudio(
-                                        roomId = roomId.value,
-                                        eventId = eventId.value,
-                                        audioMxcUrl = voiceType.source.safeUrl,
-                                        durationMs = voiceType.info?.duration?.inWholeMilliseconds,
-                                    )
-                                } catch (e: Exception) {
-                                    Timber.tag(loggerTag.value).w(e, "Background voice transcription failed for event ${eventId.value}")
-                                }
-                            }
+                            shouldAutoTranscribe = true
                         }
                     }
                 }
@@ -269,6 +258,29 @@ class DefaultNotifiableEventResolver(
                     senderAvatarPath = senderAvatarUrl,
                     hasMentionOrReply = hasMention,
                 )
+                if (shouldAutoTranscribe && voiceType != null) {
+                    val transcriptionService = voiceTranscriptionServiceFactory.get(userId)
+                    resolverScope.launch {
+                        try {
+                            Timber.tag(loggerTag.value).d("Starting background voice transcription for event ${eventId.value}")
+                            val result = transcriptionService.transcribeAudio(
+                                roomId = roomId.value,
+                                eventId = eventId.value,
+                                audioMxcUrl = voiceType.source.safeUrl,
+                                durationMs = voiceType.info?.duration?.inWholeMilliseconds,
+                            )
+                            val text = result.getOrNull()
+                            if (!text.isNullOrBlank()) {
+                                DefaultNotificationDrawerManager.current?.updateNotificationBodySilently(
+                                    notifiableMessageEvent,
+                                    "🎙️ $text",
+                                )
+                            }
+                        } catch (e: Exception) {
+                            Timber.tag(loggerTag.value).w(e, "Background voice transcription failed for event ${eventId.value}")
+                        }
+                    }
+                }
                 ResolvedPushEvent.Event(notifiableMessageEvent)
             }
             is NotificationContent.Invite -> {

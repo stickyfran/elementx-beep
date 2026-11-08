@@ -63,6 +63,10 @@ class DefaultNotificationDrawerManager(
     // TODO EAx add a setting per user for this
     private var useCompleteNotificationFormat = true
 
+    companion object {
+        var current: DefaultNotificationDrawerManager? = null
+    }
+
     private val sessionListener = object : SessionListener {
         override suspend fun onSessionDeleted(userId: String, wasLastSession: Boolean) {
             // User signed out, clear all notifications related to the session.
@@ -71,6 +75,7 @@ class DefaultNotificationDrawerManager(
     }
 
     init {
+        current = this
         // Observe application state
         coroutineScope.launch {
             appNavigationStateService.appNavigationState
@@ -114,6 +119,17 @@ class DefaultNotificationDrawerManager(
     suspend fun onNotifiableEventsReceived(notifiableEvents: List<NotifiableEvent>) {
         val eventsToNotify = notifiableEvents.filter { !appNavigationStateService.appNavigationState.value.shouldIgnoreEvent(it) }
         renderEvents(eventsToNotify)
+    }
+
+    fun updateNotificationBodySilently(event: NotifiableMessageEvent, newBody: String) {
+        coroutineScope.launch {
+            val updated = event.copy(
+                body = newBody,
+                noisy = false,
+                isUpdated = true,
+            )
+            onNotifiableEventReceived(updated)
+        }
     }
 
     /**

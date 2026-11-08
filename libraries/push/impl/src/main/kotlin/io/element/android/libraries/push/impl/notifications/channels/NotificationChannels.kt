@@ -175,21 +175,25 @@ class DefaultNotificationChannels @Inject constructor(
         notificationManager.createNotificationChannelGroup(generalGroup)
         notificationManager.createNotificationChannelGroup(labelsGroup)
 
-        // Single-snapshot read; keep this path minimal — extra ContentResolver lookups here would
+        // Single-snapshot read with safety timeout; keep this path minimal — extra ContentResolver lookups here would
         // risk a cold-start ANR.
-        val config = runBlocking {
-            val initial = appPreferencesStore.getNotificationSoundChannelConfig()
-            // Pre-dialog builds mapped the noisy `SystemDefault` to our bundled message.mp3.
-            // Now `SystemDefault` means Android's system tone, so untouched legacy state would
-            // silently flip sound. Promote it to `ElementDefault` once, gated on version==0 so the
-            // migration is idempotent.
-            if (initial.messageSoundVersion == 0 && initial.messageSound == NotificationSound.SystemDefault) {
-                appPreferencesStore.setMessageSoundAndIncrementVersion(NotificationSound.ElementDefault, title = null)
-                appPreferencesStore.getNotificationSoundChannelConfig()
-            } else {
-                initial
+        val config = runCatching {
+            runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(2000L) {
+                    val initial = appPreferencesStore.getNotificationSoundChannelConfig()
+                    // Pre-dialog builds mapped the noisy `SystemDefault` to our bundled message.mp3.
+                    // Now `SystemDefault` means Android's system tone, so untouched legacy state would
+                    // silently flip sound. Promote it to `ElementDefault` once, gated on version==0 so the
+                    // migration is idempotent.
+                    if (initial.messageSoundVersion == 0 && initial.messageSound == NotificationSound.SystemDefault) {
+                        appPreferencesStore.setMessageSoundAndIncrementVersion(NotificationSound.ElementDefault, title = null)
+                        appPreferencesStore.getNotificationSoundChannelConfig()
+                    } else {
+                        initial
+                    }
+                }
             }
-        }
+        }.getOrNull() ?: NotificationSoundChannelConfig()
 
         cachedMessageSound = config.messageSound
         currentNoisyChannelId = noisyNotificationChannelId(config.messageSoundVersion)

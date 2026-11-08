@@ -47,6 +47,15 @@ class DefaultBeeperContactResolver @Inject constructor(
     @AppCoroutineScope private val appCoroutineScope: CoroutineScope,
     private val dispatchers: CoroutineDispatchers,
 ) : BeeperContactResolver {
+    init {
+        BeeperContactResolver.current = this
+    }
+
+    override fun resolveContactCached(name: String?, phone: String?): AndroidContactInfo? {
+        val cacheKey = buildCacheKey(name, phone) ?: return null
+        return contactCache[cacheKey]
+    }
+
     private val _contactsVersion = MutableStateFlow(0L)
     override val contactsVersion: StateFlow<Long> = _contactsVersion.asStateFlow()
 

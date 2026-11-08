@@ -9,8 +9,11 @@
 package io.element.android.libraries.push.impl.notifications.factories
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import androidx.annotation.ColorInt
 import androidx.core.app.NotificationCompat
@@ -164,10 +167,17 @@ class DefaultNotificationCreator(
             )
         }
         val containsMissedCall = events.any { it.type == EventType.RTC_NOTIFICATION }
-        val channelId = if (containsMissedCall) {
-            notificationChannels.getChannelForIncomingCall(false)
-        } else {
-            notificationChannels.getChannelIdForRoom(
+        val isWhatsAppCall = events.any { event ->
+            event.body?.let { body ->
+                body.contains("Incoming call. Use the WhatsApp app to answer", ignoreCase = true) ||
+                body.contains("Use the WhatsApp app to answer", ignoreCase = true) ||
+                (body.contains("Llamada entrante", ignoreCase = true) && body.contains("WhatsApp", ignoreCase = true))
+            } == true
+        }
+        val channelId = when {
+            isWhatsAppCall -> notificationChannels.getChannelForIncomingCall(true)
+            containsMissedCall -> notificationChannels.getChannelForIncomingCall(false)
+            else -> notificationChannels.getChannelIdForRoom(
                 sessionId = roomInfo.sessionId,
                 roomId = roomInfo.roomId,
                 isDm = roomInfo.isDm,
@@ -178,10 +188,10 @@ class DefaultNotificationCreator(
         // For example, alarm notifications should display before promo notifications, or message from known contact
         // that can be displayed in not disturb mode if white listed (the later will need compat28.x)
         // If any of the events are of rtc notification type it means a missed call, set the category to the right value
-        val category = if (containsMissedCall) {
-            NotificationCompat.CATEGORY_MISSED_CALL
-        } else {
-            NotificationCompat.CATEGORY_MESSAGE
+        val category = when {
+            isWhatsAppCall -> NotificationCompat.CATEGORY_CALL
+            containsMissedCall -> NotificationCompat.CATEGORY_MISSED_CALL
+            else -> NotificationCompat.CATEGORY_MESSAGE
         }
         val builder = if (existingNotification != null) {
             NotificationCompat.Builder(context, existingNotification)
@@ -253,6 +263,25 @@ class DefaultNotificationCreator(
                 if (!roomInfo.hasSmartReplyError) {
                     val latestEventId = events.lastOrNull()?.eventId
                     addAction(quickReplyActionFactory.create(roomInfo, latestEventId, threadId))
+                }
+                if (isWhatsAppCall) {
+                    val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send?phone=")).apply {
+                        setPackage("com.whatsapp")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    val waPendingIntent = PendingIntent.getActivity(
+                        context,
+                        roomInfo.roomId.hashCode(),
+                        waIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    addAction(
+                        NotificationCompat.Action.Builder(
+                            CommonDrawables.ic_compound_chat,
+                            "Abrir WhatsApp",
+                            waPendingIntent
+                        ).build()
+                    )
                 }
             }
             .setTicker(tickerText)

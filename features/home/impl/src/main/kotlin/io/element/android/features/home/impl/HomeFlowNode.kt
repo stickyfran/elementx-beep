@@ -154,8 +154,20 @@ class HomeFlowNode(
         }
     }
 
+    private val selectNewOwnersJoinedRoomsCache = java.util.concurrent.ConcurrentHashMap<RoomId, JoinedRoom>()
+
     private fun navigateToSelectNewOwnersWhenLeavingRoom(roomId: RoomId) {
-        backstack.push(NavTarget.SelectNewOwnersWhenLeavingRoom(roomId))
+        sessionCoroutineScope.launch {
+            val room = matrixClient.getJoinedRoom(roomId)
+            if (room != null) {
+                selectNewOwnersJoinedRoomsCache[roomId] = room
+                withContext(Dispatchers.Main) {
+                    backstack.push(NavTarget.SelectNewOwnersWhenLeavingRoom(roomId))
+                }
+            } else {
+                Timber.e("Room $roomId not found for selecting new owners")
+            }
+        }
     }
 
     private fun onNewOwnersSelected(roomId: RoomId) {
@@ -288,7 +300,13 @@ class HomeFlowNode(
                 )
             }
             is NavTarget.SelectNewOwnersWhenLeavingRoom -> {
-                val room = runBlocking { matrixClient.getJoinedRoom(navTarget.roomId) } ?: error("Room ${navTarget.roomId} not found")
+                val room = selectNewOwnersJoinedRoomsCache.remove(navTarget.roomId)
+                    ?: runBlocking(Dispatchers.IO) {
+                        kotlinx.coroutines.withTimeoutOrNull(2000L) {
+                            matrixClient.getJoinedRoom(navTarget.roomId)
+                        }
+                    }
+                    ?: error("Room ${navTarget.roomId} not found")
                 changeRoomMemberRolesEntryPoint.createNode(
                     parentNode = this,
                     buildContext = buildContext,

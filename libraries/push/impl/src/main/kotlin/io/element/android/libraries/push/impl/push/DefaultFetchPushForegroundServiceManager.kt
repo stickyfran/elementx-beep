@@ -34,12 +34,22 @@ class DefaultFetchPushForegroundServiceManager(
     @ApplicationContext private val context: Context,
 ) : FetchPushForegroundServiceManager {
     private val stopMutex = Mutex()
+    private var pushWakeLock: PowerManager.WakeLock? = null
 
     override fun start(): Boolean {
         Timber.d("Acquiring wakelock for push handling, starting service.")
 
-        // Don't start the foreground service if the device is already awake
         val powerManager = context.getSystemService(POWER_SERVICE) as PowerManager
+        if (pushWakeLock == null) {
+            pushWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "elementx:PushHandlingWakeLock").apply {
+                setReferenceCounted(false)
+            }
+        }
+        runCatching {
+            pushWakeLock?.acquire(60_000L) // 60s max safety timeout
+        }
+
+        // Don't start the foreground service if the device is already awake
         if (powerManager.isInteractive) {
             Timber.d("Device is already in an interactive state, no need to start FetchPushForegroundService")
             return false
@@ -47,12 +57,12 @@ class DefaultFetchPushForegroundServiceManager(
 
         val intent = Intent(context, FetchPushForegroundService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatchingExceptions { ContextCompat.startForegroundService(context, intent) }
+            runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure { throwable ->
-                    Timber.e(throwable, "Failed to start FetchPushForegroundService, notifications may take longer than usual to sync")
+                    Timber.e(throwable, "Failed to start FetchPushForegroundService, relying on wakeLock to finish push sync")
                 }
         } else {
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
 
         return true
@@ -60,6 +70,11 @@ class DefaultFetchPushForegroundServiceManager(
 
     override suspend fun stop(): Boolean {
         Timber.d("Releasing wakelock used for push handling, stopping service.")
+        runCatching {
+            if (pushWakeLock?.isHeld == true) {
+                pushWakeLock?.release()
+            }
+        }
         return stopMutex.withLock {
             val runningServiceInfo = getRunningServiceInfo(context)
             if (runningServiceInfo != null) {
