@@ -37,6 +37,7 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 import io.element.android.libraries.preferences.api.store.NotificationSound
+import io.element.android.libraries.preferences.api.store.NotificationSoundChannelConfig
 import io.element.android.libraries.push.api.notifications.NotificationChannelConstants
 import io.element.android.libraries.push.api.notifications.NotificationChannelService
 import io.element.android.libraries.push.api.notifications.NotificationSoundUpdater
@@ -193,7 +194,14 @@ class DefaultNotificationChannels @Inject constructor(
                     }
                 }
             }
-        }.getOrNull() ?: NotificationSoundChannelConfig()
+        }.getOrNull() ?: NotificationSoundChannelConfig(
+            messageSound = NotificationSound.SystemDefault,
+            messageSoundVersion = 0,
+            messageSoundDisplayName = null,
+            callRingtone = NotificationSound.SystemDefault,
+            callRingtoneVersion = 0,
+            callRingtoneDisplayName = null,
+        )
 
         cachedMessageSound = config.messageSound
         currentNoisyChannelId = noisyNotificationChannelId(config.messageSoundVersion)

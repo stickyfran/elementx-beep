@@ -63,7 +63,6 @@ import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
 import io.element.android.libraries.fullscreenintent.api.FullScreenIntentPermissionsEvent
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.preferences.api.store.NotificationSound
-import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
@@ -422,7 +421,7 @@ private fun SoundsPreferenceCategory(state: NotificationSettingsState) {
         }
 
         ListItem(
-            content = { Text(stringResource(id = CommonStrings.screen_notification_settings_configure_direct_in_android)) },
+            content = { Text(stringResource(id = CommonStrings.screen_notification_settings_configure_dms_in_android)) },
             onClick = {
                 context.startNotificationChannelSettingsIntent(NotificationChannelConstants.DIRECT_MESSAGES_CHANNEL_ID_BASE)
             }

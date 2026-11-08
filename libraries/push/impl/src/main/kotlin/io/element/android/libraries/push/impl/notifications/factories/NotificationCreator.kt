@@ -275,13 +275,7 @@ class DefaultNotificationCreator(
                         waIntent,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
-                    addAction(
-                        NotificationCompat.Action.Builder(
-                            CommonDrawables.ic_compound_chat,
-                            "Abrir WhatsApp",
-                            waPendingIntent
-                        ).build()
-                    )
+                    addAction(CommonDrawables.ic_notification, "Abrir WhatsApp", waPendingIntent)
                 }
             }
             .setTicker(tickerText)

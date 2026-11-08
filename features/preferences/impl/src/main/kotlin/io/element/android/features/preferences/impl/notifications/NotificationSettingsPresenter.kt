@@ -305,7 +305,6 @@ class NotificationSettingsPresenter(
                 is NotificationSettingsEvent.ToggleShowAllActivityInRoomList -> localCoroutineScope.launch {
                     featureFlagService.setFeatureEnabled(ShowAllActivityInRoomListFeature, event.newValue)
                 }
-                }
             }
         }
 
