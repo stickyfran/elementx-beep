@@ -12,7 +12,22 @@ import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
+import io.element.android.features.beeperbridge.api.BeeperAppLauncher
+import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperContactResolver
+import io.element.android.features.beeperbridge.api.BeeperDossierRepository
+import io.element.android.features.beeperbridge.api.BeeperMergeRepository
+import io.element.android.features.beeperbridge.api.BeeperMergeSuggestionRepository
+import io.element.android.features.beeperbridge.api.BeeperNetwork
+import io.element.android.features.beeperbridge.api.MergeSuggestion
+import io.element.android.features.beeperbridge.api.MergeSuggestionReason
 import io.element.android.features.beeperbridge.test.FakeBeeperAiSummaryService
+import io.element.android.features.beeperbridge.test.FakeBeeperAppLauncher
+import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
+import io.element.android.features.beeperbridge.test.FakeBeeperContactResolver
+import io.element.android.features.beeperbridge.test.FakeBeeperDossierRepository
+import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
+import io.element.android.features.beeperbridge.test.FakeBeeperMergeSuggestionRepository
 import io.element.android.features.leaveroom.api.LeaveRoomEvent
 import io.element.android.features.leaveroom.api.LeaveRoomState
 import io.element.android.features.roomcall.api.aStandByCallState
@@ -92,6 +107,12 @@ class RoomDetailsPresenterTest {
         notificationCleaner: NotificationCleaner = FakeNotificationCleaner(),
         sessionPreferencesStore: SessionPreferencesStore = InMemorySessionPreferencesStore(),
         beeperAiSummaryService: BeeperAiSummaryService = FakeBeeperAiSummaryService(),
+        beeperDossierRepository: BeeperDossierRepository = FakeBeeperDossierRepository(),
+        beeperAppLauncher: BeeperAppLauncher = FakeBeeperAppLauncher(),
+        beeperContactResolver: BeeperContactResolver = FakeBeeperContactResolver(),
+        beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
+        beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
+        beeperMergeSuggestionRepository: BeeperMergeSuggestionRepository = FakeBeeperMergeSuggestionRepository(),
     ): RoomDetailsPresenter {
         val matrixClient = FakeMatrixClient(notificationSettingsService = notificationSettingsService)
         val roomMemberDetailsPresenterFactory = object : RoomMemberDetailsPresenter.Factory {
@@ -119,9 +140,15 @@ class RoomDetailsPresenterTest {
             analyticsService = analyticsService,
             clipboardHelper = clipboardHelper,
             appPreferencesStore = appPreferencesStore,
-            notificationCleaner = notificationCleaner,
             sessionPreferencesStore = sessionPreferencesStore,
+            notificationCleaner = notificationCleaner,
             beeperAiSummaryService = beeperAiSummaryService,
+            beeperDossierRepository = beeperDossierRepository,
+            beeperAppLauncher = beeperAppLauncher,
+            beeperContactResolver = beeperContactResolver,
+            beeperMergeRepository = beeperMergeRepository,
+            beeperBridgeService = beeperBridgeService,
+            beeperMergeSuggestionRepository = beeperMergeSuggestionRepository,
         )
     }
 
@@ -692,6 +719,70 @@ class RoomDetailsPresenterTest {
             }
             onDoneResult.assertions().isCalledOnce()
             assertThat(room.baseRoom.setUnreadFlagCalls).containsExactly(true)
+        }
+    }
+
+    @Test
+    fun `present - loads merge suggestion and accepts it`() = runTest {
+        val room = aJoinedRoom()
+        val mergeSuggestion = MergeSuggestion(
+            primaryRoomId = room.roomId.value,
+            candidateRoomId = "!candidate:example.org",
+            candidateDisplayName = "Alice",
+            candidateNetwork = BeeperNetwork.WHATSAPP,
+            matchedContactName = "Alice Doe",
+            confidence = 0.95f,
+            reason = MergeSuggestionReason.SAME_PHONE_AS_CONTACT,
+        )
+        val mergeRepo = FakeBeeperMergeRepository()
+        val suggestionRepo = FakeBeeperMergeSuggestionRepository().apply {
+            suggestionToReturn = mergeSuggestion
+        }
+        val presenter = createRoomDetailsPresenter(
+            room = room,
+            beeperMergeRepository = mergeRepo,
+            beeperMergeSuggestionRepository = suggestionRepo,
+        )
+        presenter.testWithLifecycleOwner(lifecycleOwner = fakeLifecycleOwner) {
+            val stateWithSuggestion = consumeItemsUntilPredicate { it.mergeSuggestion != null }.last()
+            assertThat(stateWithSuggestion.mergeSuggestion).isEqualTo(mergeSuggestion)
+
+            stateWithSuggestion.eventSink(RoomDetailsEvent.AcceptMergeSuggestion)
+
+            val finalState = consumeItemsUntilPredicate { it.mergeSuggestion == null }.last()
+            assertThat(finalState.mergeSuggestion).isNull()
+            assertThat(mergeRepo.mergedContactsFlow.value).isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `present - loads merge suggestion and dismisses it`() = runTest {
+        val room = aJoinedRoom()
+        val mergeSuggestion = MergeSuggestion(
+            primaryRoomId = room.roomId.value,
+            candidateRoomId = "!candidate:example.org",
+            candidateDisplayName = "Alice",
+            candidateNetwork = BeeperNetwork.WHATSAPP,
+            matchedContactName = "Alice Doe",
+            confidence = 0.95f,
+            reason = MergeSuggestionReason.SAME_PHONE_AS_CONTACT,
+        )
+        val suggestionRepo = FakeBeeperMergeSuggestionRepository().apply {
+            suggestionToReturn = mergeSuggestion
+        }
+        val presenter = createRoomDetailsPresenter(
+            room = room,
+            beeperMergeSuggestionRepository = suggestionRepo,
+        )
+        presenter.testWithLifecycleOwner(lifecycleOwner = fakeLifecycleOwner) {
+            val stateWithSuggestion = consumeItemsUntilPredicate { it.mergeSuggestion != null }.last()
+            assertThat(stateWithSuggestion.mergeSuggestion).isEqualTo(mergeSuggestion)
+
+            stateWithSuggestion.eventSink(RoomDetailsEvent.DismissMergeSuggestion)
+
+            val finalState = consumeItemsUntilPredicate { it.mergeSuggestion == null }.last()
+            assertThat(finalState.mergeSuggestion).isNull()
+            assertThat(suggestionRepo.isSuggestionDismissed(room.roomId.value, "!candidate:example.org")).isTrue()
         }
     }
 

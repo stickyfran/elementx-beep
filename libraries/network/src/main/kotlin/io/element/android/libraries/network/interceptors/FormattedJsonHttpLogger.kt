@@ -20,6 +20,7 @@ internal class FormattedJsonHttpLogger(
 ) : HttpLoggingInterceptor.Logger {
     companion object {
         private const val INDENT_SPACE = 2
+        private const val MAX_JSON_FORMAT_LENGTH = 4_000
     }
 
     /**
@@ -28,18 +29,17 @@ internal class FormattedJsonHttpLogger(
      *
      * @param message
      */
-    @Synchronized
     override fun log(message: String) {
-        Timber.d(message.ellipsize(200_000))
+        if (message.length > MAX_JSON_FORMAT_LENGTH) {
+            Timber.d(message.ellipsize(MAX_JSON_FORMAT_LENGTH))
+            return
+        }
+
+        Timber.d(message)
 
         // Try to log formatted Json only if there is a chance that [message] contains Json.
         // It can be only the case if we log the bodies of Http requests.
         if (level != HttpLoggingInterceptor.Level.BODY) return
-
-        if (message.length > 100_000) {
-            Timber.d("Content is too long (${message.length} chars) to be formatted as JSON")
-            return
-        }
 
         if (message.startsWith("{")) {
             // JSON Detected
@@ -64,6 +64,10 @@ internal class FormattedJsonHttpLogger(
     }
 
     private fun logJson(formattedJson: String) {
+        if (formattedJson.length > MAX_JSON_FORMAT_LENGTH) {
+            Timber.d(formattedJson.ellipsize(MAX_JSON_FORMAT_LENGTH))
+            return
+        }
         formattedJson
             .lines()
             .dropLastWhile { it.isEmpty() }

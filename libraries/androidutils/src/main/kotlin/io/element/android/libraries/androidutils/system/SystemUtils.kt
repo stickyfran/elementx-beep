@@ -101,6 +101,32 @@ fun Context.startNotificationSettingsIntent(
     }
 }
 
+/**
+ * Shows notification settings for a specific notification channel.
+ * On Android O+, opens the channel settings directly. On lower versions, opens app notification settings.
+ */
+fun Context.startNotificationChannelSettingsIntent(
+    channelId: String,
+    noActivityFoundMessage: String = getString(R.string.error_no_compatible_app_found),
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+            if (this@startNotificationChannelSettingsIntent !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            startNotificationSettingsIntent(noActivityFoundMessage = noActivityFoundMessage)
+        }
+    } else {
+        startNotificationSettingsIntent(noActivityFoundMessage = noActivityFoundMessage)
+    }
+}
+
 fun Context.openAppSettingsPage(
     noActivityFoundMessage: String = getString(R.string.error_no_compatible_app_found),
 ) {

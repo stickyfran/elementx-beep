@@ -9,6 +9,7 @@
 package io.element.android.features.home.impl.model
 
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import io.element.android.features.beeperbridge.api.BeeperRoomData
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.preview.LAST_MESSAGE
@@ -202,6 +203,8 @@ internal fun aRoomListRoomSummary(
     isTombstoned: Boolean = false,
     isSpace: Boolean = false,
     dmUserStatus: DisplayedStatus? = null,
+    latestEventTimestamp: Long? = null,
+    beeperData: BeeperRoomData? = null,
 ) = RoomListRoomSummary(
     id = id,
     roomId = RoomId(id),
@@ -211,6 +214,7 @@ internal fun aRoomListRoomSummary(
     numberOfUnreadNotifications = numberOfUnreadNotifications,
     isMarkedUnread = isMarkedUnread,
     timestamp = timestamp,
+    latestEventTimestamp = latestEventTimestamp,
     latestEvent = latestEvent,
     avatarData = avatarData,
     userDefinedNotificationMode = notificationMode,
@@ -226,4 +230,5 @@ internal fun aRoomListRoomSummary(
     isTombstoned = isTombstoned,
     isSpace = isSpace,
     dmUserStatus = dmUserStatus,
+    beeperData = beeperData,
 )

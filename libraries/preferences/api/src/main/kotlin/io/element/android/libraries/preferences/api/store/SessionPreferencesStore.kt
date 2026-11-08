@@ -9,6 +9,7 @@
 package io.element.android.libraries.preferences.api.store
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Local, per-session user preferences, stored on the device only and never synced to the homeserver.
@@ -96,11 +97,15 @@ interface SessionPreferencesStore {
 
     // Hide unencrypted warning
     suspend fun setHideNotEncryptedBadgeEnabled(enabled: Boolean)
-    fun isHideNotEncryptedBadgeEnabled(): Flow<Boolean>
+    fun isHideNotEncryptedBadgeEnabled(): StateFlow<Boolean>
 
     // Floating AI button
     suspend fun setFloatingAiButtonEnabled(enabled: Boolean)
     fun isFloatingAiButtonEnabled(): Flow<Boolean>
+
+    // Auto-transcribe voice notes
+    suspend fun setAutoTranscribeVoiceNotesEnabled(enabled: Boolean)
+    fun isAutoTranscribeVoiceNotesEnabled(): Flow<Boolean>
 
     /** Erases every preference of this session, so they all fall back to their defaults. */
     suspend fun clear()

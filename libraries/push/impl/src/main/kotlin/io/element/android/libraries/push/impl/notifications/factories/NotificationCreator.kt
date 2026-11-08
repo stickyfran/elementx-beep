@@ -152,8 +152,10 @@ class DefaultNotificationCreator(
         val channelId = if (containsMissedCall) {
             notificationChannels.getChannelForIncomingCall(false)
         } else {
-            notificationChannels.getChannelIdForMessage(
+            notificationChannels.getChannelIdForRoom(
                 sessionId = roomInfo.sessionId,
+                roomId = roomInfo.roomId,
+                isDm = roomInfo.isDm,
                 noisy = roomInfo.shouldBing,
             )
         }
@@ -182,8 +184,7 @@ class DefaultNotificationCreator(
                     }
                 }
                 .setGroupSummary(false)
-                // In order to avoid notification making sound twice (due to the summary notification)
-                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
                 // Remove notification after opening it or using an action
                 .setAutoCancel(true)
         }
@@ -201,11 +202,15 @@ class DefaultNotificationCreator(
         return builder
             .setCategory(category)
             .setNumber(events.size)
+            .setChannelId(channelId)
             .setOnlyAlertOnce(roomInfo.isUpdated || newEvents.isEmpty())
             .setWhen(lastMessageTimestamp)
             // MESSAGING_STYLE sets title and content for API 16 and above devices.
             .setStyle(messagingStyle)
             .configureWith(notificationAccountParams)
+            // Use per-room group key so different chats are not bundled/compressed into a single notification
+            .setGroup("${roomInfo.sessionId.value}:${roomInfo.roomId.value}")
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
             // Mark room/thread as read
             .addAction(markAsReadActionFactory.create(roomInfo, threadId))
             .setContentIntent(openIntent)

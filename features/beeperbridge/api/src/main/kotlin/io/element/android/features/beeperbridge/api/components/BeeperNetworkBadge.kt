@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -31,7 +32,7 @@ fun BeeperNetworkBadge(
 ) {
     if (network == BeeperNetwork.UNKNOWN) return
 
-    val colorHex = android.graphics.Color.parseColor(network.colorHex)
+    val colorHex = remember(network.colorHex) { android.graphics.Color.parseColor(network.colorHex) }
 
     Box(
         modifier = modifier

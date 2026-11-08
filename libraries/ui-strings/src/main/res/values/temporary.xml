@@ -43,4 +43,92 @@
     <string name="screen_ai_chat_querying">Consultando a Gemini…</string>
     <string name="screen_labs_floating_ai_button_title">Botón flotante de IA</string>
     <string name="screen_labs_floating_ai_button_description">Muestra el botón flotante de resumen y chat con IA en las salas de conversación.</string>
+    <string name="screen_labs_auto_transcribe_voice_notes_title">Auto-transcribir notas de voz</string>
+    <string name="screen_labs_auto_transcribe_voice_notes_description">Transcribe automáticamente las notas de voz recibidas con IA sin tener que presionar el botón.</string>
+    <string name="screen_room_voice_transcription_action">Transcribir con Gemini</string>
+    <string name="screen_room_voice_transcription_loading">Transcribiendo audio…</string>
+    <string name="screen_room_voice_transcription_title">Transcripción</string>
+    <string name="screen_room_voice_transcription_copy">Copiar transcripción</string>
+    <string name="screen_room_voice_transcription_copied">Transcripción copiada al portapapeles</string>
+    <string name="screen_room_voice_transcription_error">No se pudo transcribir el audio</string>
+    <string name="screen_room_voice_transcription_retry">Reintentar</string>
+    <string name="screen_room_voice_transcription_summary_title">Puntos clave</string>
+    <string name="screen_room_voice_transcription_show_full">Ver transcripción completa</string>
+    <string name="screen_room_voice_transcription_hide_full">Ocultar transcripción completa</string>
+    <string name="screen_room_voice_transcription_error_offline">Sin conexión a internet</string>
+    <string name="screen_room_voice_transcription_error_server">Servidor no disponible</string>
+    <string name="screen_room_voice_transcription_error_audio">Audio no disponible o expirado</string>
+    <string name="screen_room_voice_transcription_error_rate_limited">Demasiadas peticiones. Reintentá en unos momentos.</string>
+    <string name="screen_room_voice_transcription_error_timeout">Tiempo de espera agotado</string>
+
+    <!-- Notification Channels & Groups -->
+    <string name="notification_channel_group_general">Mensajería general</string>
+    <string name="notification_channel_group_labels">Etiquetas y badges</string>
+    <string name="notification_channel_direct_messages">Mensajes directos</string>
+    <string name="notification_channel_group_messages">Mensajes de grupos</string>
+    <string name="notification_channel_group_messages_description">Notificaciones para chats grupales</string>
+    <string name="notification_channel_label_description">Notificaciones para chats en la etiqueta %1$s</string>
+
+    <!-- Cooldown & Channel preferences -->
+    <string name="screen_notification_settings_group_cooldown_title">Límite de alertas para grupos</string>
+    <string name="screen_notification_settings_group_cooldown_subtitle">Intervalo mínimo de sonido/vibración entre mensajes del mismo grupo</string>
+    <string name="screen_notification_settings_group_cooldown_disabled">Desactivado (alertar siempre)</string>
+    <string name="screen_notification_settings_group_cooldown_1m">1 minuto</string>
+    <string name="screen_notification_settings_group_cooldown_5m">5 minutos</string>
+    <string name="screen_notification_settings_group_cooldown_15m">15 minutos</string>
+    <string name="screen_notification_settings_group_cooldown_30m">30 minutos</string>
+    <string name="screen_notification_settings_group_cooldown_1h">1 hora</string>
+    <string name="screen_notification_settings_group_cooldown_4h">4 horas</string>
+    <string name="screen_notification_settings_group_cooldown_8h">8 horas</string>
+
+    <string name="screen_notification_settings_configure_in_android">Configurar sonidos en Android</string>
+    <string name="screen_notification_settings_configure_dms_in_android">Ajustes del sistema para mensajes directos</string>
+    <string name="screen_notification_settings_configure_groups_in_android">Ajustes del sistema para mensajes de grupos</string>
+
+    <!-- Room Details notification settings -->
+    <string name="screen_room_notification_cooldown_exemption_title">Ignorar límite de alertas de grupos</string>
+    <string name="screen_room_notification_cooldown_exemption_subtitle">Alertar siempre con sonido en cada mensaje recibido en este grupo</string>
+    <string name="screen_room_notification_preferred_label_title">Canal de sonido prioritario</string>
+    <string name="screen_room_notification_preferred_label_subtitle">Define cuál etiqueta determina el sonido y categoría en Android para este chat</string>
+    <string name="screen_room_notification_configure_android_channel">Configurar sonido de este chat en Android</string>
+    <!-- Room Details Contact Dossier & Fast Actions -->
+    <string name="screen_room_details_dossier_title">Ficha del Contacto</string>
+    <string name="screen_room_details_dossier_empty">Sin datos registrados en la ficha todavía.</string>
+    <string name="screen_room_details_dossier_education">Estudios</string>
+    <string name="screen_room_details_dossier_work">Trabajo y Ocupación</string>
+    <string name="screen_room_details_dossier_location">Ubicación / Dónde vive</string>
+    <string name="screen_room_details_dossier_birthday">Cumpleaños</string>
+    <string name="screen_room_details_dossier_phones">Teléfonos</string>
+    <string name="screen_room_details_dossier_events">Eventos e Hitos Clave</string>
+    <string name="screen_room_details_dossier_action_edit">Editar ficha</string>
+    <string name="screen_room_details_dossier_action_ai_refresh">Actualizar con IA</string>
+    <string name="screen_room_details_dossier_action_whatsapp">WhatsApp</string>
+    <string name="screen_room_details_dossier_action_instagram">Instagram</string>
+    <string name="screen_room_details_dossier_action_call">Llamar</string>
+    <string name="screen_room_details_dossier_action_contacts">Contactos</string>
+    <string name="screen_room_details_dossier_save">Guardar</string>
+    <string name="screen_room_details_dossier_cancel">Cancelar</string>
+    <string name="screen_room_details_dossier_add_event">Agregar evento o nota...</string>
+    <string name="screen_room_details_dossier_updated_snackbar">Ficha de contacto actualizada</string>
+
+    <!-- View Once (Ephemeral Media) -->
+    <string name="action_view_once">Ver una sola vez</string>
+    <string name="screen_media_upload_preview_view_once_active">Configurado para verse una sola vez</string>
+    <string name="screen_media_upload_preview_view_once_inactive">Toca para configurar como ver una sola vez</string>
+    <string name="screen_media_upload_preview_view_once_unsupported_instagram_title">No compatible con Instagram</string>
+    <string name="screen_media_upload_preview_view_once_unsupported_instagram_message">Instagram no permite el envío de fotos ni videos de única visualización a través de puentes web.\n\nSi se envía desde aquí, el destinatario lo recibirá como una imagen normal permanente.\n\nPara proteger tu privacidad, utiliza la app oficial de Instagram para enviar fotos de ver una sola vez.</string>
+    <string name="screen_media_upload_preview_view_once_unsupported_general_title">No compatible con %1$s</string>
+    <string name="screen_media_upload_preview_view_once_unsupported_general_message">El puente de %1$s no soporta el envío de mensajes de única visualización.\n\nPara proteger tu privacidad, utiliza la app oficial de %1$s para enviar contenido efímero.</string>
+    <string name="a11y_view_once">Ver una sola vez</string>
+
+    <!-- Global Search & Enriched Contacts -->
+    <string name="search_section_contacts">Contactos</string>
+    <string name="screen_room_details_dossier_postal_address">Dirección</string>
+    <string name="screen_room_details_dossier_email">Correo electrónico</string>
+    <string name="screen_room_details_dossier_action_open_map">Ver en mapa</string>
+
+    <!-- Merged Contact Switcher -->
+    <string name="screen_merged_switcher_reorder_title">Reordenar redes de contacto</string>
+    <string name="screen_merged_switcher_reorder_hint">Mantén presionado o usa las flechas para ordenar tus redes preferidas</string>
 </resources>
+

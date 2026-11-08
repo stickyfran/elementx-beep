@@ -7,6 +7,7 @@
  */
 package io.element.android.features.beeperbridge.impl
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.zacsweers.metro.ContributesBinding
@@ -39,6 +40,7 @@ class DefaultBeeperMergeRepository @Inject constructor(
 ) : BeeperMergeRepository {
     private val dataStore = preferenceDataStoreFactory.create("beeper_merged_contacts")
     private val contactsKey = stringPreferencesKey("merged_contacts_json")
+    private val legacyMigratedKey = booleanPreferencesKey("beeper_merged_legacy_migrated")
 
     private val _mergedContactsFlow = MutableStateFlow<Map<String, MergedContact>>(emptyMap())
     override val mergedContactsFlow: StateFlow<Map<String, MergedContact>> = _mergedContactsFlow.asStateFlow()
@@ -151,30 +153,84 @@ class DefaultBeeperMergeRepository @Inject constructor(
         }
     }
 
+    override suspend fun reorderRoomsInMerge(mergeId: String, orderedRoomIds: List<String>): Result<Unit> {
+        return runCatchingExceptions {
+            val contact = _mergedContactsFlow.value[mergeId] ?: return@runCatchingExceptions
+            // Keep any missing rooms at the end to prevent accidental loss
+            val missing = contact.roomIds.filter { !orderedRoomIds.contains(it) }
+            val newOrder = (orderedRoomIds.filter { contact.roomIds.contains(it) } + missing).distinct()
+            val updated = _mergedContactsFlow.value.toMutableMap()
+            updated[mergeId] = contact.copy(roomIds = newOrder)
+            persistAndSync(updated)
+        }
+    }
+
     override suspend fun syncFromRemote(): Result<Unit> {
         return runCatchingExceptions {
+            val isLegacyMigrated = dataStore.data.first()[legacyMigratedKey] ?: false
             val remoteContacts = mutableMapOf<String, MergedContact>()
-            val keys = listOf(
-                ACCOUNT_DATA_KEY_CHATS,
-                ACCOUNT_DATA_KEY_CONTACTS,
-                ACCOUNT_DATA_KEY_FALLBACK,
-            )
-            for (key in keys) {
-                val remoteJson = matrixAccountDataService.getAccountData(key).getOrNull()
-                if (!remoteJson.isNullOrBlank()) {
-                    val parsed = parseContacts(remoteJson)
-                    if (parsed.isNotEmpty()) {
-                        Timber.d("BeeperMergeRepository: Found %d merged contacts from key %s", parsed.size, key)
-                        remoteContacts.putAll(parsed)
+
+            if (!isLegacyMigrated) {
+                // First sync / migration: union all 3 keys to guarantee no contact merges are lost
+                val keys = listOf(
+                    ACCOUNT_DATA_KEY_CHATS,
+                    ACCOUNT_DATA_KEY_CONTACTS,
+                    ACCOUNT_DATA_KEY_FALLBACK,
+                )
+                for (key in keys) {
+                    val remoteJson = matrixAccountDataService.getAccountData(key).getOrNull()
+                    if (!remoteJson.isNullOrBlank()) {
+                        val parsed = parseContacts(remoteJson)
+                        if (parsed.isNotEmpty()) {
+                            Timber.d("BeeperMergeRepository: Found %d merged contacts during migration from key %s", parsed.size, key)
+                            remoteContacts.putAll(parsed)
+                        }
                     }
                 }
-            }
-            if (remoteContacts.isNotEmpty()) {
-                Timber.d("BeeperMergeRepository: Synced %d total merged contacts from remote", remoteContacts.size)
-                dataStore.edit { prefs ->
-                    prefs[contactsKey] = serializeContacts(remoteContacts)
+
+                if (remoteContacts.isNotEmpty()) {
+                    Timber.d("BeeperMergeRepository: Migrated and consolidated %d merged contacts to %s", remoteContacts.size, ACCOUNT_DATA_KEY_CHATS)
+                    val jsonStr = serializeContacts(remoteContacts)
+                    matrixAccountDataService.setAccountData(ACCOUNT_DATA_KEY_CHATS, jsonStr)
+                    dataStore.edit { prefs ->
+                        prefs[contactsKey] = jsonStr
+                        prefs[legacyMigratedKey] = true
+                    }
+                    updateState(remoteContacts)
                 }
-                updateState(remoteContacts)
+            } else {
+                // Fast path for all subsequent syncs: query modern key com.beeper.merged_chats
+                val primaryJson = matrixAccountDataService.getAccountData(ACCOUNT_DATA_KEY_CHATS).getOrNull()
+                if (!primaryJson.isNullOrBlank()) {
+                    val parsed = parseContacts(primaryJson)
+                    remoteContacts.putAll(parsed)
+                }
+
+                // Safety fallback: if primary key was unexpectedly empty, check fallback keys
+                if (remoteContacts.isEmpty()) {
+                    val fallbackKeys = listOf(
+                        ACCOUNT_DATA_KEY_CONTACTS,
+                        ACCOUNT_DATA_KEY_FALLBACK,
+                    )
+                    for (key in fallbackKeys) {
+                        val fallbackJson = matrixAccountDataService.getAccountData(key).getOrNull()
+                        if (!fallbackJson.isNullOrBlank()) {
+                            val parsed = parseContacts(fallbackJson)
+                            if (parsed.isNotEmpty()) {
+                                remoteContacts.putAll(parsed)
+                                break
+                            }
+                        }
+                    }
+                }
+
+                if (remoteContacts.isNotEmpty()) {
+                    Timber.d("BeeperMergeRepository: Synced %d total merged contacts from remote", remoteContacts.size)
+                    dataStore.edit { prefs ->
+                        prefs[contactsKey] = serializeContacts(remoteContacts)
+                    }
+                    updateState(remoteContacts)
+                }
             }
         }.onFailure {
             Timber.e(it, "BeeperMergeRepository: Failed to sync merged contacts from remote")

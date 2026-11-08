@@ -62,26 +62,17 @@ object BeeperNetworkMap {
     fun detectNetwork(userId: String): BeeperNetwork? {
         val domain = userId.substringAfter(":", "").lowercase()
         val localpart = userId.substringAfter("@").substringBefore(":").lowercase()
-        val rawPrefix = localpart.replaceFirst(Regex("^_+"), "")
+        val rawPrefix = localpart.trimStart('_')
 
+        // Single pass: check prefix match first, then substring, then domain — all in one loop
+        var substringMatch: BeeperNetwork? = null
+        var domainMatch: BeeperNetwork? = null
         for ((key, network) in prefixMap) {
-            if (matchesNetworkPrefix(rawPrefix, key)) {
-                return network
-            }
+            if (matchesNetworkPrefix(rawPrefix, key)) return network
+            if (substringMatch == null && rawPrefix.contains(key)) substringMatch = network
+            if (domainMatch == null && domain.isNotEmpty() && domain.contains(key)) domainMatch = network
         }
-        for ((key, network) in prefixMap) {
-            if (rawPrefix.contains(key)) {
-                return network
-            }
-        }
-        if (domain.isNotEmpty()) {
-            for ((key, network) in prefixMap) {
-                if (domain.contains(key)) {
-                    return network
-                }
-            }
-        }
-        return null
+        return substringMatch ?: domainMatch
     }
 
     private fun matchesNetworkPrefix(rawPrefix: String, key: String): Boolean {

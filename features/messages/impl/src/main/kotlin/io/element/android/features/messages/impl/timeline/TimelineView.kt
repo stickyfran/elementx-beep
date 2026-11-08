@@ -85,7 +85,6 @@ import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.beeperbridge.api.AiSummaryState
 import io.element.android.features.beeperbridge.api.components.AiChatBottomSheet
 import io.element.android.features.beeperbridge.api.components.AiSummaryCard
-import io.element.android.features.beeperbridge.api.components.AiSummaryScopeDialog
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureView
 import io.element.android.features.messages.impl.timeline.components.FloatingAiSummaryButton
 import io.element.android.features.messages.impl.timeline.components.FloatingDateBadgeOverlay
@@ -101,6 +100,8 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContentPreviewParam
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
+import io.element.android.features.voicetranscription.api.LocalAutoTranscribeVoiceNotes
+import io.element.android.features.voicetranscription.api.LocalVoiceTranscriptionService
 import io.element.android.libraries.androidutils.system.copyToClipboard
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
 import io.element.android.libraries.designsystem.components.dialogs.AlertDialog
@@ -127,7 +128,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -211,7 +211,12 @@ fun TimelineView(
                 currentUserId = state.timelineRoomInfo.currentUserId,
             )
         }
-        CompositionLocalProvider(LocalTimelineEventRendererConfig provides composeLocalTimelineEventRendererConfig) {
+        CompositionLocalProvider(
+            LocalTimelineEventRendererConfig provides composeLocalTimelineEventRendererConfig,
+            LocalVoiceTranscriptionService provides state.voiceTranscriptionService,
+            LocalTimelineRoomId provides state.timelineRoomInfo.roomId,
+            LocalAutoTranscribeVoiceNotes provides state.isAutoTranscribeVoiceNotesEnabled,
+        ) {
             Box(modifier) {
                 LazyColumn(
                     modifier = Modifier

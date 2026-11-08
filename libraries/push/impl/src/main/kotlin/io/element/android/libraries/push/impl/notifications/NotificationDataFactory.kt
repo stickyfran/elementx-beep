@@ -162,17 +162,9 @@ class DefaultNotificationDataFactory(
         simpleNotifications: List<OneShotNotification>,
         notificationAccountParams: NotificationAccountParams,
     ): SummaryNotification {
-        return when {
-            roomNotifications.isEmpty() && invitationNotifications.isEmpty() && simpleNotifications.isEmpty() -> SummaryNotification.Removed
-            else -> SummaryNotification.Update(
-                summaryGroupMessageCreator.createSummaryNotification(
-                    roomNotifications = roomNotifications,
-                    invitationNotifications = invitationNotifications,
-                    simpleNotifications = simpleNotifications,
-                    notificationAccountParams = notificationAccountParams,
-                )
-            )
-        }
+        // Return Removed so notifications are displayed as individual separate conversations
+        // without being compressed into an auto-group summary bar.
+        return SummaryNotification.Removed
     }
 
     companion object {

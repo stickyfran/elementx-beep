@@ -15,6 +15,8 @@ import io.element.android.features.beeperbridge.api.AiChatMessage
 import io.element.android.features.beeperbridge.api.AiSummaryScope
 import io.element.android.features.beeperbridge.api.AiSummaryState
 import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
+import io.element.android.features.beeperbridge.api.BeeperDossierRepository
+import io.element.android.features.beeperbridge.api.ContactDossier
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.ApplicationContext
@@ -42,8 +44,8 @@ class DefaultBeeperAiSummaryService @Inject constructor(
     private val sessionStore: SessionStore,
     private val okHttpClient: OkHttpClient,
     private val dispatchers: CoroutineDispatchers,
+    private val beeperDossierRepository: BeeperDossierRepository,
 ) : BeeperAiSummaryService {
-
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val states = ConcurrentHashMap<String, MutableStateFlow<AiSummaryState>>()
 
@@ -162,6 +164,7 @@ class DefaultBeeperAiSummaryService @Inject constructor(
         roomName: String,
         scope: AiSummaryScope,
         messages: List<String>?,
+        knownDossier: ContactDossier?,
     ): Result<String> = withContext(dispatchers.io) {
         val stateFlow = getOrCreateStateFlow(roomId)
         stateFlow.value = AiSummaryState.Loading(scope)
@@ -171,6 +174,8 @@ class DefaultBeeperAiSummaryService @Inject constructor(
             val baseUrl = sessionData?.homeserverUrl?.trimEnd('/') ?: "https://francomusco.duckdns.org"
             val url = "$baseUrl/_api/gemini/summarize"
 
+            val dossierToUse = knownDossier ?: beeperDossierRepository.getDossierForRoom(roomId)
+
             val jsonBody = JSONObject().apply {
                 put("roomId", roomId)
                 put("roomName", roomName)
@@ -179,6 +184,18 @@ class DefaultBeeperAiSummaryService @Inject constructor(
                     val msgArray = JSONArray()
                     messages.forEach { msgArray.put(it) }
                     put("messages", msgArray)
+                }
+                if (dossierToUse != null && !dossierToUse.isEmpty) {
+                    val dObj = JSONObject().apply {
+                        dossierToUse.education?.let { put("education", it) }
+                        dossierToUse.occupation?.let { put("occupation", it) }
+                        dossierToUse.location?.let { put("location", it) }
+                        dossierToUse.birthday?.let { put("birthday", it) }
+                        val evArr = JSONArray()
+                        dossierToUse.keyEvents.forEach { evArr.put(it) }
+                        put("keyEvents", evArr)
+                    }
+                    put("knownDossier", dObj)
                 }
             }
 
@@ -208,6 +225,33 @@ class DefaultBeeperAiSummaryService @Inject constructor(
             if (responseJson.optBoolean("ok", false)) {
                 val summary = responseJson.optString("summary", "")
                 val source = responseJson.optString("source", "gemini")
+
+                // Extract & merge dossier updates if present
+                val updatesObj = responseJson.optJSONObject("dossier_updates")
+                if (updatesObj != null) {
+                    val eventsList = mutableListOf<String>()
+                    val eventsArray = updatesObj.optJSONArray("keyEvents")
+                        ?: updatesObj.optJSONArray("key_events")
+                        ?: updatesObj.optJSONArray("events")
+                    if (eventsArray != null) {
+                        for (i in 0 until eventsArray.length()) {
+                            val ev = eventsArray.optString(i)
+                            if (ev.isNotBlank()) eventsList.add(ev)
+                        }
+                    }
+                    val extracted = ContactDossier(
+                        id = roomId,
+                        education = updatesObj.optString("education").takeIf { it.isNotBlank() },
+                        occupation = updatesObj.optString("occupation").takeIf { it.isNotBlank() }
+                            ?: updatesObj.optString("work").takeIf { it.isNotBlank() },
+                        location = updatesObj.optString("location").takeIf { it.isNotBlank() }
+                            ?: updatesObj.optString("city").takeIf { it.isNotBlank() },
+                        birthday = updatesObj.optString("birthday").takeIf { it.isNotBlank() },
+                        keyEvents = eventsList,
+                    )
+                    beeperDossierRepository.mergeExtractedFacts(roomId, extracted)
+                }
+
                 val successState = AiSummaryState.Success(
                     summary = summary,
                     scope = scope,
@@ -229,6 +273,26 @@ class DefaultBeeperAiSummaryService @Inject constructor(
             val msg = e.message ?: "Error de conexión con el servicio de IA"
             stateFlow.value = AiSummaryState.Error(msg)
             Result.failure(e)
+        }
+    }
+
+    override suspend fun refreshDossier(
+        roomId: String,
+        roomName: String,
+    ): Result<ContactDossier> = withContext(dispatchers.io) {
+        val currentDossier = beeperDossierRepository.getDossierForRoom(roomId)
+        val summaryRes = generateSummary(
+            roomId = roomId,
+            roomName = roomName,
+            scope = AiSummaryScope.WEEK,
+            messages = null,
+            knownDossier = currentDossier,
+        )
+        if (summaryRes.isSuccess) {
+            val updated = beeperDossierRepository.getDossierForRoom(roomId) ?: ContactDossier(id = roomId)
+            Result.success(updated)
+        } else {
+            Result.failure(summaryRes.exceptionOrNull() ?: Exception("No se pudo actualizar la ficha con IA"))
         }
     }
 

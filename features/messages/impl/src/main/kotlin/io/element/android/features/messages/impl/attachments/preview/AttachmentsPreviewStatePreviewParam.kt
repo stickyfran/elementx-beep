@@ -62,6 +62,9 @@ open class AttachmentsPreviewStatePreviewParam : PreviewParameterProvider<Attach
                     displayVideoPresetSelectorDialog = true,
                 )
             ),
+            anAttachmentsPreviewState(
+                isViewOnce = true,
+            ),
         )
 }
 
@@ -73,6 +76,7 @@ fun anAttachmentsPreviewState(
     mediaOptimizationSelectorState: MediaOptimizationSelectorState = aMediaOptimisationSelectorState(),
     displayFileTooLargeError: Boolean = false,
     currentIndex: Int = 0,
+    isViewOnce: Boolean = false,
 ) = AttachmentsPreviewState(
     attachments = persistentListOf(
         Attachment.Media(
@@ -88,6 +92,7 @@ fun anAttachmentsPreviewState(
     mediaOptimizationSelectorState = mediaOptimizationSelectorState,
     displayFileTooLargeError = displayFileTooLargeError,
     currentIndex = currentIndex,
+    isViewOnce = isViewOnce,
     eventSink = {}
 )
 

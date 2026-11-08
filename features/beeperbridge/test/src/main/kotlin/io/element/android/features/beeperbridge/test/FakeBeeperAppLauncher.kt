@@ -55,4 +55,22 @@ class FakeBeeperAppLauncher : BeeperAppLauncher {
         lastWakeScreen = wakeScreen
         return true
     }
+
+    var dialedPhoneNumbers = mutableListOf<String>()
+    override fun dialPhoneNumber(phone: String): Boolean {
+        dialedPhoneNumbers.add(phone)
+        return true
+    }
+
+    var openedSystemContactIds = mutableListOf<Long>()
+    override fun openSystemContact(contactId: Long): Boolean {
+        openedSystemContactIds.add(contactId)
+        return true
+    }
+
+    var openedMapAddresses = mutableListOf<String>()
+    override fun openMap(address: String): Boolean {
+        openedMapAddresses.add(address)
+        return true
+    }
 }

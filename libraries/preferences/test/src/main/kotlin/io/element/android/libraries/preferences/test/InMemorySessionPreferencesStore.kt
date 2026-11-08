@@ -12,6 +12,7 @@ import io.element.android.libraries.preferences.api.store.SessionPreferencesStor
 import io.element.android.libraries.preferences.api.store.VideoCompressionPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 class InMemorySessionPreferencesStore(
     isSharePresenceEnabled: Boolean = true,
@@ -28,6 +29,7 @@ class InMemorySessionPreferencesStore(
     isShowManualReadInputBarEnabled: Boolean = true,
     isHideNotEncryptedBadgeEnabled: Boolean = false,
     isFloatingAiButtonEnabled: Boolean = true,
+    isAutoTranscribeVoiceNotesEnabled: Boolean = false,
 ) : SessionPreferencesStore {
     private val isSharePresenceEnabled = MutableStateFlow(isSharePresenceEnabled)
     private val isSendPublicReadReceiptsEnabled = MutableStateFlow(isSendPublicReadReceiptsEnabled)
@@ -43,6 +45,7 @@ class InMemorySessionPreferencesStore(
     private val isShowManualReadInputBarEnabled = MutableStateFlow(isShowManualReadInputBarEnabled)
     private val isHideNotEncryptedBadgeEnabled = MutableStateFlow(isHideNotEncryptedBadgeEnabled)
     private val isFloatingAiButtonEnabled = MutableStateFlow(isFloatingAiButtonEnabled)
+    private val isAutoTranscribeVoiceNotesEnabled = MutableStateFlow(isAutoTranscribeVoiceNotesEnabled)
     var clearCallCount = 0
         private set
 
@@ -124,13 +127,19 @@ class InMemorySessionPreferencesStore(
         isHideNotEncryptedBadgeEnabled.tryEmit(enabled)
     }
 
-    override fun isHideNotEncryptedBadgeEnabled(): Flow<Boolean> = isHideNotEncryptedBadgeEnabled
+    override fun isHideNotEncryptedBadgeEnabled(): StateFlow<Boolean> = isHideNotEncryptedBadgeEnabled
 
     override suspend fun setFloatingAiButtonEnabled(enabled: Boolean) {
         isFloatingAiButtonEnabled.tryEmit(enabled)
     }
 
     override fun isFloatingAiButtonEnabled(): Flow<Boolean> = isFloatingAiButtonEnabled
+
+    override suspend fun setAutoTranscribeVoiceNotesEnabled(enabled: Boolean) {
+        isAutoTranscribeVoiceNotesEnabled.tryEmit(enabled)
+    }
+
+    override fun isAutoTranscribeVoiceNotesEnabled(): Flow<Boolean> = isAutoTranscribeVoiceNotesEnabled
 
     override suspend fun clear() {
         clearCallCount++

@@ -66,9 +66,11 @@ import io.element.android.services.analytics.api.watchers.AnalyticsColdStartWatc
 import io.element.android.services.analyticsproviders.api.trackers.captureInteraction
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
+import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -76,6 +78,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Inject
 class RoomListPresenter(
@@ -99,6 +102,8 @@ class RoomListPresenter(
     private val beeperLabelsRepository: BeeperLabelsRepository,
     private val beeperMergeRepository: BeeperMergeRepository,
     private val beeperBridgeService: BeeperBridgeService,
+    private val mergedRoomsCollapser: MergedRoomsCollapser,
+    private val coroutineDispatchers: CoroutineDispatchers,
 ) : Presenter<RoomListState> {
     private val encryptionService = client.encryptionService
 
@@ -312,11 +317,15 @@ class RoomListPresenter(
             key2 = mergedContacts,
             key3 = beeperLabels,
         ) {
-            roomListDataSource.roomSummariesFlow.collect { summaries ->
-                val filtered = filterRoomsForSpace(summaries, selectedSpace, beeperLabels)
-                val merged = mergeRoomsForContacts(filtered, mergedContacts)
-                value = AsyncData.Success(merged)
-            }
+            roomListDataSource.roomSummariesFlow
+                .conflate()
+                .collect { summaries ->
+                    val merged = withContext(coroutineDispatchers.computation) {
+                        val filtered = filterRoomsForSpace(summaries, selectedSpace, beeperLabels)
+                        mergedRoomsCollapser.collapse(filtered, mergedContacts)
+                    }
+                    value = AsyncData.Success(merged)
+                }
         }
         val loadingState by roomListDataSource.loadingState.collectAsState()
         val showEmpty by remember {
@@ -444,93 +453,6 @@ class RoomListPresenter(
                 rooms
             }
         }
-        return result
-    }
-
-    private fun mergeRoomsForContacts(
-        rooms: List<RoomListRoomSummary>,
-        mergedContacts: Map<String, MergedContact>,
-    ): List<RoomListRoomSummary> {
-        if (mergedContacts.isEmpty()) return rooms
-
-        val roomIdToContact = mutableMapOf<String, MergedContact>()
-        for (contact in mergedContacts.values) {
-            for (roomId in contact.roomIds) {
-                roomIdToContact[roomId] = contact
-            }
-        }
-
-        val roomsById = rooms.associateBy { it.id }
-        val processedContacts = mutableSetOf<String>()
-        val roomOrder = rooms.withIndex().associate { it.value.id to it.index }
-        val result = mutableListOf<RoomListRoomSummary>()
-
-        for (room in rooms) {
-            val contact = roomIdToContact[room.id]
-            if (contact == null) {
-                result.add(room)
-            } else {
-                if (processedContacts.add(contact.id)) {
-                    val siblingRooms = contact.roomIds.mapNotNull { roomsById[it] }
-                    // Prioritize sibling rooms with unread notifications/messages, then by recency (latest timestamp)
-                    val primaryRoom = siblingRooms.maxWithOrNull(
-                        compareBy<RoomListRoomSummary> {
-                            it.isHighlighted || it.numberOfUnreadNotifications > 0 || it.numberOfUnreadMessages > 0 || it.isMarkedUnread
-                        }.thenBy {
-                            it.latestEventTimestamp ?: 0L
-                        }.thenBy {
-                            -(roomOrder[it.id] ?: Int.MAX_VALUE)
-                        }
-                    ) ?: room
-
-                    val totalUnreadMessages = siblingRooms.sumOf { it.numberOfUnreadMessages }
-                    val totalUnreadMentions = siblingRooms.sumOf { it.numberOfUnreadMentions }
-                    val totalUnreadNotifications = siblingRooms.sumOf { it.numberOfUnreadNotifications }
-                    val hasMarkedUnread = siblingRooms.any { it.isMarkedUnread }
-
-                    val activeNet = primaryRoom.beeperData?.network ?: beeperBridgeService.getNetworkForRoom(primaryRoom.id)
-                    val unreadNets = siblingRooms.filter { it.numberOfUnreadMessages > 0 || it.isMarkedUnread }
-                        .mapNotNull { it.beeperData?.network ?: beeperBridgeService.getNetworkForRoom(it.id) }
-                        .distinct()
-                        .toImmutableList()
-
-                    val allNetworks = contact.roomIds.mapNotNull { siblingId ->
-                        beeperBridgeService.getNetworkForRoom(siblingId)
-                            ?: siblingRooms.find { it.id == siblingId }?.beeperData?.network
-                    }.distinct()
-
-                    val sortedAllNetworks = if (activeNet != null && allNetworks.contains(activeNet)) {
-                        (listOf(activeNet) + (allNetworks - activeNet)).toImmutableList()
-                    } else {
-                        allNetworks.toImmutableList()
-                    }
-
-                    val avatarData = if (contact.avatarMxc != null) {
-                        primaryRoom.avatarData.copy(url = contact.avatarMxc, name = contact.displayName.ifEmpty { primaryRoom.name })
-                    } else if (contact.displayName.isNotEmpty()) {
-                        primaryRoom.avatarData.copy(name = contact.displayName)
-                    } else {
-                        primaryRoom.avatarData
-                    }
-
-                    val mergedSummary = primaryRoom.copy(
-                        name = contact.displayName.ifEmpty { primaryRoom.name },
-                        avatarData = avatarData,
-                        numberOfUnreadMessages = totalUnreadMessages,
-                        numberOfUnreadMentions = totalUnreadMentions,
-                        numberOfUnreadNotifications = totalUnreadNotifications,
-                        isMarkedUnread = hasMarkedUnread,
-                        mergedContact = contact,
-                        siblingRoomIds = contact.roomIds.filter { it != primaryRoom.id }.toImmutableList(),
-                        mergedNetworks = sortedAllNetworks,
-                        activeNetwork = activeNet,
-                        unreadNetworks = unreadNets,
-                    )
-                    result.add(mergedSummary)
-                }
-            }
-        }
-
         return result
     }
 }

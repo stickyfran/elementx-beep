@@ -57,3 +57,19 @@ A room is a "Fake DM" (bridged 1:1 conversation) if:
 2. It has ≤ 3 active members (join/invite)
 3. One of the non-local members matches a bridge bot pattern
 4. At least one real contact MXID is identifiable (non-bot)
+
+## Documentation & Manuals Maintenance (`Manuales/`)
+- Every time you modify, inspect, or add features to backend services (Gemini bot, Instagram stories, Matrix Synapse, Tailscale, Bridges), **you MUST update the corresponding manual in `Manuales/`**.
+- Refer to `Manuales/README_INSTRUCCIONES_MANUALES.md` for guidelines and structural standards.
+- Documentation serves both humans and future AI agents: maintain exact file paths, environment variables, ports, and network topologies without ambiguity.
+
+## Gemini Bot & Audio Transcription Inviolable Directives
+- **Google Gemini Web is the ONLY and SOVEREIGN engine**: All audio transcription and queries in `matrix-gemini-bot` MUST be processed via Gemini Web (`askGeminiWeb` / cookies session). NEVER force or divert audio to the Google AI Studio API.
+- **Audio File Extension Rule for Web**: Google Gemini Web (`gemini.google.com` / `bard-storage`) natively decodes and transcribes audio files when uploaded with extension `.mp3` (or `.m4a`/`.wav`). NEVER upload audio with extension `.ogg`, because `bard-storage` treats `.ogg` as plain text documents and injects raw binary text into the prompt. All incoming Opus/Ogg buffers MUST be saved and uploaded with extension `.mp3` (`audio/mpeg`).
+- **Zero API leakage**: The API mode is strictly manual (`!api` command) and must NEVER be automatically engaged for audio or background transcription.
+
+## Strict Build & Installation Inviolable Rule
+- **NEVER COMPILE OR INSTALL DEBUG APK**: NEVER use `assembleDebug` or install debug APKs (`app-fdroid-*-debug.apk` / `io.element.android.x.debug`).
+- ALWAYS compile and install the **Release** build (`assembleFdroidRelease` / `tools/install-phone.sh --release`).
+- Package ID target on device is always `io.element.android.x` (Release).
+

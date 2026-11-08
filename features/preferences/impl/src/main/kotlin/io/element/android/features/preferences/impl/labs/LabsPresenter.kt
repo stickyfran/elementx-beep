@@ -61,8 +61,9 @@ class LabsPresenter(
         val isShowManualReadBannerEnabled by sessionPreferencesStore.isShowManualReadBannerEnabled().collectAsState(initial = true)
         val isShowManualReadBottomEnabled by sessionPreferencesStore.isShowManualReadBottomEnabled().collectAsState(initial = true)
         val isShowManualReadInputBarEnabled by sessionPreferencesStore.isShowManualReadInputBarEnabled().collectAsState(initial = true)
-        val isHideNotEncryptedBadgeEnabled by sessionPreferencesStore.isHideNotEncryptedBadgeEnabled().collectAsState(initial = false)
+        val isHideNotEncryptedBadgeEnabled by sessionPreferencesStore.isHideNotEncryptedBadgeEnabled().collectAsState()
         val isFloatingAiButtonEnabled by sessionPreferencesStore.isFloatingAiButtonEnabled().collectAsState(initial = true)
+        val isAutoTranscribeVoiceNotesEnabled by sessionPreferencesStore.isAutoTranscribeVoiceNotesEnabled().collectAsState(initial = false)
 
         fun handleEvent(event: LabsEvent) {
             when (event) {
@@ -100,6 +101,9 @@ class LabsPresenter(
                 is LabsEvent.SetFloatingAiButtonEnabled -> coroutineScope.launch {
                     sessionPreferencesStore.setFloatingAiButtonEnabled(event.isEnabled)
                 }
+                is LabsEvent.SetAutoTranscribeVoiceNotesEnabled -> coroutineScope.launch {
+                    sessionPreferencesStore.setAutoTranscribeVoiceNotesEnabled(event.isEnabled)
+                }
             }
         }
         return LabsState(
@@ -111,6 +115,7 @@ class LabsPresenter(
             isShowManualReadInputBarEnabled = isShowManualReadInputBarEnabled,
             isHideNotEncryptedBadgeEnabled = isHideNotEncryptedBadgeEnabled,
             isFloatingAiButtonEnabled = isFloatingAiButtonEnabled,
+            isAutoTranscribeVoiceNotesEnabled = isAutoTranscribeVoiceNotesEnabled,
             eventSink = ::handleEvent,
         )
     }

@@ -156,6 +156,17 @@ fun LabsView(
                         }
                     )
                 }
+                item {
+                    SwitchListItem(
+                        leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.MicOn())),
+                        headline = stringResource(id = CommonStrings.screen_labs_auto_transcribe_voice_notes_title),
+                        supportingText = stringResource(id = CommonStrings.screen_labs_auto_transcribe_voice_notes_description),
+                        value = state.isAutoTranscribeVoiceNotesEnabled,
+                        onChange = {
+                            state.eventSink(LabsEvent.SetAutoTranscribeVoiceNotesEnabled(it))
+                        }
+                    )
+                }
                 items(items = state.features, key = { it.key }) { feature ->
                     SwitchListItem(
                         leadingContent = feature.icon?.let { ListItemContent.Icon(it) },

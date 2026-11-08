@@ -50,6 +50,11 @@ class RoomListSearchPresenter(
                 RoomListSearchEvent.ToggleSearchVisibility -> {
                     isSearchActive = !isSearchActive
                     searchQuery.clearText()
+                    if (isSearchActive) {
+                        coroutineScope.launch {
+                            dataSource.updateVisibleRange(0..500)
+                        }
+                    }
                 }
                 is RoomListSearchEvent.UpdateVisibleRange -> coroutineScope.launch {
                     dataSource.updateVisibleRange(visibleRange = event.range)

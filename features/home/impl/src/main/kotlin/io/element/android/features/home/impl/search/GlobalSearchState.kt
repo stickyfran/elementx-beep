@@ -40,11 +40,14 @@ enum class GlobalSearchTarget {
 
 @Immutable
 sealed interface GlobalSearchResults {
-    data class RoomListResults(val results: ImmutableList<RoomListRoomSummary>) : GlobalSearchResults
+    data class RoomListResults(
+        val results: ImmutableList<RoomListRoomSummary>,
+        val contacts: ImmutableList<io.element.android.features.beeperbridge.api.AndroidContactInfo> = kotlinx.collections.immutable.persistentListOf(),
+    ) : GlobalSearchResults
     data class MessageSearchResults(val results: ImmutableList<MessageSearchResultItem>) : GlobalSearchResults
 
     fun isEmpty(): Boolean = when (this) {
-        is RoomListResults -> results.isEmpty()
+        is RoomListResults -> results.isEmpty() && contacts.isEmpty()
         is MessageSearchResults -> results.isEmpty()
     }
 }

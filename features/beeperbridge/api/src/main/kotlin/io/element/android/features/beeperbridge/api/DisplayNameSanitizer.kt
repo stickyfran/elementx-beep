@@ -22,13 +22,15 @@ object DisplayNameSanitizer {
     fun sanitize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val trimmed = raw.trim()
+        if (!trimmed.contains('(') && !trimmed.contains('+')) {
+            return trimmed
+        }
         var current = trimmed
-        var changed = true
-        while (changed) {
+        for (i in 0 until 2) {
             val prev = current
             current = current.replace(networkSuffixRegex, "").trim()
             current = current.replace(phoneSuffixRegex, "").trim()
-            changed = current != prev
+            if (current == prev) break
         }
         if (current.isNotEmpty() && hasLettersRegex.containsMatchIn(current)) {
             return current.replace("++", "+")

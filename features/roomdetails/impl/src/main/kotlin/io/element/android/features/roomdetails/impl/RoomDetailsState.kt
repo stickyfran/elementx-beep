@@ -9,6 +9,7 @@
 package io.element.android.features.roomdetails.impl
 
 import androidx.compose.runtime.Immutable
+import io.element.android.features.beeperbridge.api.ContactDossier
 import io.element.android.features.leaveroom.api.LeaveRoomState
 import io.element.android.features.roomcall.api.RoomCallState
 import io.element.android.features.userprofile.api.UserProfileState
@@ -53,6 +54,11 @@ data class RoomDetailsState(
     val roomVersion: String?,
     val roomHistoryVisibility: RoomHistoryVisibility,
     val hasNewContent: Boolean,
+    val contactDossier: ContactDossier? = null,
+    val dossierFastActions: DossierFastActions? = null,
+    val isRefreshingDossier: Boolean = false,
+    val isEditingDossier: Boolean = false,
+    val mergeSuggestion: io.element.android.features.beeperbridge.api.MergeSuggestion? = null,
     val eventSink: (RoomDetailsEvent) -> Unit
 ) {
     val roomBadges = buildList {

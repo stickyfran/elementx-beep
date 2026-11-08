@@ -15,7 +15,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class DefaultBeeperAiSummaryServiceTest {
-
     @Test
     fun `initial state is Idle`() = runTest {
         val service = FakeBeeperAiSummaryService()

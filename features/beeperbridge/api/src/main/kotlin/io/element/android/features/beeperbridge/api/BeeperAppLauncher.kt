@@ -7,10 +7,12 @@
 package io.element.android.features.beeperbridge.api
 
 import android.content.ComponentName
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
+import android.provider.ContactsContract
 
 interface BeeperAppLauncher {
     fun openWhatsApp(
@@ -30,6 +32,12 @@ interface BeeperAppLauncher {
 
     fun launchWhatsAppApp(wakeScreen: Boolean = true): Boolean
 
+    fun dialPhoneNumber(phone: String): Boolean
+
+    fun openSystemContact(contactId: Long): Boolean
+
+    fun openMap(address: String): Boolean
+
     companion object {
         const val WHATSAPP_DEFAULT_PACKAGE = "com.whatsapp"
         const val INSTAGRAM_PIKO_PACKAGE = "com.instagram.android.piko"
@@ -37,6 +45,58 @@ interface BeeperAppLauncher {
 
         @Volatile
         var current: BeeperAppLauncher? = null
+
+        fun extractWhatsAppPhone(phone: String? = null, senderMxid: String? = null, roomName: String? = null): String? {
+            return phone?.filter { it.isDigit() }?.takeIf { it.length in 7..16 }
+                ?: senderMxid?.let {
+                    if (!it.contains("lid-", ignoreCase = true)) {
+                        Regex("""(?:whatsapp|w4b)[^:]*?(\d{7,16})""").find(it)?.groupValues?.get(1)
+                    } else {
+                        null
+                    }
+                }
+                ?: roomName?.filter { it.isDigit() }?.takeIf { it.length in 8..16 }
+        }
+
+        fun extractInstagramUserOrId(userOrId: String? = null, senderMxid: String? = null, roomName: String? = null): String? {
+            // 1. Direct explicit user/handle
+            userOrId?.trim()?.let { u ->
+                val handle = extractHandleFromText(u)
+                if (handle != null) return handle
+            }
+
+            // 2. Check roomName / displayName for (@handle) or @handle pattern
+            roomName?.let { name ->
+                val handle = extractHandleFromText(name)
+                if (handle != null) return handle
+            }
+
+            // 3. Check senderMxid: only accept if NOT pure digits (pure digits are Meta internal numeric IDs)
+            senderMxid?.let { mxid ->
+                val localPart = Regex("""instagram(?:go)?[^:]*?_([^:@]+)(?:@|:|$)""").find(mxid)?.groupValues?.get(1)?.trim()
+                if (localPart != null && !localPart.equals("bot", ignoreCase = true) && !localPart.all { it.isDigit() }) {
+                    return localPart.removePrefix("@")
+                }
+            }
+
+            return null
+        }
+
+        private fun extractHandleFromText(text: String): String? {
+            val trimmed = text.trim()
+            if (trimmed.isEmpty()) return null
+            // Match (@handle) e.g. "Lucas Merino (@lucas.merino)"
+            val parenthesized = Regex("""\(@([a-zA-Z0-9._]{1,30})\)""").find(trimmed)?.groupValues?.get(1)
+            if (parenthesized != null) return parenthesized
+            // Match @handle e.g. "Lucas Merino @lucas.merino"
+            val withAt = Regex("""@([a-zA-Z0-9._]{1,30})""").find(trimmed)?.groupValues?.get(1)
+            if (withAt != null) return withAt
+            // Match entire string if valid handle without spaces and not pure digits
+            if (trimmed.matches(Regex("""[a-zA-Z0-9._]{1,30}""")) && !trimmed.all { it.isDigit() }) {
+                return trimmed.removePrefix("@")
+            }
+            return null
+        }
 
         fun launchWhatsApp(
             context: Context,
@@ -57,7 +117,8 @@ interface BeeperAppLauncher {
                         PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
                         "elementxbeep:whatsapp_wake"
                     )?.acquire(10000L)
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    }
             }
 
             // Extract phone digits if available
@@ -65,7 +126,9 @@ interface BeeperAppLauncher {
                 ?: senderMxid?.let {
                     if (!it.contains("lid-", ignoreCase = true)) {
                         Regex("""(?:whatsapp|w4b)[^:]*?(\d{7,15})""").find(it)?.groupValues?.get(1)
-                    } else null
+                    } else {
+                        null
+                    }
                 }
                 ?: roomName?.filter { it.isDigit() }?.takeIf { it.length in 8..15 }
 
@@ -78,7 +141,8 @@ interface BeeperAppLauncher {
                     }
                     context.startActivity(directIntent)
                     return true
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    }
 
                 try {
                     val directIntent = Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send?phone=$digits")).apply {
@@ -87,7 +151,8 @@ interface BeeperAppLauncher {
                     }
                     context.startActivity(directIntent)
                     return true
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    }
             }
 
             return try {
@@ -128,7 +193,8 @@ interface BeeperAppLauncher {
                     }
                     context.startActivity(dmIntent)
                     return true
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    }
 
                 try {
                     val dmIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ig.me/m/$target")).apply {
@@ -137,7 +203,8 @@ interface BeeperAppLauncher {
                     }
                     context.startActivity(dmIntent)
                     return true
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    }
             }
 
             return try {
@@ -147,6 +214,58 @@ interface BeeperAppLauncher {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                 }
                 context.startActivity(mainIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun dialPhoneNumber(context: Context, phone: String): Boolean {
+            current?.let {
+                return it.dialPhoneNumber(phone)
+            }
+            val clean = phone.filter { it.isDigit() || it == '+' }
+            if (clean.isBlank()) return false
+            return try {
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun openSystemContact(context: Context, contactId: Long): Boolean {
+            current?.let {
+                return it.openSystemContact(contactId)
+            }
+            if (contactId <= 0) return false
+            return try {
+                val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun openMap(context: Context, address: String): Boolean {
+            current?.let {
+                return it.openMap(address)
+            }
+            val sanitized = address.replace("\n", ", ").replace("\r", " ").trim()
+            if (sanitized.isBlank()) return false
+            return try {
+                val uri = Uri.parse("geo:0,0?q=${Uri.encode(sanitized)}")
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
                 true
             } catch (_: Exception) {
                 false

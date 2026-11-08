@@ -28,6 +28,8 @@ data class NotificationSettingsState(
     val callRingtone: SoundChannelUiState,
     val showMessageSoundDialog: Boolean,
     val showCallRingtoneDialog: Boolean,
+    val groupNotificationCooldownMinutes: Int = 0,
+    val showGroupCooldownDialog: Boolean = false,
     /**
      * One-shot trigger for launching the system ringtone picker. Each
      * [NotificationSettingsEvent.LaunchMessageSoundPicker] increments the value;

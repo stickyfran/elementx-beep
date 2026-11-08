@@ -9,11 +9,17 @@
 package io.element.android.features.messages.impl.attachments.preview
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -25,8 +31,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -38,9 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
@@ -175,6 +186,13 @@ fun AttachmentsPreviewView(
                         )
                     },
                     actions = {
+                        if (!state.isGallery) {
+                            ViewOnceBadgeButton(
+                                isViewOnce = state.isViewOnce,
+                                isSupported = state.isViewOnceSupported,
+                                onClick = { state.eventSink(AttachmentsPreviewEvent.ToggleViewOnce) },
+                            )
+                        }
                         if (state.canEditImage && canShowEditAction) {
                             IconButton(
                                 onClick = ::postOpenImageEditor,
@@ -196,6 +214,27 @@ fun AttachmentsPreviewView(
                 onSendClick = ::postSendAttachment,
             )
         }
+    }
+    if (state.displayViewOnceUnsupportedDialog) {
+        val networkName = state.unsupportedNetworkName ?: "esta red"
+        val isInstagram = networkName.equals("Instagram", ignoreCase = true)
+        val title = if (isInstagram) {
+            stringResource(CommonStrings.screen_media_upload_preview_view_once_unsupported_instagram_title)
+        } else {
+            stringResource(CommonStrings.screen_media_upload_preview_view_once_unsupported_general_title, networkName)
+        }
+        val content = if (isInstagram) {
+            stringResource(CommonStrings.screen_media_upload_preview_view_once_unsupported_instagram_message)
+        } else {
+            stringResource(CommonStrings.screen_media_upload_preview_view_once_unsupported_general_message, networkName)
+        }
+        AlertDialog(
+            title = title,
+            content = content,
+            onDismiss = {
+                state.eventSink(AttachmentsPreviewEvent.DismissViewOnceUnsupportedDialog)
+            },
+        )
     }
     AttachmentSendStateView(
         sendActionState = state.sendActionState,
@@ -365,6 +404,8 @@ private fun AttachmentPreviewContent(
                 )
             }
         }
+
+        ViewOnceActiveBanner(visible = state.isViewOnce)
 
         AttachmentsPreviewBottomActions(
             state = state,
@@ -627,5 +668,94 @@ internal fun GalleryCarouselPill(
             style = ElementTheme.typography.fontBodyMdMedium,
             color = ElementTheme.colors.textPrimary,
         )
+    }
+}
+
+@Composable
+private fun ViewOnceBadgeButton(
+    isViewOnce: Boolean,
+    isSupported: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val backgroundColor by animateColorAsState(
+        targetValue = if (isViewOnce) ElementTheme.colors.bgActionPrimaryRest else Color.Transparent,
+        label = "view_once_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = when {
+            isViewOnce -> ElementTheme.colors.textOnSolidPrimary
+            !isSupported -> ElementTheme.colors.iconDisabled
+            else -> ElementTheme.colors.iconPrimary
+        },
+        label = "view_once_content",
+    )
+    val borderColor = when {
+        isViewOnce -> ElementTheme.colors.bgActionPrimaryRest
+        !isSupported -> ElementTheme.colors.borderDisabled
+        else -> ElementTheme.colors.borderInteractiveSecondary
+    }
+
+    val description = stringResource(
+        if (isViewOnce) CommonStrings.screen_media_upload_preview_view_once_active else CommonStrings.screen_media_upload_preview_view_once_inactive
+    )
+
+    IconButton(
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(backgroundColor)
+                .border(
+                    width = if (isViewOnce) 0.dp else 1.5.dp,
+                    color = borderColor,
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "1",
+                style = ElementTheme.typography.fontBodyMdMedium,
+                color = contentColor,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewOnceActiveBanner(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(150)) + expandVertically(),
+        exit = fadeOut(animationSpec = tween(150)) + shrinkVertically(),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ElementTheme.colors.bgSubtleSecondary)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = CompoundIcons.LockSolid(),
+                contentDescription = null,
+                tint = ElementTheme.colors.iconAccentTertiary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(CommonStrings.screen_media_upload_preview_view_once_active),
+                style = ElementTheme.typography.fontBodySmMedium,
+                color = ElementTheme.colors.textSecondary,
+            )
+        }
     }
 }

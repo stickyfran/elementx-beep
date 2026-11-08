@@ -17,6 +17,8 @@ import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.Favourite
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.Identifiers
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.Invite
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.Joined
+import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.NonLeft
+import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.NonSpace
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.None
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.NormalizedMatchRoomName
 import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind.ReadReceipts
@@ -30,10 +32,19 @@ import uniffi.matrix_sdk_ui.RoomListFilterReadReceipts
 internal object RoomListFilterMapper {
     /**
      * Base rust filters to always apply across all room lists.
-     * With version deduplication enabled.
+     * These filters ensure we show:
+     * - Non-space, non-left rooms (regular rooms user is part of)
+     * - OR space invites (pending space invitations)
+     * - With version deduplication enabled
      */
-    private val RUST_BASE_FILTERS = listOf<RoomListEntriesDynamicFilterKind>(
-        DeduplicateVersions
+    private val RUST_BASE_FILTERS = listOf(
+        Any(
+            listOf(
+                All(listOf(NonSpace, NonLeft)),
+                All(listOf(Space, Invite)),
+            )
+        ),
+        DeduplicateVersions,
     )
 
     /**

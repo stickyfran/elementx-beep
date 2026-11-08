@@ -51,6 +51,11 @@ interface BeeperMergeRepository {
     suspend fun removeRoomFromMerge(mergeId: String, roomId: String): Result<Unit>
 
     /**
+     * Reorder roomIds within an existing merge.
+     */
+    suspend fun reorderRoomsInMerge(mergeId: String, orderedRoomIds: List<String>): Result<Unit>
+
+    /**
      * Force synchronization with remote Matrix Account Data `com.beeper.merged_contacts`.
      */
     suspend fun syncFromRemote(): Result<Unit>

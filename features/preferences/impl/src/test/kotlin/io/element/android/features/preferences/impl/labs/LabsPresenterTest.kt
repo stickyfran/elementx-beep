@@ -118,12 +118,14 @@ class LabsPresenterTest {
         ).test {
             val initialItem = awaitItem()
             assertThat(initialItem.isManualReadReceiptsEnabled).isFalse()
-            initialItem.eventSink(LabsEvents.SetManualReadReceiptsEnabled(true))
+            initialItem.eventSink(LabsEvent.SetManualReadReceiptsEnabled(true))
             assertThat(awaitItem().isManualReadReceiptsEnabled).isTrue()
-            initialItem.eventSink(LabsEvents.SetShowManualReadBanner(false))
+            initialItem.eventSink(LabsEvent.SetShowManualReadBanner(false))
             assertThat(awaitItem().isShowManualReadBannerEnabled).isFalse()
-            initialItem.eventSink(LabsEvents.SetHideNotEncryptedBadgeEnabled(true))
+            initialItem.eventSink(LabsEvent.SetHideNotEncryptedBadgeEnabled(true))
             assertThat(awaitItem().isHideNotEncryptedBadgeEnabled).isTrue()
+            initialItem.eventSink(LabsEvent.SetAutoTranscribeVoiceNotesEnabled(true))
+            assertThat(awaitItem().isAutoTranscribeVoiceNotesEnabled).isTrue()
         }
     }
 

@@ -11,6 +11,7 @@ package io.element.android.features.roomdetails.impl.notificationsettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.element.android.features.beeperbridge.api.BeeperLabelsRepository
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.architecture.Presenter
@@ -30,6 +32,9 @@ import io.element.android.libraries.matrix.api.notificationsettings.Notification
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.matrix.api.room.RoomNotificationSettings
+import io.element.android.libraries.preferences.api.store.AppPreferencesStore
+import io.element.android.libraries.push.api.notifications.NotificationChannelService
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -42,6 +47,9 @@ import kotlin.time.Duration.Companion.seconds
 class RoomNotificationSettingsPresenter(
     private val room: JoinedRoom,
     private val notificationSettingsService: NotificationSettingsService,
+    private val appPreferencesStore: AppPreferencesStore,
+    private val beeperLabelsRepository: BeeperLabelsRepository,
+    private val notificationChannelService: NotificationChannelService,
     @Assisted private val showUserDefinedSettingStyle: Boolean,
 ) : Presenter<RoomNotificationSettingsState> {
     @AssistedFactory
@@ -89,6 +97,45 @@ class RoomNotificationSettingsPresenter(
             room.roomInfoFlow.collect { value = it.isEncrypted }
         }
 
+        val isDm = room.isDm()
+        val isGroup = !isDm
+        val roomIdValue = room.roomId.value
+
+        val cooldownExemptions by remember {
+            appPreferencesStore.getRoomCooldownExemptionsFlow()
+        }.collectAsState(initial = emptySet())
+        val isCooldownExempt = cooldownExemptions.contains(roomIdValue)
+
+        val preferredLabelChannels by remember {
+            appPreferencesStore.getRoomPreferredLabelChannelsFlow()
+        }.collectAsState(initial = emptyMap())
+        val preferredLabelId = preferredLabelChannels[roomIdValue]
+
+        val allLabels by remember {
+            beeperLabelsRepository.getLabelsFlow()
+        }.collectAsState(initial = emptyList())
+
+        val roomLabels = remember(allLabels, roomIdValue) {
+            allLabels.filter { it.roomIds.contains(roomIdValue) }.toImmutableList()
+        }
+
+        var showPreferredLabelDialog by remember { mutableStateOf(false) }
+
+        val effectiveChannelId = remember(isDm, roomLabels, preferredLabelId) {
+            if (roomLabels.isNotEmpty()) {
+                val chosen = if (preferredLabelId != null && roomLabels.any { it.id == preferredLabelId }) {
+                    preferredLabelId
+                } else {
+                    roomLabels.first().id
+                }
+                notificationChannelService.getChannelIdForLabel(chosen)
+            } else if (isDm) {
+                notificationChannelService.getDirectMessagesChannelId()
+            } else {
+                notificationChannelService.getGroupMessagesChannelId()
+            }
+        }
+
         LaunchedEffect(Unit) {
             getDefaultRoomNotificationMode(defaultRoomNotificationMode)
             fetchNotificationSettings(pendingRoomNotificationMode, roomNotificationSettings)
@@ -123,6 +170,23 @@ class RoomNotificationSettingsPresenter(
                 RoomNotificationSettingsEvent.ClearRestoreDefaultError -> {
                     restoreDefaultAction.value = AsyncAction.Uninitialized
                 }
+                is RoomNotificationSettingsEvent.SetCooldownExemption -> {
+                    localCoroutineScope.launch {
+                        appPreferencesStore.setRoomCooldownExempt(roomIdValue, event.exempt)
+                    }
+                }
+                is RoomNotificationSettingsEvent.SetPreferredLabel -> {
+                    showPreferredLabelDialog = false
+                    localCoroutineScope.launch {
+                        appPreferencesStore.setRoomPreferredLabelChannel(roomIdValue, event.labelId)
+                    }
+                }
+                RoomNotificationSettingsEvent.ShowPreferredLabelDialog -> {
+                    showPreferredLabelDialog = true
+                }
+                RoomNotificationSettingsEvent.DismissPreferredLabelDialog -> {
+                    showPreferredLabelDialog = false
+                }
             }
         }
 
@@ -136,6 +200,12 @@ class RoomNotificationSettingsPresenter(
             setNotificationSettingAction = setNotificationSettingAction.value,
             restoreDefaultAction = restoreDefaultAction.value,
             displayMentionsOnlyDisclaimer = shouldDisplayMentionsOnlyDisclaimer,
+            isGroup = isGroup,
+            isCooldownExempt = isCooldownExempt,
+            roomLabels = roomLabels,
+            preferredLabelId = preferredLabelId,
+            channelId = effectiveChannelId,
+            showPreferredLabelDialog = showPreferredLabelDialog,
             eventSink = ::handleEvent,
         )
     }

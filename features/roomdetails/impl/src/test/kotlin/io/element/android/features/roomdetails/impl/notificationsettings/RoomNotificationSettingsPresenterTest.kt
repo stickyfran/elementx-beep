@@ -9,12 +9,15 @@
 package io.element.android.features.roomdetails.impl.notificationsettings
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.beeperbridge.test.FakeBeeperLabelsRepository
 import io.element.android.features.roomdetails.impl.aJoinedRoom
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.notificationsettings.FakeNotificationSettingsService
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
+import io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore
+import io.element.android.libraries.push.test.notifications.FakeNotificationChannelService
 import io.element.android.tests.testutils.awaitLastSequentialItem
 import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.test
@@ -165,10 +168,16 @@ class RoomNotificationSettingsPresenterTest {
     private fun createRoomNotificationSettingsPresenter(
         notificationSettingsService: FakeNotificationSettingsService = FakeNotificationSettingsService(),
         room: FakeJoinedRoom = aJoinedRoom(notificationSettingsService = notificationSettingsService),
+        appPreferencesStore: InMemoryAppPreferencesStore = InMemoryAppPreferencesStore(),
+        beeperLabelsRepository: FakeBeeperLabelsRepository = FakeBeeperLabelsRepository(),
+        notificationChannelService: FakeNotificationChannelService = FakeNotificationChannelService(),
     ): RoomNotificationSettingsPresenter {
         return RoomNotificationSettingsPresenter(
             room = room,
             notificationSettingsService = notificationSettingsService,
+            appPreferencesStore = appPreferencesStore,
+            beeperLabelsRepository = beeperLabelsRepository,
+            notificationChannelService = notificationChannelService,
             showUserDefinedSettingStyle = false,
         )
     }

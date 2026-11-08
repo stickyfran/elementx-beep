@@ -10,6 +10,7 @@ package io.element.android.features.beeperbridge.api
 interface BeeperBridgeService {
     fun isEnabled(): Boolean
     fun getRoomData(roomId: String): BeeperRoomData?
+    fun setRoomData(roomId: String, data: BeeperRoomData)
     fun getNetworkForRoom(roomId: String): BeeperNetwork?
     fun isFakeDm(roomId: String): Boolean
     fun getLabels(): List<BeeperLabel>

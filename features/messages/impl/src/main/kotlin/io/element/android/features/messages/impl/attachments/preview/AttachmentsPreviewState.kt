@@ -27,6 +27,10 @@ data class AttachmentsPreviewState(
     val mediaOptimizationSelectorState: MediaOptimizationSelectorState,
     val displayFileTooLargeError: Boolean,
     val currentIndex: Int,
+    val isViewOnce: Boolean = false,
+    val isViewOnceSupported: Boolean = true,
+    val displayViewOnceUnsupportedDialog: Boolean = false,
+    val unsupportedNetworkName: String? = null,
     val eventSink: (AttachmentsPreviewEvent) -> Unit,
 ) {
     val isGallery: Boolean get() = attachments.size > 1

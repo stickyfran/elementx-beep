@@ -8,8 +8,10 @@
 package io.element.android.features.beeperbridge.impl.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.preferences.PreferencePage
 import io.element.android.libraries.designsystem.components.preferences.PreferenceSwitch
@@ -35,16 +37,27 @@ fun BeeperNetworksView(
             onCheckedChange = { state.eventSink(BeeperNetworksEvent.ToggleShowSpacesTab(it)) },
         )
         state.networks.forEach { network ->
-            ListItem(
-                content = { Text(network.displayName) },
-                leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Chat())), // Placeholder icon
-                trailingContent = ListItemContent.Text("Connect"), // We'll update this later based on actual status
-                onClick = {
-                    // Click handler to trigger login flow
-                }
-            )
+            key(network.name) {
+                BeeperNetworkListItem(network = network)
+            }
         }
     }
+}
+
+@Composable
+private fun BeeperNetworkListItem(
+    network: BeeperNetwork,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        modifier = modifier,
+        content = { Text(network.displayName) },
+        leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Chat())), // Placeholder icon
+        trailingContent = ListItemContent.Text("Connect"), // We'll update this later based on actual status
+        onClick = {
+            // Click handler to trigger login flow
+        }
+    )
 }
 
 @io.element.android.libraries.designsystem.preview.PreviewWithLargeHeight

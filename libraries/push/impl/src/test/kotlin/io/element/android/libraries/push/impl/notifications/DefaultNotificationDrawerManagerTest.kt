@@ -271,7 +271,6 @@ class DefaultNotificationDrawerManagerTest {
             aNotifiableMessageEvent(sessionId = A_SESSION_ID_2, threadId = A_THREAD_ID_2),
         ),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 2,
     )
 
     @Test
@@ -308,7 +307,6 @@ class DefaultNotificationDrawerManagerTest {
         ),
         notifiableEvents = listOf(anInviteNotifiableEvent(sessionId = A_SESSION_ID)),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -337,7 +335,6 @@ class DefaultNotificationDrawerManagerTest {
             )
         ),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -347,7 +344,6 @@ class DefaultNotificationDrawerManagerTest {
         ),
         notifiableEvents = listOf(aSimpleNotifiableEvent(sessionId = A_SESSION_ID)),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -376,7 +372,6 @@ class DefaultNotificationDrawerManagerTest {
             )
         ),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -386,7 +381,6 @@ class DefaultNotificationDrawerManagerTest {
         ),
         notifiableEvents = listOf(aNotifiableMessageEvent(sessionId = A_SESSION_ID)),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -416,7 +410,6 @@ class DefaultNotificationDrawerManagerTest {
             )
         ),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -447,7 +440,6 @@ class DefaultNotificationDrawerManagerTest {
             )
         ),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -463,7 +455,6 @@ class DefaultNotificationDrawerManagerTest {
             )
         ),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test
@@ -478,7 +469,6 @@ class DefaultNotificationDrawerManagerTest {
             )
         ),
         shouldEmitNotification = true,
-        extraInvocationsForNotificationSummary = 1,
     )
 
     @Test

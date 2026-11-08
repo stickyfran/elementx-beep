@@ -18,4 +18,5 @@ sealed interface LabsEvent {
     data class SetShowManualReadInputBar(val isEnabled: Boolean) : LabsEvent
     data class SetHideNotEncryptedBadgeEnabled(val isEnabled: Boolean) : LabsEvent
     data class SetFloatingAiButtonEnabled(val isEnabled: Boolean) : LabsEvent
+    data class SetAutoTranscribeVoiceNotesEnabled(val isEnabled: Boolean) : LabsEvent
 }

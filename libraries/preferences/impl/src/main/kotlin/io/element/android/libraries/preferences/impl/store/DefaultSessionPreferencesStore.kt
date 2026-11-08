@@ -24,7 +24,10 @@ import io.element.android.libraries.preferences.api.store.SessionPreferencesStor
 import io.element.android.libraries.preferences.api.store.VideoCompressionPreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.io.File
 
 class DefaultSessionPreferencesStore(
@@ -37,6 +40,9 @@ class DefaultSessionPreferencesStore(
             val hashedUserId = sessionId.value.hash().take(16)
             return context.preferencesDataStoreFile("session_${hashedUserId}_preferences")
         }
+
+        @Volatile
+        private var lastKnownHideNotEncryptedBadge: Boolean = false
     }
 
     private val sharePresenceKey = booleanPreferencesKey("sharePresence")
@@ -53,8 +59,30 @@ class DefaultSessionPreferencesStore(
     private val showManualReadInputBarKey = booleanPreferencesKey("manualReadShowInputBar")
     private val hideNotEncryptedBadgeKey = booleanPreferencesKey("hideNotEncryptedBadge")
     private val floatingAiButtonKey = booleanPreferencesKey("floatingAiButton")
+    private val autoTranscribeVoiceNotesKey = booleanPreferencesKey("autoTranscribeVoiceNotes")
 
     private val dataStoreFile = storeFile(context, sessionId)
+    private val fastPrefs = context.getSharedPreferences("beeper_session_fast_prefs", Context.MODE_PRIVATE)
+    private val fastPrefHideNotEncryptedKey = "hideNotEncryptedBadge_${sessionId.value.hash().take(16)}"
+
+    init {
+        if (fastPrefs.contains(fastPrefHideNotEncryptedKey)) {
+            lastKnownHideNotEncryptedBadge = fastPrefs.getBoolean(fastPrefHideNotEncryptedKey, false)
+        } else if (dataStoreFile.exists()) {
+            runCatching {
+                val bytes = dataStoreFile.readBytes()
+                val needle = "hideNotEncryptedBadge".toByteArray()
+                val idx = bytes.indexOfSequence(needle)
+                if (idx != -1 && idx + needle.size + 3 <= bytes.size) {
+                    val isTrue = bytes[idx + needle.size + 3].toInt() == 1 ||
+                        bytes[idx + needle.size + 2].toInt() == 1
+                    lastKnownHideNotEncryptedBadge = isTrue
+                    fastPrefs.edit().putBoolean(fastPrefHideNotEncryptedKey, isTrue).apply()
+                }
+            }
+        }
+    }
+
     private val store = PreferenceDataStoreFactory.create(
         scope = sessionCoroutineScope,
         migrations = listOf(
@@ -112,11 +140,32 @@ class DefaultSessionPreferencesStore(
     override suspend fun setShowManualReadInputBar(enabled: Boolean) = update(showManualReadInputBarKey, enabled)
     override fun isShowManualReadInputBarEnabled(): Flow<Boolean> = get(showManualReadInputBarKey) { true }
 
-    override suspend fun setHideNotEncryptedBadgeEnabled(enabled: Boolean) = update(hideNotEncryptedBadgeKey, enabled)
-    override fun isHideNotEncryptedBadgeEnabled(): Flow<Boolean> = get(hideNotEncryptedBadgeKey) { false }
+    private val hideNotEncryptedBadgeState = store.data
+        .map { prefs ->
+            val value = prefs[hideNotEncryptedBadgeKey] ?: false
+            lastKnownHideNotEncryptedBadge = value
+            fastPrefs.edit().putBoolean(fastPrefHideNotEncryptedKey, value).apply()
+            value
+        }
+        .stateIn(
+            scope = sessionCoroutineScope,
+            started = SharingStarted.Eagerly,
+            initialValue = lastKnownHideNotEncryptedBadge,
+        )
+
+    override suspend fun setHideNotEncryptedBadgeEnabled(enabled: Boolean) {
+        lastKnownHideNotEncryptedBadge = enabled
+        fastPrefs.edit().putBoolean(fastPrefHideNotEncryptedKey, enabled).apply()
+        update(hideNotEncryptedBadgeKey, enabled)
+    }
+
+    override fun isHideNotEncryptedBadgeEnabled(): StateFlow<Boolean> = hideNotEncryptedBadgeState
 
     override suspend fun setFloatingAiButtonEnabled(enabled: Boolean) = update(floatingAiButtonKey, enabled)
     override fun isFloatingAiButtonEnabled(): Flow<Boolean> = get(floatingAiButtonKey) { true }
+
+    override suspend fun setAutoTranscribeVoiceNotesEnabled(enabled: Boolean) = update(autoTranscribeVoiceNotesKey, enabled)
+    override fun isAutoTranscribeVoiceNotesEnabled(): Flow<Boolean> = get(autoTranscribeVoiceNotesKey) { false }
 
     override suspend fun clear() {
         dataStoreFile.safeDelete()
@@ -129,4 +178,20 @@ class DefaultSessionPreferencesStore(
     private fun <T> get(key: Preferences.Key<T>, default: () -> T): Flow<T> {
         return store.data.map { prefs -> prefs[key] ?: default() }
     }
+}
+
+private fun ByteArray.indexOfSequence(sequence: ByteArray): Int {
+    if (sequence.isEmpty() || this.size < sequence.size) return -1
+    val maxIdx = this.size - sequence.size
+    for (i in 0..maxIdx) {
+        var match = true
+        for (j in sequence.indices) {
+            if (this[i + j] != sequence[j]) {
+                match = false
+                break
+            }
+        }
+        if (match) return i
+    }
+    return -1
 }

@@ -9,7 +9,6 @@ package io.element.android.features.beeperbridge.api.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -464,19 +463,21 @@ fun AiChatBottomSheet(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(
-                            if (canSend)
+                            if (canSend) {
                                 ElementTheme.colors.bgActionPrimaryRest
-                            else
+                            } else {
                                 ElementTheme.colors.bgActionPrimaryDisabled
+                            }
                         ),
                 ) {
                     Icon(
                         imageVector = CompoundIcons.Send(),
                         contentDescription = stringResource(id = CommonStrings.screen_ai_chat_ask_button),
-                        tint = if (canSend)
+                        tint = if (canSend) {
                             ElementTheme.colors.iconOnSolidPrimary
-                        else
-                            ElementTheme.colors.iconDisabled,
+                        } else {
+                            ElementTheme.colors.iconDisabled
+                        },
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -572,10 +573,11 @@ private fun AiChatBubble(
                     )
                 )
                 .background(
-                    if (isUser)
+                    if (isUser) {
                         ElementTheme.colors.bgActionPrimaryRest.copy(alpha = 0.15f)
-                    else
+                    } else {
                         ElementTheme.colors.bgSubtleSecondary
+                    }
                 )
                 .border(
                     width = 1.dp,

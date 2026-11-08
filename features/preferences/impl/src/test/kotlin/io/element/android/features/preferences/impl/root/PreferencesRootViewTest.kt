@@ -365,7 +365,6 @@ class PreferencesRootViewTest : RobolectricTest() {
     }
 
     @Test
-    @Test
     fun `click on Beeper Networks invokes the expected callback`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<PreferencesRootEvent>(expectEvents = false)
         ensureCalledOnce { callback ->
@@ -375,13 +374,12 @@ class PreferencesRootViewTest : RobolectricTest() {
                 ),
                 onOpenBeeperNetworks = callback,
             )
-            onNodeWithText("Beeper Networks").performClick()
+            onNode(hasText("Beeper Networks") and hasClickAction()).performScrollTo().performClick()
         }
     }
 
     @Test
     fun `when userStatusState is null, the status section is not shown`() = runAndroidComposeUiTest {
->>>>>>> upstream/main
         val eventsRecorder = EventsRecorder<PreferencesRootEvent>(expectEvents = false)
         setView(
             aPreferencesRootState(

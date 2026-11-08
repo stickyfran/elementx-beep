@@ -57,6 +57,9 @@ import io.element.android.libraries.push.impl.notifications.model.FallbackNotifi
 import io.element.android.libraries.push.impl.notifications.model.InviteNotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableMessageEvent
 import io.element.android.libraries.push.impl.notifications.model.ResolvedPushEvent
+import io.element.android.features.voicetranscription.test.FakeVoiceTranscriptionServiceFactory
+import io.element.android.libraries.preferences.test.FakeSessionPreferencesStoreFactory
+import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.libraries.sessionstorage.test.InMemorySessionStore
 import io.element.android.libraries.sessionstorage.test.aSessionData
@@ -64,6 +67,7 @@ import io.element.android.services.toolbox.impl.strings.AndroidStringProvider
 import io.element.android.services.toolbox.test.systemclock.A_FAKE_TIMESTAMP
 import io.element.android.services.toolbox.test.systemclock.FakeSystemClock
 import io.element.android.tests.testutils.robolectric.RobolectricTest
+import io.element.android.tests.testutils.testCoroutineDispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -1085,6 +1089,11 @@ class DefaultNotifiableEventResolverTest : RobolectricTest() {
             ),
             featureFlagService = FakeFeatureFlagService(),
             sessionStore = sessionStore,
+            sessionPreferencesStoreFactory = FakeSessionPreferencesStoreFactory(
+                getLambda = { _, _ -> InMemorySessionPreferencesStore() }
+            ),
+            voiceTranscriptionServiceFactory = FakeVoiceTranscriptionServiceFactory(),
+            dispatchers = testCoroutineDispatchers(),
         )
     }
 }

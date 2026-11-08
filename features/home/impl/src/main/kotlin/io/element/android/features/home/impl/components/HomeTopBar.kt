@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -51,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import io.element.android.appconfig.RoomListConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.beeperbridge.api.BeeperLabel
+import io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId
 import io.element.android.features.home.impl.HomeNavigationBarItem
 import io.element.android.features.home.impl.R
 import io.element.android.features.home.impl.filters.RoomListFiltersState
@@ -113,8 +115,8 @@ import kotlinx.collections.immutable.toImmutableList
 @Composable
 fun HomeTopBar(
     selectedNavigationItem: HomeNavigationBarItem,
-    selectedVirtualSpaceId: io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId = io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.AllChats,
-    beeperLabels: ImmutableList<io.element.android.features.beeperbridge.api.BeeperLabel> = persistentListOf(),
+    selectedVirtualSpaceId: VirtualSpaceId = VirtualSpaceId.AllChats,
+    beeperLabels: ImmutableList<BeeperLabel> = persistentListOf(),
     currentUserAndNeighbors: ImmutableList<MatrixUser>,
     showAvatarIndicator: Boolean,
     areSearchResultsDisplayed: Boolean,
@@ -149,7 +151,9 @@ fun HomeTopBar(
             title = {
                 val currentLabel = if (selectedVirtualSpaceId is io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace) {
                     beeperLabels.find { it.id == selectedVirtualSpaceId.labelId }
-                } else null
+                } else {
+                    null
+                }
 
                 val displayTitle = when (selectedNavigationItem) {
                     HomeNavigationBarItem.Chats -> {

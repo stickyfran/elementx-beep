@@ -47,7 +47,13 @@ interface BeeperAiSummaryService {
         roomName: String,
         scope: AiSummaryScope,
         messages: List<String>? = null,
+        knownDossier: ContactDossier? = null,
     ): Result<String>
+
+    suspend fun refreshDossier(
+        roomId: String,
+        roomName: String,
+    ): Result<ContactDossier>
 
     suspend fun askFollowUp(
         roomId: String,

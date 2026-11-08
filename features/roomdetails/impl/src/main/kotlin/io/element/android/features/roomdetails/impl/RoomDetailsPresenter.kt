@@ -14,15 +14,27 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.features.beeperbridge.api.AiSummaryScope
 import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
+import io.element.android.features.beeperbridge.api.BeeperAppLauncher
+import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperContactResolver
+import io.element.android.features.beeperbridge.api.BeeperDossierRepository
+import io.element.android.features.beeperbridge.api.BeeperMergeRepository
+import io.element.android.features.beeperbridge.api.BeeperMergeSuggestionRepository
+import io.element.android.features.beeperbridge.api.BeeperNetwork
+import io.element.android.features.beeperbridge.api.MergeSuggestion
+import io.element.android.features.beeperbridge.api.MergedContact
+import io.element.android.features.beeperbridge.api.PhoneNormalizer
 import io.element.android.features.knockrequests.api.KnockRequestPermissions
 import io.element.android.features.knockrequests.api.knockRequestPermissions
 import io.element.android.features.leaveroom.api.LeaveRoomEvent
@@ -48,6 +60,7 @@ import io.element.android.libraries.matrix.api.room.RoomMember
 import io.element.android.libraries.matrix.api.room.join.JoinRule
 import io.element.android.libraries.matrix.api.room.powerlevels.canEditRolesAndPermissions
 import io.element.android.libraries.matrix.api.room.powerlevels.permissionsAsState
+import io.element.android.libraries.matrix.api.room.roomMembers
 import io.element.android.libraries.matrix.api.room.roomNotificationSettings
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
 import io.element.android.libraries.matrix.ui.room.getDirectRoomMember
@@ -63,6 +76,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @AssistedInject
 class RoomDetailsPresenter(
@@ -80,6 +94,12 @@ class RoomDetailsPresenter(
     private val sessionPreferencesStore: SessionPreferencesStore,
     private val notificationCleaner: NotificationCleaner,
     private val beeperAiSummaryService: BeeperAiSummaryService,
+    private val beeperDossierRepository: BeeperDossierRepository,
+    private val beeperAppLauncher: BeeperAppLauncher,
+    private val beeperContactResolver: BeeperContactResolver,
+    private val beeperMergeRepository: BeeperMergeRepository,
+    private val beeperBridgeService: BeeperBridgeService,
+    private val beeperMergeSuggestionRepository: BeeperMergeSuggestionRepository,
 ) : Presenter<RoomDetailsState> {
     @AssistedFactory
     interface Factory {
@@ -150,6 +170,114 @@ class RoomDetailsPresenter(
 
         val roomNotificationSettingsState by room.roomNotificationSettingsStateFlow.collectAsState()
 
+        var isEditingDossier by remember { mutableStateOf(false) }
+        var isRefreshingDossier by remember { mutableStateOf(false) }
+
+        val dossiersMap by beeperDossierRepository.dossiersFlow.collectAsState()
+        val mergedContactsMap by beeperMergeRepository.mergedContactsFlow.collectAsState()
+
+        var currentMergeSuggestion by remember { mutableStateOf<MergeSuggestion?>(null) }
+        LaunchedEffect(room.roomId) {
+            currentMergeSuggestion = beeperMergeSuggestionRepository.getSuggestionForRoom(room.roomId.value)
+        }
+
+        val currentMerge = remember(mergedContactsMap, room.roomId.value) {
+            mergedContactsMap.values.find { it.roomIds.contains(room.roomId.value) }
+        }
+
+        val contactDossier = remember(dossiersMap, currentMerge, room.roomId.value) {
+            dossiersMap[room.roomId.value]
+                ?: currentMerge?.let { dossiersMap[it.id] }
+                ?: currentMerge?.roomIds?.firstNotNullOfOrNull { dossiersMap[it] }
+        }
+
+        val contactsVersion by beeperContactResolver.contactsVersion.collectAsState()
+        val fastActions by produceState<DossierFastActions?>(initialValue = null, room.roomId.value, currentMerge, membersState, contactsVersion) {
+            val bridgeData = beeperBridgeService.getRoomData(room.roomId.value)
+            val members = membersState.roomMembers().orEmpty().filter { it.userId != client.sessionId }
+            val contactMember = members.find { !it.userId.value.contains("bot", ignoreCase = true) } ?: members.firstOrNull()
+            val candidateMxid = bridgeData?.realContactMxid
+                ?: bridgeData?.botMxid
+                ?: dmMember?.userId?.value
+                ?: contactMember?.userId?.value
+            val candidateName = contactMember?.displayName ?: roomName
+
+            val whatsappPhones = mutableListOf<String>()
+            val instagramHandles = mutableListOf<String>()
+
+            currentMerge?.customWhatsAppPhone?.let { whatsappPhones.add(it) }
+            currentMerge?.customInstagramHandle?.let { instagramHandles.add(it) }
+
+            BeeperAppLauncher.extractWhatsAppPhone(senderMxid = candidateMxid, roomName = candidateName)?.let {
+                if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+            }
+            BeeperAppLauncher.extractInstagramUserOrId(senderMxid = candidateMxid, roomName = candidateName)?.let {
+                if (!instagramHandles.contains(it)) instagramHandles.add(it)
+            }
+
+            for (m in members) {
+                BeeperAppLauncher.extractWhatsAppPhone(senderMxid = m.userId.value, roomName = m.displayName)?.let {
+                    if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+                }
+                BeeperAppLauncher.extractInstagramUserOrId(senderMxid = m.userId.value, roomName = m.displayName)?.let {
+                    if (!instagramHandles.contains(it)) instagramHandles.add(it)
+                }
+            }
+
+            // Also inspect sister rooms in currentMerge (e.g. multiple WhatsApp or Instagram rooms)
+            if (currentMerge != null) {
+                for (sId in currentMerge.roomIds) {
+                    if (sId == room.roomId.value) continue
+                    val sBridge = beeperBridgeService.getRoomData(sId)
+                    BeeperAppLauncher.extractWhatsAppPhone(
+                        senderMxid = sBridge?.realContactMxid ?: sBridge?.botMxid,
+                        roomName = sBridge?.overrideDisplayName
+                    )?.let {
+                        if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+                    }
+                    BeeperAppLauncher.extractInstagramUserOrId(
+                        senderMxid = sBridge?.realContactMxid ?: sBridge?.botMxid,
+                        roomName = sBridge?.overrideDisplayName
+                    )?.let {
+                        if (!instagramHandles.contains(it)) instagramHandles.add(it)
+                    }
+                }
+            }
+
+            val resolvedContact = withContext(dispatchers.io) {
+                beeperContactResolver.resolveContact(name = candidateName, phone = whatsappPhones.firstOrNull())
+            }
+
+            // If contact was resolved from Android/WebDAV address book, include all its phone numbers
+            resolvedContact?.phoneNumbers?.forEach { phone ->
+                val digits = phone.filter { it.isDigit() }
+                if (digits.length >= 7 && !whatsappPhones.any { PhoneNormalizer.areSamePhone(it, phone) }) {
+                    whatsappPhones.add(phone)
+                }
+            }
+
+            if (whatsappPhones.isEmpty() && bridgeData?.network == BeeperNetwork.WHATSAPP) {
+                resolvedContact?.phoneNumber?.let { whatsappPhones.add(it) }
+            }
+
+            val dialablePhones = (whatsappPhones + (resolvedContact?.phoneNumbers.orEmpty())).distinct()
+            val formattedWhatsAppList = whatsappPhones.map { PhoneNormalizer.formatForDisplay(it) ?: it }.distinct()
+            val systemContactId = currentMerge?.phoneContactId?.toLongOrNull() ?: resolvedContact?.contactId
+
+            value = DossierFastActions(
+                whatsAppPhone = formattedWhatsAppList.firstOrNull(),
+                whatsAppPhones = formattedWhatsAppList,
+                instagramHandle = instagramHandles.firstOrNull(),
+                instagramHandles = instagramHandles.distinct(),
+                dialablePhone = dialablePhones.firstOrNull(),
+                dialablePhones = dialablePhones,
+                systemContactId = systemContactId,
+                postalAddress = resolvedContact?.postalAddress,
+                email = resolvedContact?.email,
+                birthday = resolvedContact?.birthday,
+            )
+        }
+
         val snackbarDispatcher = LocalSnackbarDispatcher.current
         val snackbarMessage by snackbarDispatcher.collectSnackbarMessageAsState()
 
@@ -184,6 +312,72 @@ class RoomDetailsPresenter(
                         )
                     }
                     navigator.onDone()
+                }
+                is RoomDetailsEvent.SaveDossier -> {
+                    scope.launch(dispatchers.io) {
+                        beeperDossierRepository.saveDossier(event.dossier)
+                        snackbarDispatcher.post(SnackbarMessage(CommonStrings.screen_room_details_dossier_updated_snackbar))
+                    }
+                    isEditingDossier = false
+                }
+                RoomDetailsEvent.RefreshDossierWithAi -> {
+                    isRefreshingDossier = true
+                    scope.launch(dispatchers.io) {
+                        beeperAiSummaryService.refreshDossier(room.roomId.value, roomName)
+                        isRefreshingDossier = false
+                        snackbarDispatcher.post(SnackbarMessage(CommonStrings.screen_room_details_dossier_updated_snackbar))
+                    }
+                }
+                is RoomDetailsEvent.SetEditingDossier -> {
+                    isEditingDossier = event.isEditing
+                }
+                is RoomDetailsEvent.OpenWhatsApp -> {
+                    beeperAppLauncher.openWhatsApp(phone = event.phone, roomId = room.roomId.value, roomName = roomName)
+                }
+                is RoomDetailsEvent.OpenInstagram -> {
+                    beeperAppLauncher.openInstagram(userOrId = event.handle, roomId = room.roomId.value, roomName = roomName)
+                }
+                is RoomDetailsEvent.DialPhoneNumber -> {
+                    beeperAppLauncher.dialPhoneNumber(event.phone)
+                }
+                is RoomDetailsEvent.OpenSystemContact -> {
+                    beeperAppLauncher.openSystemContact(event.contactId)
+                }
+                is RoomDetailsEvent.OpenMap -> {
+                    beeperAppLauncher.openMap(event.address)
+                }
+                RoomDetailsEvent.AcceptMergeSuggestion -> {
+                    val suggestion = currentMergeSuggestion
+                    if (suggestion != null) {
+                        scope.launch {
+                            val existing = beeperMergeRepository.getMergeForRoom(suggestion.primaryRoomId)
+                                ?: beeperMergeRepository.getMergeForRoom(suggestion.candidateRoomId)
+                            if (existing != null) {
+                                beeperMergeRepository.addRoomToMerge(existing.id, suggestion.candidateRoomId)
+                                if (!existing.roomIds.contains(suggestion.primaryRoomId)) {
+                                    beeperMergeRepository.addRoomToMerge(existing.id, suggestion.primaryRoomId)
+                                }
+                            } else {
+                                val newContact = MergedContact(
+                                    id = java.util.UUID.randomUUID().toString(),
+                                    displayName = suggestion.matchedContactName ?: suggestion.candidateDisplayName,
+                                    roomIds = listOf(suggestion.primaryRoomId, suggestion.candidateRoomId),
+                                    createdAt = System.currentTimeMillis()
+                                )
+                                beeperMergeRepository.saveMergedContact(newContact)
+                            }
+                            currentMergeSuggestion = null
+                        }
+                    }
+                }
+                RoomDetailsEvent.DismissMergeSuggestion -> {
+                    val suggestion = currentMergeSuggestion
+                    if (suggestion != null) {
+                        scope.launch {
+                            beeperMergeSuggestionRepository.dismissSuggestion(suggestion.primaryRoomId, suggestion.candidateRoomId)
+                            currentMergeSuggestion = null
+                        }
+                    }
                 }
             }
         }
@@ -229,6 +423,11 @@ class RoomDetailsPresenter(
             roomVersion = roomInfo.roomVersion,
             roomHistoryVisibility = roomInfo.historyVisibility,
             hasNewContent = hasNewContent,
+            contactDossier = contactDossier,
+            dossierFastActions = fastActions,
+            isRefreshingDossier = isRefreshingDossier,
+            isEditingDossier = isEditingDossier,
+            mergeSuggestion = currentMergeSuggestion,
             eventSink = ::handleEvent,
         )
     }

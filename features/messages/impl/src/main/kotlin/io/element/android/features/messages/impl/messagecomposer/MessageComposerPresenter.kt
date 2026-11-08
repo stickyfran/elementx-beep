@@ -269,7 +269,7 @@ class MessageComposerPresenter(
             }
         }
 
-        val isHideNotEncryptedBadge by sessionPreferencesStore.isHideNotEncryptedBadgeEnabled().collectAsState(initial = false)
+        val isHideNotEncryptedBadge by sessionPreferencesStore.isHideNotEncryptedBadgeEnabled().collectAsState()
         val isEncrypted = if (isHideNotEncryptedBadge) null else (roomInfo.isEncrypted == true)
         val textEditorState by rememberUpdatedState(
             if (showTextFormatting) {

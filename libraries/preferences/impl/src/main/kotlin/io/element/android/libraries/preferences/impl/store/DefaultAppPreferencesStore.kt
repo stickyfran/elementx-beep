@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.core.meta.BuildMeta
@@ -26,6 +27,7 @@ import io.element.android.libraries.preferences.api.store.NotificationSound.Comp
 import io.element.android.libraries.preferences.api.store.NotificationSoundChannelConfig
 import io.element.android.libraries.preferences.api.store.PreferenceDataStoreFactory
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -45,6 +47,9 @@ private val messageSoundDisplayNameKey = stringPreferencesKey("notificationMessa
 private val callRingtoneUriKey = stringPreferencesKey("notificationCallRingtoneUri")
 private val callRingtoneChannelVersionKey = intPreferencesKey("notificationCallRingtoneChannelVersion")
 private val callRingtoneDisplayNameKey = stringPreferencesKey("notificationCallRingtoneDisplayName")
+private val groupNotificationCooldownMinutesKey = intPreferencesKey("groupNotificationCooldownMinutes")
+private val roomCooldownExemptionsKey = stringSetPreferencesKey("roomCooldownExemptions")
+private val roomPreferredLabelChannelsKey = stringPreferencesKey("roomPreferredLabelChannels")
 
 // URLs never contain a newline, so it is a safe delimiter to persist an ordered list in a single String.
 private const val HOMESERVER_HISTORY_DELIMITER = "\n"
@@ -268,6 +273,61 @@ class DefaultAppPreferencesStore(
             callRingtoneVersion = prefs[callRingtoneChannelVersionKey] ?: 0,
             callRingtoneDisplayName = prefs[callRingtoneDisplayNameKey],
         )
+    }
+
+    override fun getGroupNotificationCooldownMinutesFlow(): Flow<Int> {
+        return store.data.map { prefs -> prefs[groupNotificationCooldownMinutesKey] ?: 0 }.distinctUntilChanged()
+    }
+
+    override suspend fun setGroupNotificationCooldownMinutes(minutes: Int) {
+        store.edit { prefs -> prefs[groupNotificationCooldownMinutesKey] = minutes }
+    }
+
+    override fun getRoomCooldownExemptionsFlow(): Flow<Set<String>> {
+        return store.data.map { prefs -> prefs[roomCooldownExemptionsKey] ?: emptySet() }.distinctUntilChanged()
+    }
+
+    override suspend fun setRoomCooldownExempt(roomId: String, exempt: Boolean) {
+        store.edit { prefs ->
+            val current = prefs[roomCooldownExemptionsKey]?.toMutableSet() ?: mutableSetOf()
+            if (exempt) {
+                current.add(roomId)
+            } else {
+                current.remove(roomId)
+            }
+            prefs[roomCooldownExemptionsKey] = current
+        }
+    }
+
+    override fun getRoomPreferredLabelChannelsFlow(): Flow<Map<String, String>> {
+        return store.data.map { prefs ->
+            prefs[roomPreferredLabelChannelsKey] ?: ""
+        }.distinctUntilChanged()
+        .map { raw ->
+            if (raw.isEmpty()) {
+                emptyMap()
+            } else {
+                raw.lines()
+                    .filter { it.contains('=') }
+                    .associate {
+                        val parts = it.split('=', limit = 2)
+                        parts[0] to parts[1]
+                    }
+            }
+        }
+    }
+
+    override suspend fun setRoomPreferredLabelChannel(roomId: String, labelId: String) {
+        store.edit { prefs ->
+            val current = prefs[roomPreferredLabelChannelsKey]?.lines()
+                ?.filter { it.contains('=') }
+                ?.associate {
+                    val parts = it.split('=', limit = 2)
+                    parts[0] to parts[1]
+                }?.toMutableMap() ?: mutableMapOf()
+            current[roomId] = labelId
+            prefs[roomPreferredLabelChannelsKey] = current.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        }
     }
 
     override suspend fun reset() {

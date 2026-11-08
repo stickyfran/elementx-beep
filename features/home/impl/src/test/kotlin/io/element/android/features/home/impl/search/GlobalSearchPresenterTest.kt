@@ -10,7 +10,13 @@
 package io.element.android.features.home.impl.search
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.beeperbridge.api.AndroidContactInfo
+import io.element.android.features.beeperbridge.test.FakeBeeperAppLauncher
+import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
+import io.element.android.features.beeperbridge.test.FakeBeeperContactResolver
+import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
 import io.element.android.features.home.impl.datasource.aRoomListRoomSummaryFactory
+import io.element.android.features.home.impl.roomlist.MergedRoomsCollapser
 import io.element.android.features.home.impl.search.history.FakeSearchHistoryStore
 import io.element.android.features.home.impl.search.history.SearchHistoryResult
 import io.element.android.features.home.impl.search.history.SearchHistoryStore
@@ -203,6 +209,43 @@ class GlobalSearchPresenterTest {
     }
 
     @Test
+    fun `present - room search includes contacts from beeperContactResolver`() = runTest {
+        val roomList = FakeDynamicRoomList()
+        val roomListService = FakeRoomListService(createRoomListLambda = { roomList })
+        val fakeContactResolver = FakeBeeperContactResolver().apply {
+            hasPermission = true
+            contactsToReturnForSearch = listOf(
+                AndroidContactInfo(
+                    contactId = 42L,
+                    displayName = "Alice Wonderland",
+                    phoneNumber = "+5491112345678",
+                    birthday = "1990-05-10",
+                    postalAddress = "Av. Corrientes 1234, CABA",
+                )
+            )
+        }
+        val presenter = createGlobalSearchPresenter(
+            roomListService = roomListService,
+            beeperContactResolver = fakeContactResolver,
+        )
+        presenter.test {
+            val initialState = awaitItem()
+            initialState.queryState.edit { append("Alice") }
+            testScheduler.advanceUntilIdle()
+            roomList.summaries.emit(emptyList())
+
+            consumeItemsUntilPredicate { it.results is AsyncData.Loading }
+            val successState = awaitItem()
+            val roomResults = successState.results.dataOrNull() as GlobalSearchResults.RoomListResults
+            assertThat(roomResults.contacts).hasSize(1)
+            assertThat(roomResults.contacts.first().displayName).isEqualTo("Alice Wonderland")
+            assertThat(roomResults.contacts.first().birthday).isEqualTo("1990-05-10")
+            assertThat(roomResults.contacts.first().postalAddress).isEqualTo("Av. Corrientes 1234, CABA")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - message search results are mapped when the message search emits`() = runTest {
         val messageSearch = FakeMessageSearch()
         val matrixClient = FakeMatrixClient().apply {
@@ -379,6 +422,8 @@ private fun TestScope.createGlobalSearchPresenter(
     permalinkParser: PermalinkParser = FakePermalinkParser(),
     matrixClient: MatrixClient = FakeMatrixClient(),
     searchHistoryStore: SearchHistoryStore = FakeSearchHistoryStore(),
+    beeperContactResolver: FakeBeeperContactResolver = FakeBeeperContactResolver(),
+    beeperAppLauncher: FakeBeeperAppLauncher = FakeBeeperAppLauncher(),
 ): GlobalSearchPresenter {
     return GlobalSearchPresenter(
         roomListSearchDataSourceFactory = object : RoomListSearchDataSource.Factory {
@@ -388,6 +433,10 @@ private fun TestScope.createGlobalSearchPresenter(
                     roomListService = roomListService,
                     coroutineDispatchers = testCoroutineDispatchers(),
                     roomSummaryFactory = aRoomListRoomSummaryFactory(),
+                    beeperMergeRepository = FakeBeeperMergeRepository(),
+                    mergedRoomsCollapser = MergedRoomsCollapser(FakeBeeperBridgeService()),
+                    beeperContactResolver = beeperContactResolver,
+                    beeperBridgeService = FakeBeeperBridgeService(),
                 )
             }
         },
@@ -400,5 +449,7 @@ private fun TestScope.createGlobalSearchPresenter(
         coroutineDispatchers = testCoroutineDispatchers(),
         matrixClient = matrixClient,
         searchHistoryStore = searchHistoryStore,
+        beeperContactResolver = beeperContactResolver,
+        beeperAppLauncher = beeperAppLauncher,
     )
 }

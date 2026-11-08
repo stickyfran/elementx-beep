@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.beeperbridge.api.BeeperAppLauncher
+import io.element.android.features.beeperbridge.api.PhoneNormalizer
 import io.element.android.features.userprofile.api.UserProfileVerificationState
 import io.element.android.libraries.designsystem.atomic.atoms.MatrixBadgeAtom
 import io.element.android.libraries.designsystem.atomic.molecules.MatrixBadgeRowMolecule
@@ -104,9 +107,25 @@ fun UserProfileHeaderSection(
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
+        val friendlySubtitle = remember(userId.value, userName) {
+            val uid = userId.value
+            when {
+                uid.contains("whatsapp_", ignoreCase = true) && !uid.contains("lid-", ignoreCase = true) -> {
+                    BeeperAppLauncher.extractWhatsAppPhone(senderMxid = uid, roomName = userName)?.let {
+                        PhoneNormalizer.formatForDisplay(it)
+                    } ?: uid
+                }
+                uid.contains("instagram", ignoreCase = true) -> {
+                    BeeperAppLauncher.extractInstagramUserOrId(senderMxid = uid, roomName = userName)?.let {
+                        if (it.startsWith("@")) it else "@$it"
+                    } ?: uid
+                }
+                else -> uid
+            }
+        }
         Text(
             modifier = Modifier.niceClickable { onUserIdClick() },
-            text = userId.value,
+            text = friendlySubtitle,
             style = ElementTheme.typography.fontBodyLgRegular,
             color = ElementTheme.colors.textSecondary,
             textAlign = TextAlign.Center,

@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import io.element.android.features.beeperbridge.api.AiSummaryState
 import io.element.android.features.beeperbridge.api.components.MergedChannelItem
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
@@ -18,7 +19,9 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.sendfailure.SendFailureDialogState
 import io.element.android.features.messages.impl.typing.TypingNotificationState
 import io.element.android.features.roomcall.api.RoomCallState
+import io.element.android.features.voicetranscription.api.VoiceTranscriptionService
 import io.element.android.libraries.matrix.api.core.EventId
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.tombstone.PredecessorRoom
@@ -50,6 +53,8 @@ data class TimelineState(
     val mergedChannels: ImmutableList<MergedChannelItem>,
     val aiSummaryState: AiSummaryState = AiSummaryState.Idle,
     val isFloatingAiButtonEnabled: Boolean = true,
+    val isAutoTranscribeVoiceNotesEnabled: Boolean = false,
+    val voiceTranscriptionService: VoiceTranscriptionService? = null,
     val eventSink: (TimelineEvent) -> Unit,
 ) {
     private val lastTimelineEvent = timelineItems.firstOrNull { it is TimelineItem.Event } as? TimelineItem.Event
@@ -105,7 +110,10 @@ data class TimelineRoomInfo(
     val predecessorRoom: PredecessorRoom?,
     val isManualReadReceiptsEnabled: Boolean = false,
     val isShowManualReadBannerEnabled: Boolean = true,
+    val roomId: RoomId? = null,
 )
+
+val LocalTimelineRoomId = staticCompositionLocalOf<RoomId?> { null }
 
 /**
  * Whether the jump-to-unread FAB should be shown, and if so, how tapping it

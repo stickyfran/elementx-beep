@@ -21,9 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,8 +42,13 @@ import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.messages.impl.timeline.LocalTimelineRoomId
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContentPreviewParam
+import io.element.android.features.voicetranscription.api.LocalAutoTranscribeVoiceNotes
+import io.element.android.features.voicetranscription.api.LocalVoiceTranscriptionService
+import io.element.android.features.voicetranscription.api.VoiceTranscriptionState
+import io.element.android.features.voicetranscription.api.VoiceTranscriptionView
 import io.element.android.libraries.designsystem.atomic.atoms.PlaybackSpeedButton
 import io.element.android.libraries.designsystem.components.media.WaveformPlaybackView
 import io.element.android.libraries.designsystem.preview.ElementPreview
@@ -58,6 +65,7 @@ import io.element.android.libraries.voiceplayer.api.VoiceMessageEvent
 import io.element.android.libraries.voiceplayer.api.VoiceMessageState
 import io.element.android.libraries.voiceplayer.api.VoiceMessageStatePreviewParam
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun TimelineItemVoiceView(
@@ -81,73 +89,114 @@ fun TimelineItemVoiceView(
             VoiceMessageState.ButtonType.Disabled -> CommonStrings.error_unknown
         }
     )
-    Row(
-        modifier = modifier
-            .clearAndSetSemantics {
-                contentDescription = a11y
-                if (state.buttonType == VoiceMessageState.ButtonType.Disabled) {
-                    disabled()
-                } else if (state.buttonType in listOf(VoiceMessageState.ButtonType.Play, VoiceMessageState.ButtonType.Pause)) {
-                    onClick(label = a11yActionLabel) {
-                        playPause()
-                        true
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .clearAndSetSemantics {
+                    contentDescription = a11y
+                    if (state.buttonType == VoiceMessageState.ButtonType.Disabled) {
+                        disabled()
+                    } else if (state.buttonType in listOf(VoiceMessageState.ButtonType.Play, VoiceMessageState.ButtonType.Pause)) {
+                        onClick(label = a11yActionLabel) {
+                            playPause()
+                            true
+                        }
                     }
                 }
-            }
-            .onSizeChanged {
-                onContentLayoutChange(
-                    ContentAvoidingLayoutData(
-                        contentWidth = it.width,
-                        contentHeight = it.height,
+                .onSizeChanged {
+                    onContentLayoutChange(
+                        ContentAvoidingLayoutData(
+                            contentWidth = it.width,
+                            contentHeight = it.height,
+                        )
                     )
-                )
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!isTalkbackActive()) {
-            if (contentValidationValue.isValid()) {
-                when (state.buttonType) {
-                    VoiceMessageState.ButtonType.Play -> PlayButton(onClick = ::playPause)
-                    VoiceMessageState.ButtonType.Pause -> PauseButton(onClick = ::playPause)
-                    VoiceMessageState.ButtonType.Downloading -> ProgressButton()
-                    VoiceMessageState.ButtonType.Retry -> RetryButton(onClick = ::playPause)
-                    VoiceMessageState.ButtonType.Disabled -> PlayButton(onClick = {}, enabled = false)
-                }
-            } else {
-                ProgressButton(displayImmediately = true)
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            PlaybackSpeedButton(
-                speed = state.playbackSpeed,
-                onClick = { state.eventSink(VoiceMessageEvent.ChangePlaybackSpeed) },
-            )
-            Text(
-                text = state.time,
-                color = ElementTheme.colors.textSecondary,
-                style = ElementTheme.typography.fontBodySmMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            if (!isTalkbackActive()) {
+                if (contentValidationValue.isValid()) {
+                    when (state.buttonType) {
+                        VoiceMessageState.ButtonType.Play -> PlayButton(onClick = ::playPause)
+                        VoiceMessageState.ButtonType.Pause -> PauseButton(onClick = ::playPause)
+                        VoiceMessageState.ButtonType.Downloading -> ProgressButton()
+                        VoiceMessageState.ButtonType.Retry -> RetryButton(onClick = ::playPause)
+                        VoiceMessageState.ButtonType.Disabled -> PlayButton(onClick = {}, enabled = false)
+                    }
+                } else {
+                    ProgressButton(displayImmediately = true)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                PlaybackSpeedButton(
+                    speed = state.playbackSpeed,
+                    onClick = { state.eventSink(VoiceMessageEvent.ChangePlaybackSpeed) },
+                )
+                Text(
+                    text = state.time,
+                    color = ElementTheme.colors.textSecondary,
+                    style = ElementTheme.typography.fontBodySmMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            WaveformPlaybackView(
+                showCursor = state.showCursor,
+                playbackProgress = state.progress,
+                waveform = content.waveform,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp),
+                isPlaying = state.isPlaying,
+                durationMs = state.durationMs,
+                playbackSpeed = state.playbackSpeed,
+                seekEnabled = !isTalkbackActive(),
+                onSeek = { state.eventSink(VoiceMessageEvent.Seek(it)) },
             )
         }
-        Spacer(Modifier.width(8.dp))
-        WaveformPlaybackView(
-            showCursor = state.showCursor,
-            playbackProgress = state.progress,
-            waveform = content.waveform,
-            modifier = Modifier
-                .weight(1f)
-                .height(34.dp),
-            isPlaying = state.isPlaying,
-            durationMs = state.durationMs,
-            playbackSpeed = state.playbackSpeed,
-            seekEnabled = !isTalkbackActive(),
-            onSeek = { state.eventSink(VoiceMessageEvent.Seek(it)) },
-        )
+
+        val eventId = content.eventId
+        val audioMxc = content.mediaSource.safeUrl
+        val isAutoTranscribe = LocalAutoTranscribeVoiceNotes.current
+        val voiceTranscriptionService = LocalVoiceTranscriptionService.current
+        val roomId = LocalTimelineRoomId.current
+        if (voiceTranscriptionService != null && eventId != null && roomId != null && audioMxc.startsWith("mxc://")) {
+            val transcriptionState by voiceTranscriptionService.getTranscriptionState(eventId.value).collectAsState()
+            val coroutineScope = rememberCoroutineScope()
+
+            LaunchedEffect(isAutoTranscribe, transcriptionState) {
+                if (isAutoTranscribe && transcriptionState is VoiceTranscriptionState.Idle) {
+                    voiceTranscriptionService.transcribeAudio(
+                        roomId = roomId.value,
+                        eventId = eventId.value,
+                        audioMxcUrl = audioMxc,
+                        durationMs = state.durationMs,
+                    )
+                }
+            }
+
+            VoiceTranscriptionView(
+                state = transcriptionState,
+                onTranscribeClick = {
+                    coroutineScope.launch {
+                        voiceTranscriptionService.transcribeAudio(
+                            roomId = roomId.value,
+                            eventId = eventId.value,
+                            audioMxcUrl = audioMxc,
+                            durationMs = state.durationMs,
+                            force = transcriptionState !is VoiceTranscriptionState.Idle,
+                        )
+                    }
+                },
+                onToggleExpanded = {
+                    voiceTranscriptionService.toggleExpanded(eventId.value)
+                },
+            )
+        }
     }
 }
 

@@ -246,6 +246,7 @@ fun createRoomGroupMessageCreator(
             enterpriseService = enterpriseService,
         ),
         bitmapLoader = bitmapLoader,
-        stringProvider = AndroidStringProvider(context.resources)
+        stringProvider = AndroidStringProvider(context.resources),
+        notificationCooldownEngine = io.element.android.libraries.push.test.notifications.FakeNotificationCooldownEngine(),
     )
 }

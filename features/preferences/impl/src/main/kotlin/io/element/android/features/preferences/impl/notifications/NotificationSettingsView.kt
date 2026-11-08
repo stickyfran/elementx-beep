@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.preferences.impl.R
+import io.element.android.libraries.androidutils.system.startNotificationChannelSettingsIntent
 import io.element.android.libraries.androidutils.system.startNotificationSettingsIntent
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.designsystem.components.Announcement
@@ -57,6 +58,7 @@ import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
 import io.element.android.libraries.fullscreenintent.api.FullScreenIntentPermissionsEvent
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.preferences.api.store.NotificationSound
+import io.element.android.libraries.push.api.notifications.NotificationChannelConstants
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -200,6 +202,20 @@ private fun NotificationSettingsContentView(
             )
         }
         SoundsPreferenceCategory(state = state)
+        PreferenceCategory(title = stringResource(id = CommonStrings.screen_notification_settings_configure_in_android)) {
+            ListItem(
+                content = { Text(stringResource(id = CommonStrings.screen_notification_settings_configure_dms_in_android)) },
+                onClick = {
+                    context.startNotificationChannelSettingsIntent(NotificationChannelConstants.DIRECT_MESSAGES_CHANNEL_ID_BASE)
+                }
+            )
+            ListItem(
+                content = { Text(stringResource(id = CommonStrings.screen_notification_settings_configure_groups_in_android)) },
+                onClick = {
+                    context.startNotificationChannelSettingsIntent(NotificationChannelConstants.GROUPS_CHANNEL_ID_BASE)
+                }
+            )
+        }
         PreferenceCategory(title = stringResource(id = R.string.screen_notification_settings_additional_settings_section_title)) {
             // TODO We are removing the call notification toggle until support for call notifications has been added
 //                PreferenceSwitch(
@@ -335,7 +351,55 @@ private fun SoundsPreferenceCategory(state: NotificationSettingsState) {
         if (state.showCallRingtoneDialog) {
             CallRingtoneDialog(state)
         }
+
+        ListItem(
+            content = { Text(stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_title)) },
+            supportingContent = { Text(getCooldownLabel(state.groupNotificationCooldownMinutes)) },
+            onClick = { state.eventSink(NotificationSettingsEvent.ShowGroupCooldownDialog) },
+        )
+        if (state.showGroupCooldownDialog) {
+            GroupCooldownDialog(state)
+        }
     }
+}
+
+@Composable
+private fun getCooldownLabel(minutes: Int): String = when (minutes) {
+    0 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_disabled)
+    1 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_1m)
+    5 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_5m)
+    15 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_15m)
+    30 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_30m)
+    60 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_1h)
+    240 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_4h)
+    480 -> stringResource(CommonStrings.screen_notification_settings_group_cooldown_8h)
+    else -> "$minutes min"
+}
+
+@Composable
+private fun GroupCooldownDialog(state: NotificationSettingsState) {
+    val cooldownOptions = persistentListOf(0, 1, 5, 15, 30, 60, 240, 480)
+    val initialSelection = cooldownOptions.indexOf(state.groupNotificationCooldownMinutes).takeIf { it >= 0 } ?: 0
+    SingleSelectionDialog(
+        title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_title),
+        subtitle = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_subtitle),
+        options = persistentListOf(
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_disabled)),
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_1m)),
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_5m)),
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_15m)),
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_30m)),
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_1h)),
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_4h)),
+            ListOption(title = stringResource(id = CommonStrings.screen_notification_settings_group_cooldown_8h)),
+        ),
+        initialSelection = initialSelection,
+        onSelectOption = { index ->
+            val minutes = cooldownOptions.getOrElse(index) { 0 }
+            state.eventSink(NotificationSettingsEvent.SetGroupNotificationCooldownMinutes(minutes))
+        },
+        onDismissRequest = { state.eventSink(NotificationSettingsEvent.DismissGroupCooldownDialog) },
+    )
 }
 
 @Composable

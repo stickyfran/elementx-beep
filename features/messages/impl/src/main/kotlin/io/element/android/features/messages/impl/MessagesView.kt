@@ -9,10 +9,13 @@
 package io.element.android.features.messages.impl
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import io.element.android.libraries.designsystem.modifiers.blurCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -244,6 +247,11 @@ fun MessagesView(
                             onBackClick = onBackClick,
                         )
                     } else {
+                        val topBarBlur by animateDpAsState(
+                            targetValue = 0.dp,
+                            animationSpec = tween(durationMillis = 220),
+                            label = "TopBarRoomBlur"
+                        )
                         MessagesViewTopBar(
                             roomName = state.roomName,
                             roomAvatar = state.roomAvatar,
@@ -254,6 +262,7 @@ fun MessagesView(
                             dmUserStatus = state.dmUserStatus,
                             onBackClick = { hidingKeyboard { onBackClick() } },
                             onRoomDetailsClick = { hidingKeyboard { onRoomDetailsClick() } },
+                            modifier = if (topBarBlur > 0.dp) Modifier.blurCompat(topBarBlur) else Modifier,
                             menuActions = {
                                 MessagesMenuActions(
                                     displayThreads = state.timelineState.timelineMode !is Timeline.Mode.Thread && state.threads.hasThreads,
@@ -639,6 +648,9 @@ private fun MessagesViewComposerBottomSheetContents(
                 currentRoomId = state.roomId.value,
                 onSelectChannel = { channelRoomId ->
                     state.timelineState.eventSink(TimelineEvent.SwitchMergedRoom(RoomId(channelRoomId)))
+                },
+                onReorderChannels = { newOrder ->
+                    state.timelineState.eventSink(TimelineEvent.ReorderMergedRooms(newOrder))
                 },
             )
         }

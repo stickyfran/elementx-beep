@@ -9,6 +9,12 @@
 package io.element.android.features.home.impl
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.beeperbridge.api.BeeperLabelsRepository
+import io.element.android.features.beeperbridge.api.BeeperSyncService
+import io.element.android.features.beeperbridge.api.spaces.VirtualSpacesProvider
+import io.element.android.features.beeperbridge.test.FakeBeeperLabelsRepository
+import io.element.android.features.beeperbridge.test.FakeBeeperSyncService
+import io.element.android.features.beeperbridge.test.FakeVirtualSpacesProvider
 import io.element.android.features.home.impl.roomlist.aRoomListState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
 import io.element.android.features.home.impl.spaces.aHomeSpacesState
@@ -155,9 +161,9 @@ internal fun createHomePresenter(
     indicatorService: IndicatorService = FakeIndicatorService(),
     homeSpacesPresenter: Presenter<HomeSpacesState> = Presenter { aHomeSpacesState() },
     sessionStore: SessionStore = InMemorySessionStore(),
-    virtualSpacesProvider: io.element.android.features.beeperbridge.api.spaces.VirtualSpacesProvider = io.element.android.features.beeperbridge.test.FakeVirtualSpacesProvider(),
-    beeperLabelsRepository: io.element.android.features.beeperbridge.api.BeeperLabelsRepository = io.element.android.features.beeperbridge.test.FakeBeeperLabelsRepository(),
-    beeperSyncService: io.element.android.features.beeperbridge.api.BeeperSyncService = io.element.android.features.beeperbridge.test.FakeBeeperSyncService(),
+    virtualSpacesProvider: VirtualSpacesProvider = FakeVirtualSpacesProvider(),
+    beeperLabelsRepository: BeeperLabelsRepository = FakeBeeperLabelsRepository(),
+    beeperSyncService: BeeperSyncService = FakeBeeperSyncService(),
 ) = HomePresenter(
     client = client,
     syncService = syncService,

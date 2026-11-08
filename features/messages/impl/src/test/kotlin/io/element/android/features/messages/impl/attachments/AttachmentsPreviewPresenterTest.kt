@@ -13,10 +13,15 @@ package io.element.android.features.messages.impl.attachments
 import android.net.Uri
 import androidx.core.net.toUri
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperNetwork
+import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
 import io.element.android.features.messages.impl.attachments.preview.AttachmentsPreviewEvent
 import io.element.android.features.messages.impl.attachments.preview.AttachmentsPreviewPresenter
 import io.element.android.features.messages.impl.attachments.preview.OnDoneListener
 import io.element.android.features.messages.impl.attachments.preview.SendActionState
+import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.features.messages.impl.attachments.preview.imageeditor.AttachmentImageEditor
 import io.element.android.features.messages.impl.attachments.preview.imageeditor.AttachmentImageEdits
 import io.element.android.features.messages.impl.attachments.preview.imageeditor.EditedLocalMedia
@@ -204,6 +209,91 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
             sendFileResult.assertions().isCalledOnce()
             onDoneListener.assertions().isCalledOnce()
             assertThat(mediaPreProcessor.cleanUpCallCount).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `present - toggle view once and send media`() = runTest {
+        val testFile = createTempFile(suffix = ".jpeg").toFile().apply {
+            writeText("view-once-media")
+        }
+        val mediaUploadInfoForTest = MediaUploadInfo.AnyFile(
+            file = testFile,
+            fileInfo = FileInfo(
+                mimetype = MimeTypes.Jpeg,
+                size = testFile.length(),
+                thumbnailInfo = null,
+                thumbnailSource = null,
+            )
+        )
+        val sendRawResult =
+            lambdaRecorder<String, String, Result<Unit>> { eventType, content ->
+                assertThat(eventType).isEqualTo("m.room.message")
+                assertThat(content).contains("\"view_once\":true")
+                assertThat(content).contains("\"org.matrix.msc.view_once\":true")
+                assertThat(content).contains("\"com.beeper.view_once\":true")
+                Result.success(Unit)
+            }
+        val room = FakeJoinedRoom().apply {
+            this.sendRawResult = { eventType, content -> sendRawResult(eventType, content) }
+        }
+        val onDoneListener = lambdaRecorder<Unit> { }
+        val processLatch = CompletableDeferred<Unit>()
+        val mediaPreProcessor = FakeMediaPreProcessor(processLatch).apply {
+            givenResult(Result.success(mediaUploadInfoForTest))
+        }
+        val presenter = createAttachmentsPreviewPresenter(
+            room = room,
+            mediaPreProcessor = mediaPreProcessor,
+            onDoneListener = { onDoneListener() },
+        )
+        presenter.test {
+            skipItems(1)
+            val initialState = awaitItem()
+            assertThat(initialState.isViewOnce).isFalse()
+            assertThat(initialState.isViewOnceSupported).isTrue()
+            assertThat(awaitItem().sendActionState).isEqualTo(SendActionState.Sending.Processing(displayProgress = false))
+
+            initialState.eventSink(AttachmentsPreviewEvent.ToggleViewOnce)
+            val viewOnceState = awaitItem()
+            assertThat(viewOnceState.isViewOnce).isTrue()
+
+            viewOnceState.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            processLatch.complete(Unit)
+            assertThat(awaitItem().sendActionState).isEqualTo(SendActionState.Sending.Processing(displayProgress = true))
+            assertThat(awaitItem().sendActionState).isEqualTo(SendActionState.Sending.ReadyToUpload(listOf(mediaUploadInfoForTest)))
+            assertThat(awaitItem().sendActionState).isEqualTo(SendActionState.Sending.Uploading(listOf(mediaUploadInfoForTest)))
+            assertThat(awaitItem().sendActionState).isEqualTo(SendActionState.Done)
+            sendRawResult.assertions().isCalledOnce()
+            onDoneListener.assertions().isCalledOnce()
+        }
+    }
+
+    @Test
+    fun `present - toggle view once on unsupported network shows dialog`() = runTest {
+        val fakeBridgeService = FakeBeeperBridgeService().apply {
+            networkToReturn = BeeperNetwork.INSTAGRAM
+        }
+        val room = FakeJoinedRoom()
+        val presenter = createAttachmentsPreviewPresenter(
+            room = room,
+            beeperBridgeService = fakeBridgeService,
+        )
+        presenter.test {
+            skipItems(1)
+            val initialState = awaitItem()
+            assertThat(initialState.isViewOnceSupported).isFalse()
+            assertThat(initialState.unsupportedNetworkName).isEqualTo("Instagram")
+            assertThat(initialState.displayViewOnceUnsupportedDialog).isFalse()
+
+            initialState.eventSink(AttachmentsPreviewEvent.ToggleViewOnce)
+            val dialogState = awaitItem()
+            assertThat(dialogState.displayViewOnceUnsupportedDialog).isTrue()
+            assertThat(dialogState.isViewOnce).isFalse()
+
+            dialogState.eventSink(AttachmentsPreviewEvent.DismissViewOnceUnsupportedDialog)
+            val dismissedState = awaitItem()
+            assertThat(dismissedState.displayViewOnceUnsupportedDialog).isFalse()
         }
     }
 
@@ -976,6 +1066,8 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
             }
         },
         videoCompressionPresetSelector: VideoCompressionPresetSelector = VideoCompressionPresetSelector(),
+        beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
+        matrixClient: MatrixClient = FakeMatrixClient(),
     ): AttachmentsPreviewPresenter {
         return AttachmentsPreviewPresenter(
             attachments = attachments.toImmutableList(),
@@ -1000,6 +1092,9 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
             timelineMode = timelineMode,
             inReplyToEventId = null,
             mediaOptimizationConfigProvider = mediaOptimizationConfigProvider,
+            beeperBridgeService = beeperBridgeService,
+            room = room,
+            matrixClient = matrixClient,
         )
     }
 

@@ -16,4 +16,8 @@ sealed interface RoomNotificationSettingsEvent {
     data object DeleteCustomNotification : RoomNotificationSettingsEvent
     data object ClearSetNotificationError : RoomNotificationSettingsEvent
     data object ClearRestoreDefaultError : RoomNotificationSettingsEvent
+    data class SetCooldownExemption(val exempt: Boolean) : RoomNotificationSettingsEvent
+    data class SetPreferredLabel(val labelId: String) : RoomNotificationSettingsEvent
+    data object ShowPreferredLabelDialog : RoomNotificationSettingsEvent
+    data object DismissPreferredLabelDialog : RoomNotificationSettingsEvent
 }

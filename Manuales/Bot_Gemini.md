@@ -58,36 +58,66 @@ El bot admite dos motores de ejecución con control manual estricto:
 
 ## 4. Transcripción de Notas de Voz y Multimedia
 
-El bot procesa mensajes `m.image` y `m.audio`:
-1. **Detección de formato:** Reconoce archivos `.ogg` (Opus), `.m4a`, `.mp3`, `.wav`.
-2. **Parche de MIME Types:** Sube el archivo al servicio de almacenamiento de Google con el `Content-Type` correcto (`audio/ogg`, `audio/mp4`, etc.) en lugar de genérico binario.
-3. **Instrucciones Inteligentes:**
-   - Si se envía la nota de voz sola, transcribe palabra por palabra en español y, si el audio contiene una pregunta, responde a ella en la sección `💡 Respuesta / Comentario:`.
-   - Si se envía con un comentario (ej: *"extraé los nombres y fechas"*), ejecuta la orden directamente sobre la transcripción.
+El bot procesa mensajes `m.image` y `m.audio` garantizando máxima fidelidad y rendimiento:
+1. **Detección de formato y Regla de Ingesta Web:**
+   - Reconoce archivos `.ogg` (Opus), `.m4a`, `.mp3`, `.wav` inspeccionando magic bytes (`OggS`, `ID3`, `RIFF`, `ftyp`).
+   - **Regla crítica de Gemini Web (`bard-storage`):** El backend de almacenamiento de Google Gemini Web (`content-push.googleapis.com/upload`) reconoce y decodifica nativamente los archivos de audio cuando se suben con extensión `.mp3`, `.m4a` o `.wav` (con MIME `audio/mpeg`, etc.). Si se suben con extensión `.ogg`, el backend web los categoriza erróneamente como documentos de texto plano y vuelca caracteres binarios en bruto. Por ello, el bot **siempre asigna extensión `.mp3`** (`/tmp/audio_http_*.mp3`) a los audios recibidos.
+2. **Procesamiento 100% Nativo en Gemini Web (Sesión de Cookies):**
+   - **Toda transcripción de notas de voz** (tanto las recibidas en salas Matrix como las solicitadas por Element X Android vía `POST /chat` o `POST /_api/gemini/chat`) se procesa obligatoria y exclusivamente a través de la sesión activa de **Google Gemini Web** (`askGeminiWeb`), garantizando privacidad, paridad con la cuenta de Google y cero consumo de cuotas de API.
+3. **Ingeniería de Prompts Optimizada (Audios Cortos vs. Largos):**
+   - **Audios Cortos (≤ 30s) — `PROMPT_SHORT_AUDIO`:**
+     - Transcripción literal, exacta y palabra por palabra de todo lo dicho en el audio.
+     - Cero introducciones, cero sugerencias, cero comentarios adicionales y sin marcas de tiempo.
+     - No responde a preguntas del audio: se limita exclusivamente a transcribir fielmente lo que se escucha.
+     - Retorna `summary: null`, presentando la transcripción limpia y directa en Element X.
+   - **Audios Largos (> 30s o `task: "transcribe_summarize"`) — `PROMPT_LONG_AUDIO`:**
+     - Estructura fija en dos secciones delimitadas:
+       - `Transcripción:` Transcripción completa y palabra por palabra de todo lo dicho en el audio, sin marcas de tiempo.
+       - `Resumen:` Síntesis concisa de pocas palabras con la idea central y puntos clave, sin marcas de tiempo.
+     - El helper `parseAudioTranscriptionResponse()` separa automáticamente ambas partes para enviar `transcription` (literal) y `summary` (array de puntos clave) a Element X Android, permitiendo visualizarlos con el botón interactivo de desplegar la transcripción completa.
+   - **Timeout Extendido (180s en Impit):**
+     - Se aplica monkey-patching sobre `Impit.prototype.fetch` para elevar el timeout por defecto de 30s a 180s (3 minutos), evitando errores de `reqwest::Error { kind: Body, source: TimedOut }` durante la subida y procesamiento de audios largos.
 4. **Caché Persistente en Servidor (`data/transcriptions.json`):**
-   - Cada transcripción generada (ya sea solicitada por Element X Android vía `/chat` o enviada directo en el chat) se almacena indexada por su URI `mxc://`.
+   - Cada transcripción exitosa se almacena indexada por su URI `mxc://`.
+   - Filtro de integridad: respuestas de error o negativas de reproducción nunca se persisten en caché.
 5. **Inyección Automática en Resúmenes y Consultas de Sala (`getRoomMessages`):**
    - Cuando se solicita un resumen (`!resumir` o desde Element X) o se hace una pregunta contextual sobre el chat, el bot recupera los eventos de Synapse.
    - En lugar de enviar un ciego `[Nota de voz enviada]`, el bot busca la transcripción en su caché e inyecta:  
      `[Nota de voz transcrita: "...texto exacto del audio..."]`
-   - Si una nota de voz reciente no estaba en caché, el bot la transcribe al vuelo con la API antes de alimentar el prompt. De este modo, Gemini **siempre conoce y analiza el contenido de los audios** al resumir o responder.
+   - Si una nota de voz reciente no estaba en caché, el bot la transcribe al vuelo con Gemini Web antes de alimentar el prompt. De este modo, Gemini **siempre conoce y analiza el contenido de los audios** al resumir o responder.
 6. **Limpieza:** Los archivos temporales generados en `/tmp` se borran inmediatamente tras el procesamiento.
 
 ---
 
-## 5. Menú de Conversaciones, Sincronización Web y Rotación Semanal (`!chats` / `!pin`)
+## 5. Arquitectura de Dos Chats Semanales en Google Web y Rotación Automática
 
-El bot incluye un sistema de administración de hilos sincronizado con tu cuenta de **Google Gemini Web** con política de retención y privacidad:
-- **Chat Centralizado / Dedicado:** Todas las interacciones conversacionales estándar del bot en Matrix reutilizan el mismo hilo persistente semanal en lugar de generar decenas de chats efímeros aislados en la barra lateral de Google.
-- **Rotación Automática Semanal (Política de 7 Días):**
-  - Cada chat activo registra su timestamp de creación en `/opt/matrix/gemini-bot/data/conversations.json`.
-  - Si el chat activo supera los **7 días** de antigüedad (o si ocurre un error de ventana de contexto/sesión):
-    1. El bot invoca el RPC interno de Google `GzXR5e` (`batchexecute`) para **eliminar de forma remota el chat anterior** de tu cuenta de Google.
-    2. Descarta la referencia local y abre un nuevo chat fresco semanal (`Gemini Matrix Chat [Semana DD/MM]`).
-    3. Un cron en segundo plano verifica la expiración cada 6 horas.
-  - Las conversaciones fijadas manualmente con `!pin` están protegidas y **no** se eliminan automáticamente.
-- **Sincronización Automática con Gemini Web (RPC `MaZiqc`):** Cada vez que escribís `!chats`, el bot consulta el endpoint de Google (`BardChatUi/data/batchexecute`) a través de tu proxy residencial de Tailscale. Descarga automáticamente las conversaciones recientes creadas en tu navegador o aplicación oficial de Gemini y las integra en el menú de Matrix con la etiqueta `(Web)`.
-- **Memoria de Hilos:** Podés cambiarte a cualquiera de tus conversaciones web o creadas en Matrix y seguir el diálogo exactamente en ese contexto.
+Para evitar la dispersión de cientos de hilos aislados en la barra lateral de `gemini.google.com` y proteger la privacidad del usuario, el bot implementa una arquitectura de **dos hilos dedicados semanales**:
+
+```
+                       [Google Gemini Web Session]
+                                    │
+          ┌─────────────────────────┴─────────────────────────┐
+          ▼                                                   ▼
+[Transcripciones [Semana DD/MM - DD/MM]]     [Consultas de chats [Semana DD/MM - DD/MM]]
+  - Todas las notas de voz recibidas           - Consultas contextuales de salas Matrix
+  - Transcripciones de Element X Android       - Preguntas directas al bot y resúmenes
+  - Auto-limpieza cada 7 días                  - Auto-limpieza cada 7 días
+```
+
+### Características Técnicas del Sistema Semanal:
+1. **Separación de Contextos:**
+   - **`transcriptionsChat`:** Dedicado exclusivamente a la ingesta y decodificación de audio. Lleva el título `Transcripciones [Semana DD/MM - DD/MM]`.
+   - **`queriesChat`:** Dedicado a preguntas sobre salas, búsqueda de datos históricos y resúmenes. Lleva el título `Consultas de chats [Semana DD/MM - DD/MM]`.
+2. **Rotación y Eliminación Remota Automática (Política de 7 Días):**
+   - Cada chat almacena su `createdAt` en `/opt/matrix/gemini-bot/data/conversations.json`.
+   - Al cumplirse los 7 días (o mediante rotación manual), el bot ejecuta el RPC de Google `GzXR5e` (`batchexecute`), **eliminando de forma remota y definitiva el chat en los servidores de Google Gemini Web**.
+   - El cron interno verifica la antigüedad cada 6 horas.
+3. **Autocuración Inteligente (Self-Healing por Eliminación Manual):**
+   - Si el usuario borra manualmente cualquiera de los chats semanales desde la web de Gemini (`gemini.google.com`), el bot detecta el fallo de contexto o error 404, descarta el identificador muerto (`CID`), crea automáticamente un reemplazo limpio y entrega la respuesta sin que la petición del usuario falle.
+4. **Comandos y Endpoints de Rotación:**
+   - En Matrix: `!rotar` (rota ambos hilos), `!rotar transcripciones` o `!rotar consultas`.
+   - Vía API HTTP: `POST /_api/gemini/conversations/rotate` con cuerpo `{ "type": "transcriptions" | "queries" | "all" }`.
+   - Diagnóstico en Matrix: `!estado` muestra el título, CID, edad en días y cantidad de mensajes de ambos hilos semanales.
 
 | Comando | Función |
 | :--- | :--- |
@@ -97,7 +127,9 @@ El bot incluye un sistema de administración de hilos sincronizado con tu cuenta
 | `!pin <núm> [título]` | Fija una de las conversaciones recientes (ej: `!pin 3 Proyecto`). |
 | `!unpin P1` o `!desfijar P1` | Desfija una conversación para que vuelva al flujo de rotación. |
 | `!renombrar <título>` | Renombra el chat activo o indicado. |
-| `!nuevo` | Fuerza la rotación inmediata y abre un nuevo hilo limpio desde cero. |
+| `!borrar [núm / P#]` | Elimina la conversación del bot, del servidor y permanentemente de Google Web (`GzXR5e`). |
+| `!rotar` | Fuerza la rotación y eliminación remota de los chats semanales en Google Web. |
+| `!nuevo` | Abre un nuevo hilo limpio desde cero. |
 | `!chat info` | Muestra el estado del hilo activo (título, ID, antigüedad, mensajes, fijado). |
 
 ---
@@ -107,6 +139,7 @@ El bot incluye un sistema de administración de hilos sincronizado con tu cuenta
 - `!modo`: Menú de ajuste entre Cookies y API.
 - `!web`: Fuerza el modo Cookies (por defecto).
 - `!api`: Fuerza el modo API manual.
+- `!argon`: Alterna el modo frontier **Gemini 4 Argon** (Razonamiento profundo y planificación avanzada).
 - `!cookie <1PSID> <1PSIDTS>`: Carga o renueva las cookies de sesión en caliente.
 - `!estado`: Diagnóstico completo de conexiones, cookies, hilos guardados y proxy Tailscale.
 - `!resumir <contacto o grupo>`: Busca en los puentes y genera un resumen efímero.
@@ -157,7 +190,9 @@ El bot expone un servidor HTTP interno en el puerto 3000 (accesible vía Caddy /
     "query": "Transcribe este audio palabra por palabra",
     "room_id": "!sala:servidor.org",
     "audio_mxc": "mxc://servidor.org/MediaID123",
-    "temporary": true
+    "temporary": true,
+    "task": "transcribe_summarize",
+    "force": false
   }
   ```
 - **Cuerpo (JSON) - Caso 2: Consulta Directa de Asistente (ej: `gemini-desktop`):**
@@ -173,21 +208,34 @@ El bot expone un servidor HTTP interno en el puerto 3000 (accesible vía Caddy /
   }
   ```
 - **Campos:**
-  - `query` *(string, requerido)*: Prompt o consulta a realizar.
-  - `room_id` *(string, opcional)*: Si se especifica, el bot inspecciona la sala de Matrix. Si se omite, opera como asistente general sin restringir la respuesta al historial de ninguna sala.
+  - `query` *(string, opcional)*: Prompt o consulta a realizar.
+  - `room_id` *(string, opcional)*: Si se especifica, el bot inspecciona la sala de Matrix.
   - `audio_mxc` *(string, opcional)*: URI MXC del archivo de audio para que el bot lo descargue desde Synapse, detecte sus magic bytes (`OggS`, `ID3`, `ftyp`, `RIFF`) y lo envíe a Gemini.
-  - `files` *(array de objetos, opcional)*: Archivos o imágenes adjuntas codificadas en base64 para análisis multimodal (`[{ name, mimeType, data }]`). Compatible tanto con Google Gemini Web como con Google AI Studio.
-  - `temporary` *(boolean, opcional, por defecto `true`)*: Exige sesión efímera sin persistencia en el historial web de Google.
-  - `mode` *(string, opcional)*: Forzar modo de resolución (`"auto"`, `"web"`, `"api"`). En `"auto"`, si las cookies caducan, recurre de inmediato a Google AI Studio (`gemini-3.5-flash-lite`).
-  - `history` *(array, opcional)*: Historial de mensajes previos `[{ role, content }]` para mantener contexto multi-turno.
+  - `task` *(string, opcional)*: `"transcribe"` (predeterminado) o `"transcribe_summarize"` (incluye viñetas de puntos clave).
+  - `force` *(boolean, opcional, por defecto `false`)*: Si es `true`, fuerza la re-transcripción ignorando la caché persistente del servidor.
+  - `thinking_mode` *(string, opcional)*: Nivel de esfuerzo o modo de razonamiento (`"low"`, `"mid"`, `"high"`). No inyecta texto artificial ni banners entre corchetes en el prompt web para proteger la integridad del historial y el contexto conversacional.
+  - `deep_research` *(boolean, opcional)*: Activa investigación exhaustiva y profunda contrastando fuentes web.
+  - `files` *(array de objetos, opcional)*: Archivos o imágenes adjuntas codificadas en base64 para análisis multimodal (`[{ name, mimeType, data }]`).
+  - `mode` *(string, opcional)*: Forzar modo de resolución (`"auto"`, `"web"`, `"api"`). *Nota: Las notas de voz y consultas de audio se procesan obligatoriamente por Google Gemini Web (`askGeminiWeb`) subiendo el archivo como `.mp3` para su decodificación multimedia nativa.*
+  - `history` *(array, opcional)*: Historial de mensajes previos `[{ role, content }]`.
 - **Respuesta:**
   ```json
   {
     "ok": true,
     "transcription": "Texto transcrito palabra por palabra del audio...",
-    "reply": "Respuesta completa de Gemini...",
+    "summary": ["Punto clave 1", "Punto clave 2"],
+    "reply": "Respuesta completa...",
+    "cached": false,
     "source": "web",
     "cookie_status": "valid"
+  }
+  ```
+  En caso de error:
+  ```json
+  {
+    "ok": false,
+    "error": "Mensaje descriptivo del error...",
+    "error_code": "AUDIO_UNAVAILABLE | RATE_LIMITED | UPSTREAM_ERROR"
   }
   ```
 
@@ -252,11 +300,14 @@ El bot expone un servidor HTTP interno en el puerto 3000 (accesible vía Caddy /
     - `location`: Ciudad, barrio, país o mudanzas recientes.
     - `birthday`: Fecha de cumpleaños o aniversario.
     - `keyEvents`: Array de strings con eventos de vida relevantes previos.
-- **Lógica de Ejecución en Backend (`generateRoomSummary`):**
-  1. El bot descarga el historial reciente de mensajes mediante la API de Synapse (`/messages`).
-  2. Si hay notas de voz sin transcribir en el historial, las transcribe al vuelo o recupera el texto de su caché persistente (`data/transcriptions.json`).
-  3. Si `knownDossier` está presente en la solicitud, inyecta un bloque explícito `[FICHA DE PERFIL CONOCIDA DEL CONTACTO]` en el prompt de Gemini.
-  4. Obliga al modelo a incluir una sección dedicada:  
+- **Lógica de Ejecución en Backend (`generateRoomSummary` y `getRoomMessages`):**
+  1. El bot descarga el historial reciente de mensajes mediante la API de Synapse (`/messages`) y consulta los miembros de la sala (`/rooms/{roomId}/members`).
+  2. Mapea cada `sender` a su nombre real visible (`displayname`):
+     - `ADMIN_USER_ID`: Se resuelve como `"Tú (Franco)"` para que la IA distinga claramente quién es el usuario y quiénes los contactos.
+     - Usuarios de puentes (WhatsApp/Instagram): Se extrae el nombre humano y el handle (ej: `"Lucas Merino"`, `"Enzo (@enzo.laborda)"`) en lugar de MXIDs técnicos crudos (`whatsapp_lid-...` o `instagram_1784...`).
+  3. Si hay notas de voz sin transcribir en el historial, las transcribe al vuelo o recupera el texto de su caché persistente (`data/transcriptions.json`).
+  4. Si `knownDossier` está presente en la solicitud, inyecta un bloque explícito `[FICHA DE PERFIL CONOCIDA DEL CONTACTO]` en el prompt de Gemini.
+  5. Obliga al modelo a incluir una sección dedicada:  
      `🔄 **Novedades y Contraste de Perfil:**`  
      destacando si los mensajes confirman, contradicen o añaden datos a lo conocido (ej: cambio de trabajo, mudanza o cumpleaños próximo).
   5. Instruye al modelo para que, si detecta datos nuevos o actualizados, emita al final de su respuesta un bloque JSON delimitado:
@@ -356,3 +407,70 @@ La arquitectura de Element X Android integra una capa integral de inteligencia d
    - Cada resumen solicitado inyecta la ficha conocida en el prompt del bot.
    - Las novedades detectadas por Gemini son devueltas en `dossier_updates` y fusionadas sin fricción en el dossier del contacto.
 
+---
+
+## 12. Rendimiento, Consumo de RAM y Factibilidad de Migración a Go
+
+### Diagnóstico del Incidente de Memoria (3.67 GB a 47 MB):
+- **Causa Raíz:** En `index.js`, la función `client.startCookieRotation()` de la biblioteca `gemini-web-api` era invocada sin argumentos (`undefined`). En Node.js/TypeScript, al recibir un valor no numérico, `setInterval(fn, undefined)` se ejecutaba cada **1 milisegundo** de forma continua.
+- **Consecuencia:** El bot intentaba rotar cookies criptográficas contra Google, alocar buffers de red, instanciar sockets TLS con proxy y reescribir `config.json` cientos de veces por segundo, inflando el heap de V8 a más de 3.6 GB y provocando ciclos continuos de CPU y reinicios por OOMKilled.
+- **Solución Aplicada:** Se fijó el intervalo a 300.000 ms (5 minutos) en `index.js`.
+- **Métricas Actuales:** El consumo cayó de 3.67 GB a **~47 MB de RAM en reposo** con una utilización de CPU de **0.02%**.
+
+### Comparativa: Node.js vs Migración a Go (`golang`):
+| Aspecto | Node.js (Actual optimizado) | Go (`golang`) |
+| :--- | :--- | :--- |
+| **Consumo de Memoria** | ~47 MB a 80 MB en reposo. | ~15 MB a 25 MB. |
+| **Soporte Google Gemini Web (Cookies)** | **Nativo y maduro:** `gemini-web-api` + `impit` resuelven la simulación de huella TLS de Chrome y los RPCs internos no documentados de Google (`batchexecute`, `MaZiqc`, `GzXR5e`). | **Inviable o costoso:** No existen librerías comunitarias de reverse-engineering para el protocolo `batchexecute` en Go; requeriría portar e implementar toda la capa criptográfica a mano. |
+| **Soporte Google AI Studio (API Oficial)** | Nativo (`@google/genai`). | Nativo (`google.golang.org/genai`). |
+| **Matrix Client & HTTP Server** | Nativo (`sync?timeout=...` + Express/http). | Nativo (`mautrix-go` + `net/http`). |
+| **Veredicto Técnico** | Al estar consumiendo tan solo **~47 MB** con el bug resuelto, no se justifica una reescritura en Go porque se perdería el Modo Web (beneficios de Gemini Advanced sin costos de tokens). Go solo sería recomendable si en el futuro se prescinde al 100% de las cookies web y se opera únicamente con Google AI Studio API. |
+
+---
+
+## 13. Sincronización de Timeouts y Selección Dinámica de Modelos Web (Desktop / Android / Bot)
+
+### A. Diagnóstico del Error de Creación de Chat en Clientes Directos
+- **Síntoma:** Al crear un nuevo chat en Gemini Desktop o Gemini Android y enviar una pregunta, el mensaje quedaba colgado indefinidamente o arrojaba error de timeout sin llegar a asociar un `cid` ni mostrar respuesta.
+- **Causas Raíz Identificadas:**
+  1. **Disparidad de Timeouts en Cliente vs Servidor:**
+     - En `gemini-desktop` el timeout estaba configurado en 45 segundos (`timeout_seconds: 45`).
+     - En `gemini-android` el timeout de lectura era de 90 segundos.
+     - En el servidor, la biblioteca nativa `impit` (Rust `reqwest`) tenía un socket timeout por defecto de 30s/45s. Cuando Google tardaba más de 30s en emitir los chunks de stream (especialmente al pasar por el nodo proxy Tailscale o con modelos thinking), `reqwest` abortaba con `reqwest::Error { kind: Decode, source: reqwest::Error { kind: Body, source: TimedOut } }`.
+     - El bot reintentaba internamente, acumulando más de 75-90 segundos de espera total, superando los límites de los clientes antes de que la respuesta pudiera ser enviada.
+  2. **Modelo Forzado a Thinking:**
+     - Tanto la creación de chats aislados como la continuación estaban forzadas a `'gemini-3-flash-thinking'` sin importar la preferencia del usuario, aumentando significativamente la latencia inicial de generación (TTFT).
+
+### B. Correcciones Implementadas
+1. **Unificación de Timeouts a 180 Segundos (3 Minutos):**
+   - **Servidor (`matrix-gemini-bot`):** Se parchó la clase `Impit` en su constructor y prototipo para forzar `timeout: 180000` (180s) en todas las instancias de red nativas.
+   - **Gemini Desktop:** Se actualizó el valor predeterminado en `src/config.rs` y en `~/.config/gemini-desktop/config.json` a `timeout_seconds: 180`.
+   - **Gemini Android:** Se elevaron `readTimeout`, `writeTimeout` y `callTimeout` a 180 segundos en `GeminiApiClient.kt`.
+2. **Selección Dinámica de Modelo Web:**
+   - Se reemplazó el modelo estático por:
+     ```javascript
+     const isThinking = rawThinkingMode === 'thinking' || rawThinkingMode.includes('thinking') || requestedModel.includes('thinking');
+     const webModel = isThinking ? 'gemini-3-flash-thinking' : 'gemini-3-flash';
+     ```
+   - Por defecto, las consultas utilizan `'gemini-3-flash'`, respondiendo de forma ágil y liviana en 2 a 4 segundos, activando el modo thinking únicamente si el usuario lo solicita explícitamente.
+3. **Resiliencia de Cola (`enqueueHumanQuery`):**
+   - Se protegió la cadena de promesas con `.catch(() => {})` para evitar que un rechazo previo bloquee de forma permanente las consultas subsecuentes.
+
+---
+
+## 14. Resolución Definitiva: Desbloqueo de StreamGenerate (Headers JSPB) y Cola por Hilo en Desktop
+
+### A. Diagnóstico de Causa Raíz
+1. **Google StreamGenerate Header Stall:**
+   - La librería `gemini-web-api` inyectaba por defecto en `buildModelHeader` los headers `x-goog-ext-525001261-jspb` con IDs de modelo hardcodeados (`fbb127bbb056c959`, `5bf011840784117a`).
+   - El servidor de producción de Google Gemini Web (`boq_gemini-web-uiserver`) emitía el primer chunk de metadatos (CID/RID) y luego congelaba el streaming permanentemente hasta alcanzar timeout de socket.
+   - **Solución:** Vaciar `modelHeader` (`{}`) tanto en el archivo fuente de la librería como en los objetos en memoria (`Models.*.modelHeader = {}`), permitiendo que Google rutee limpiamente a los modelos insignia en 2-4 segundos.
+
+2. **Bloqueo Global de Cola en Gemini Desktop (`gemini-desktop`):**
+   - El cliente de escritorio utilizaba un flag global booleano `is_loading` para decidir si encolar mensajes en `thread_message_queues`.
+   - Cuando una consulta previa quedaba esperando respuesta, `is_loading` se mantenía en `true`. Al crear un chat nuevo o cambiar de pestaña, cualquier nueva pregunta era encolada inmediatamente sin enviarse jamás al servidor.
+   - **Solución:** Se implementó `running_thread_ids: HashSet<String>` para aislar el estado de carga exclusivamente al hilo que está generando. Los chats nuevos o independientes pueden enviar mensajes de inmediato sin quedar atrapados en colas muertas.
+
+3. **Corrección de Modelos en Google AI Studio (`askGeminiApi`):**
+   - La lista `MODEL_CANDIDATES` contenía nombres inválidos en la API REST de AI Studio (`gemini-3.8-flash`, `gemini-3.5-flash`), provocando `Unexpected end of JSON input`.
+   - Se actualizaron a los modelos oficiales: `models/gemini-2.5-flash`, `models/gemini-2.0-flash`, `models/gemini-1.5-flash`.

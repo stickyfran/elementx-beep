@@ -8,10 +8,13 @@
 
 package io.element.android.features.roomdetails.impl.notificationsettings
 
+import io.element.android.features.beeperbridge.api.BeeperLabel
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.matrix.api.room.RoomNotificationSettings
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 data class RoomNotificationSettingsState(
     val showUserDefinedSettingStyle: Boolean,
@@ -23,7 +26,13 @@ data class RoomNotificationSettingsState(
     val setNotificationSettingAction: AsyncAction<Unit>,
     val restoreDefaultAction: AsyncAction<Unit>,
     val displayMentionsOnlyDisclaimer: Boolean,
-    val eventSink: (RoomNotificationSettingsEvent) -> Unit
+    val isGroup: Boolean = false,
+    val isCooldownExempt: Boolean = false,
+    val roomLabels: ImmutableList<BeeperLabel> = persistentListOf(),
+    val preferredLabelId: String? = null,
+    val channelId: String = "",
+    val showPreferredLabelDialog: Boolean = false,
+    val eventSink: (RoomNotificationSettingsEvent) -> Unit,
 )
 
 val RoomNotificationSettingsState.displayNotificationMode: RoomNotificationMode? get() {

@@ -20,6 +20,7 @@ dependencies {
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.core)
     implementation(projects.libraries.preferences.api)
+    implementation(projects.libraries.push.api)
     implementation(projects.libraries.network)
     implementation(projects.libraries.sessionStorage.api)
     implementation(platform(libs.network.okhttp.bom))

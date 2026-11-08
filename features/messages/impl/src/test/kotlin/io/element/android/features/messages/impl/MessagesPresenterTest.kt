@@ -198,6 +198,7 @@ class MessagesPresenterTest {
         )
         val presenter = createMessagesPresenter(joinedRoom = room)
         presenter.testWithLifecycleOwner {
+            advanceUntilIdle()
             runCurrent()
             assertThat(room.baseRoom.setUnreadFlagCalls).isEqualTo(listOf(false))
             cancelAndIgnoreRemainingEvents()

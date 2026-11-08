@@ -8,9 +8,10 @@
 package io.element.android.features.beeperbridge.impl.settings
 
 import io.element.android.features.beeperbridge.api.BeeperNetwork
+import kotlinx.collections.immutable.ImmutableList
 
 data class BeeperNetworksState(
-    val networks: List<BeeperNetwork>,
+    val networks: ImmutableList<BeeperNetwork>,
     val showSpacesTab: Boolean = false,
     val eventSink: (BeeperNetworksEvent) -> Unit,
 )

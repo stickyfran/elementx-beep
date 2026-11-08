@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-FDROID_APK="app/build/outputs/apk/fdroid/debug/app-fdroid-arm64-v8a-debug.apk"
-GPLAY_APK="app/build/outputs/apk/gplay/debug/app-gplay-arm64-v8a-debug.apk"
+NO_BUILD=false
+for arg in "$@"; do
+    if [ "$arg" == "--no-build" ]; then
+        NO_BUILD=true
+    fi
+done
 
-if [ -f "$FDROID_APK" ]; then
-    APK="$FDROID_APK"
-elif [ -f "$GPLAY_APK" ]; then
-    APK="$GPLAY_APK"
-else
-    echo "Error: No debug APK found in app/build/outputs/apk/"
+if [ "$NO_BUILD" = false ]; then
+    echo "Compiling latest Release APK (assembleFdroidRelease)..."
+    ./gradlew assembleFdroidRelease
+fi
+
+APK="app/build/outputs/apk/fdroid/release/app-fdroid-arm64-v8a-release.apk"
+PKG="io.element.android.x"
+
+
+if [ ! -f "$APK" ]; then
+    echo "Error: APK not found at $APK"
     exit 1
 fi
 
@@ -19,7 +28,11 @@ adb wait-for-device
 echo "Installing $APK to connected device..."
 adb install -r "$APK"
 
-echo "Launching ElementX-Beep..."
-adb shell am start -n io.element.android.x.debug/io.element.android.x.MainActivity
+echo "Granting READ_CONTACTS permission..."
+adb shell pm grant "$PKG" android.permission.READ_CONTACTS || true
+
+echo "Launching ElementX-Beep ($PKG)..."
+adb shell am start -n "$PKG/io.element.android.x.MainActivity"
 
 echo "Done!"
+

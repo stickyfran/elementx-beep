@@ -7,10 +7,12 @@
 package io.element.android.features.beeperbridge.impl
 
 import android.content.ComponentName
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
+import android.provider.ContactsContract
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -50,6 +52,52 @@ class DefaultBeeperAppLauncher @Inject constructor(
 
     override fun launchWhatsAppApp(wakeScreen: Boolean): Boolean {
         return Companion.launchWhatsAppApp(context, wakeScreen)
+    }
+
+    override fun dialPhoneNumber(phone: String): Boolean {
+        val clean = phone.filter { it.isDigit() || it == '+' }
+        if (clean.isBlank()) return false
+        return try {
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Timber.w(e, "DefaultBeeperAppLauncher: Failed to dial phone")
+            false
+        }
+    }
+
+    override fun openSystemContact(contactId: Long): Boolean {
+        if (contactId <= 0) return false
+        return try {
+            val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Timber.w(e, "DefaultBeeperAppLauncher: Failed to open system contact")
+            false
+        }
+    }
+
+    override fun openMap(address: String): Boolean {
+        val sanitized = address.replace("\n", ", ").replace("\r", " ").trim()
+        if (sanitized.isBlank()) return false
+        return try {
+            val uri = Uri.parse("geo:0,0?q=${Uri.encode(sanitized)}")
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Timber.w(e, "DefaultBeeperAppLauncher: Failed to open map for address: $address")
+            false
+        }
     }
 
     companion object {

@@ -19,4 +19,3 @@ sealed interface HomeEvent {
     data class UpdateLabelContacts(val labelId: String, val roomIds: List<String>) : HomeEvent
     data class DeleteLabel(val labelId: String) : HomeEvent
 }
-

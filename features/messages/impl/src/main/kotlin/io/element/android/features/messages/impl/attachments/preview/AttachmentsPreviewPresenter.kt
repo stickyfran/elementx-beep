@@ -23,6 +23,8 @@ import androidx.compose.runtime.snapshotFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.features.messages.impl.attachments.Attachment
 import io.element.android.features.messages.impl.attachments.preview.imageeditor.AttachmentImageEditor
 import io.element.android.features.messages.impl.attachments.preview.imageeditor.AttachmentImageEditorState
@@ -39,8 +41,10 @@ import io.element.android.libraries.core.coroutine.firstInstanceOf
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeVideo
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.permalink.PermalinkBuilder
+import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfig
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfigProvider
@@ -57,6 +61,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
 
@@ -75,6 +80,9 @@ class AttachmentsPreviewPresenter(
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     private val dispatchers: CoroutineDispatchers,
     private val mediaOptimizationConfigProvider: MediaOptimizationConfigProvider,
+    private val beeperBridgeService: BeeperBridgeService,
+    private val room: JoinedRoom,
+    private val matrixClient: MatrixClient,
 ) : Presenter<AttachmentsPreviewState> {
     @AssistedFactory
     interface Factory {
@@ -100,6 +108,19 @@ class AttachmentsPreviewPresenter(
         val sendActionState = remember {
             mutableStateOf<SendActionState>(SendActionState.Idle)
         }
+        val detectedNetwork = remember {
+            beeperBridgeService.getNetworkForRoom(room.roomId.value)
+                ?: if (room.roomId.value.contains("instagram")) BeeperNetwork.INSTAGRAM
+                else if (room.roomId.value.contains("whatsapp")) BeeperNetwork.WHATSAPP
+                else null
+        }
+        val isViewOnceSupported = remember(detectedNetwork) {
+            // Outbound view-once is NOT supported by bridges (Meta/WhatsApp web APIs do not support sending ephemeral media).
+            // Only native Matrix chats can send canonical view-once events safely.
+            detectedNetwork == null
+        }
+        var displayViewOnceUnsupportedDialog by remember { mutableStateOf(false) }
+        var isViewOnce by remember { mutableStateOf(false) }
         var canEditImage by remember { mutableStateOf(false) }
         var imageEditorState by remember { mutableStateOf<AttachmentImageEditorState?>(null) }
         var isApplyingImageEdits by remember { mutableStateOf(false) }
@@ -268,6 +289,7 @@ class AttachmentsPreviewPresenter(
                             sendMedia(
                                 mediaUploadInfos = allMediaUploadInfos,
                                 caption = caption,
+                                isViewOnce = isViewOnce,
                                 sendActionState = sendActionState,
                                 inReplyToEventId = inReplyToEventId,
                             )
@@ -410,6 +432,16 @@ class AttachmentsPreviewPresenter(
                 is AttachmentsPreviewEvent.SetCurrentCarouselIndex -> {
                     currentIndex = event.index
                 }
+                AttachmentsPreviewEvent.ToggleViewOnce -> {
+                    if (!isViewOnceSupported) {
+                        displayViewOnceUnsupportedDialog = true
+                    } else {
+                        isViewOnce = !isViewOnce
+                    }
+                }
+                AttachmentsPreviewEvent.DismissViewOnceUnsupportedDialog -> {
+                    displayViewOnceUnsupportedDialog = false
+                }
             }
         }
 
@@ -424,6 +456,10 @@ class AttachmentsPreviewPresenter(
             mediaOptimizationSelectorState = mediaOptimizationSelectorStates[currentIndex],
             displayFileTooLargeError = displayFileTooLargeError,
             currentIndex = currentIndex,
+            isViewOnce = isViewOnce,
+            isViewOnceSupported = isViewOnceSupported,
+            displayViewOnceUnsupportedDialog = displayViewOnceUnsupportedDialog,
+            unsupportedNetworkName = detectedNetwork?.displayName,
             eventSink = ::handleEvent,
         )
     }
@@ -526,10 +562,18 @@ class AttachmentsPreviewPresenter(
     private suspend fun sendMedia(
         mediaUploadInfos: List<MediaUploadInfo>,
         caption: String?,
+        isViewOnce: Boolean,
         sendActionState: MutableState<SendActionState>,
         inReplyToEventId: EventId?,
     ) = runCatchingExceptions {
-        if (mediaUploadInfos.size == 1) {
+        if (isViewOnce && mediaUploadInfos.isNotEmpty()) {
+            sendActionState.value = SendActionState.Sending.Uploading(mediaUploadInfos)
+            sendViewOnceMedia(
+                mediaUploadInfo = mediaUploadInfos.first(),
+                caption = caption,
+                formattedCaption = null,
+            ).getOrThrow()
+        } else if (mediaUploadInfos.size == 1) {
             sendActionState.value = SendActionState.Sending.Uploading(mediaUploadInfos)
             mediaSender.sendPreProcessedMedia(
                 mediaUploadInfo = mediaUploadInfos.first(),
@@ -560,4 +604,71 @@ class AttachmentsPreviewPresenter(
             }
         }
     )
+
+    private suspend fun sendViewOnceMedia(
+        mediaUploadInfo: MediaUploadInfo,
+        caption: String?,
+        formattedCaption: String?,
+    ): Result<Unit> = runCatchingExceptions {
+        val fileBytes = withContext(dispatchers.io) {
+            mediaUploadInfo.file.readBytes()
+        }
+        val extraInfoJson = JSONObject()
+        val (mimeType, msgType) = when (mediaUploadInfo) {
+            is MediaUploadInfo.Image -> {
+                val info = mediaUploadInfo.imageInfo
+                extraInfoJson.put("mimetype", info.mimetype)
+                extraInfoJson.put("size", info.size)
+                info.width?.let { extraInfoJson.put("w", it) }
+                info.height?.let { extraInfoJson.put("h", it) }
+                Pair(info.mimetype, "m.image")
+            }
+            is MediaUploadInfo.Video -> {
+                val info = mediaUploadInfo.videoInfo
+                extraInfoJson.put("mimetype", info.mimetype)
+                extraInfoJson.put("size", info.size)
+                info.width?.let { extraInfoJson.put("w", it) }
+                info.height?.let { extraInfoJson.put("h", it) }
+                info.duration?.let { extraInfoJson.put("duration", it) }
+                Pair(info.mimetype, "m.video")
+            }
+            else -> {
+                extraInfoJson.put("size", mediaUploadInfo.file.length())
+                Pair("application/octet-stream", "m.file")
+            }
+        }
+
+        val thumbnailFile = when (mediaUploadInfo) {
+            is MediaUploadInfo.Image -> mediaUploadInfo.thumbnailFile
+            is MediaUploadInfo.Video -> mediaUploadInfo.thumbnailFile
+            else -> null
+        }
+        if (thumbnailFile != null && thumbnailFile.exists()) {
+            runCatching {
+                val thumbBytes = withContext(dispatchers.io) { thumbnailFile.readBytes() }
+                val thumbMxc = matrixClient.uploadMedia("image/jpeg", thumbBytes).getOrNull()
+                if (thumbMxc != null) {
+                    extraInfoJson.put("thumbnail_url", thumbMxc)
+                }
+            }
+        }
+
+        val mxcUrl = matrixClient.uploadMedia(mimeType ?: "application/octet-stream", fileBytes).getOrThrow()
+        val jsonPayload = JSONObject().apply {
+            put("msgtype", msgType)
+            put("body", caption ?: mediaUploadInfo.file.name)
+            if (!formattedCaption.isNullOrBlank()) {
+                put("formatted_body", formattedCaption)
+                put("format", "org.matrix.custom.html")
+            }
+            put("url", mxcUrl)
+            put("filename", mediaUploadInfo.file.name)
+            put("info", extraInfoJson)
+            put("view_once", true)
+            put("org.matrix.msc.view_once", true)
+            put("com.beeper.view_once", true)
+        }.toString()
+
+        room.sendRaw("m.room.message", jsonPayload).getOrThrow()
+    }
 }

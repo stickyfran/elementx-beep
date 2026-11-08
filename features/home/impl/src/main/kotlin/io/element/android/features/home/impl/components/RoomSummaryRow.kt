@@ -195,20 +195,20 @@ private fun RoomSummaryScaffoldRow(
     hideAvatarImage: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val clickModifier = Modifier
-        .combinedClickable(
-            onClick = { onClick(room) },
-            onLongClick = { onLongClick(room) },
-            onLongClickLabel = stringResource(CommonStrings.action_open_context_menu),
-            indication = ripple(),
-            interactionSource = remember { MutableInteractionSource() }
-        )
-        .onKeyboardContextMenuAction { onLongClick(room) }
+    val onClickStable: () -> Unit = remember(room.id) { { onClick(room) } }
+    val onLongClickStable: () -> Unit = remember(room.id) { { onLongClick(room) } }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
-            .then(clickModifier)
+            .combinedClickable(
+                onClick = onClickStable,
+                onLongClick = onLongClickStable,
+                onLongClickLabel = stringResource(CommonStrings.action_open_context_menu),
+                indication = ripple(),
+                interactionSource = remember { MutableInteractionSource() }
+            )
+            .onKeyboardContextMenuAction { onLongClickStable() }
             .padding(horizontal = 16.dp, vertical = 11.dp)
             .height(IntrinsicSize.Min),
     ) {

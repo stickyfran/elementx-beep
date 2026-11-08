@@ -19,8 +19,11 @@ import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.preferences.api.store.PreferenceDataStoreFactory
+import io.element.android.libraries.push.api.notifications.ChannelLabelData
+import io.element.android.libraries.push.api.notifications.NotificationChannelService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -34,6 +37,7 @@ class DefaultBeeperLabelsRepository @Inject constructor(
     private val matrixAccountDataService: MatrixAccountDataService,
     preferenceDataStoreFactory: PreferenceDataStoreFactory,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
+    private val notificationChannelService: NotificationChannelService,
 ) : BeeperLabelsRepository {
     private val dataStore = preferenceDataStoreFactory.create("beeper_labels")
     private val labelsKey = stringPreferencesKey("labels_json")
@@ -46,6 +50,19 @@ class DefaultBeeperLabelsRepository @Inject constructor(
 
     init {
         sessionCoroutineScope.launch {
+            getLabelsFlow().collect { labels ->
+                val channelData = labels.map {
+                    ChannelLabelData(
+                        id = it.id,
+                        title = it.title,
+                        emoji = it.emoji,
+                        roomIds = it.roomIds,
+                    )
+                }
+                notificationChannelService.syncLabelDataChannels(channelData)
+            }
+        }
+        sessionCoroutineScope.launch {
             syncFromRemote()
         }
     }
@@ -56,7 +73,9 @@ class DefaultBeeperLabelsRepository @Inject constructor(
 
     override fun getLabelsFlow(): Flow<List<BeeperLabel>> {
         return dataStore.data.map { prefs ->
-            val jsonStr = prefs[labelsKey] ?: "{}"
+            prefs[labelsKey] ?: "{}"
+        }.distinctUntilChanged()
+        .map { jsonStr ->
             parseLabels(jsonStr)
         }
     }

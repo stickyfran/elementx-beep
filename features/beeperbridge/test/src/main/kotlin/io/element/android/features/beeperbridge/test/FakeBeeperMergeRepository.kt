@@ -65,6 +65,16 @@ class FakeBeeperMergeRepository : BeeperMergeRepository {
         return Result.success(Unit)
     }
 
+    override suspend fun reorderRoomsInMerge(mergeId: String, orderedRoomIds: List<String>): Result<Unit> {
+        val contact = contactsFlow.value[mergeId] ?: return Result.success(Unit)
+        val missing = contact.roomIds.filter { !orderedRoomIds.contains(it) }
+        val newOrder = (orderedRoomIds.filter { contact.roomIds.contains(it) } + missing).distinct()
+        val updated = contactsFlow.value.toMutableMap()
+        updated[mergeId] = contact.copy(roomIds = newOrder)
+        contactsFlow.value = updated
+        return Result.success(Unit)
+    }
+
     override suspend fun syncFromRemote(): Result<Unit> = Result.success(Unit)
 
     fun emitContacts(contacts: Map<String, MergedContact>) {

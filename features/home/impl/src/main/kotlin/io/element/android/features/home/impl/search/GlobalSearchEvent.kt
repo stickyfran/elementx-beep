@@ -30,4 +30,13 @@ sealed interface GlobalSearchEvent {
 
     /** The user selected a search result from the search history. */
     data class SearchHistoryResultSelected(val resultItem: SearchHistoryResultItem) : GlobalSearchEvent
+
+    /** The user selected a contact from the search results. */
+    data class ContactSelected(val contact: io.element.android.features.beeperbridge.api.AndroidContactInfo) : GlobalSearchEvent
+
+    /** The user tapped call on a contact. */
+    data class DialContactPhone(val phone: String) : GlobalSearchEvent
+
+    /** The user tapped WhatsApp on a contact. */
+    data class OpenContactWhatsApp(val phone: String) : GlobalSearchEvent
 }

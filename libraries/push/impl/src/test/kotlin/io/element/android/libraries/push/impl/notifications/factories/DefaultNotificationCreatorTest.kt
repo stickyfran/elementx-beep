@@ -323,7 +323,7 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
             imageLoader = FakeImageLoader(),
             events = listOf(aNotifiableMessageEvent()),
         )
-        result.commonAssertions()
+        result.commonAssertions(expectedGroup = "${A_SESSION_ID.value}:${A_ROOM_ID.value}")
     }
 
     @Test
@@ -352,7 +352,7 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
             imageLoader = FakeImageLoader(),
             events = listOf(aNotifiableMessageEvent()),
         )
-        result.commonAssertions()
+        result.commonAssertions(expectedGroup = "${A_SESSION_ID.value}:${A_ROOM_ID.value}")
     }
 
     @Test

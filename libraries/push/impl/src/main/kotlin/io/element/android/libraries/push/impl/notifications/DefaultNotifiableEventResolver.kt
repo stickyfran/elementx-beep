@@ -9,14 +9,22 @@
 package io.element.android.libraries.push.impl.notifications
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.ImageDecoder
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
+import io.element.android.features.voicetranscription.api.VoiceTranscriptionServiceFactory
+import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.extensions.flatMap
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.log.logger.LoggerTag
@@ -52,6 +60,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.TextMessageTy
 import io.element.android.libraries.matrix.api.timeline.item.event.VideoMessageType
 import io.element.android.libraries.matrix.api.timeline.item.event.VoiceMessageType
 import io.element.android.libraries.matrix.ui.messages.toPlainText
+import io.element.android.libraries.preferences.api.store.SessionPreferencesStoreFactory
 import io.element.android.libraries.push.impl.R
 import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.notifications.model.InviteNotifiableEvent
@@ -60,6 +69,10 @@ import io.element.android.libraries.push.impl.notifications.model.ResolvedPushEv
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.services.toolbox.api.strings.StringProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 private val loggerTag = LoggerTag("DefaultNotifiableEventResolver", LoggerTag.NotificationLoggerTag)
@@ -97,7 +110,11 @@ class DefaultNotifiableEventResolver(
     private val fallbackNotificationFactory: FallbackNotificationFactory,
     private val featureFlagService: FeatureFlagService,
     private val sessionStore: SessionStore,
+    private val sessionPreferencesStoreFactory: SessionPreferencesStoreFactory,
+    private val voiceTranscriptionServiceFactory: VoiceTranscriptionServiceFactory,
+    private val dispatchers: CoroutineDispatchers,
 ) : NotifiableEventResolver {
+    private val resolverScope = CoroutineScope(SupervisorJob() + dispatchers.io)
     override suspend fun resolveEvents(
         sessionId: SessionId,
         notificationEventRequests: List<PushRequest>
@@ -186,6 +203,34 @@ class DefaultNotifiableEventResolver(
                     senderDisambiguatedDisplayName = senderDisambiguatedDisplayName,
                     hasImageUri = imageUriString != null,
                 )
+                var finalMessageBody = messageBody
+                val voiceType = content.messageType as? VoiceMessageType
+                if (voiceType != null) {
+                    val transcriptionService = voiceTranscriptionServiceFactory.get(userId)
+                    val cachedTranscription = transcriptionService.getCachedTranscription(eventId.value)
+                    if (!cachedTranscription.isNullOrBlank()) {
+                        finalMessageBody = "🎙️ $cachedTranscription"
+                    } else {
+                        val isAutoTranscribe = sessionPreferencesStoreFactory.get(userId, resolverScope)
+                            .isAutoTranscribeVoiceNotesEnabled()
+                            .firstOrNull() ?: false
+                        if (isAutoTranscribe && isEnergyEfficientForBackgroundTranscription()) {
+                            resolverScope.launch {
+                                try {
+                                    Timber.tag(loggerTag.value).d("Starting background voice transcription for event ${eventId.value}")
+                                    transcriptionService.transcribeAudio(
+                                        roomId = roomId.value,
+                                        eventId = eventId.value,
+                                        audioMxcUrl = voiceType.source.safeUrl,
+                                        durationMs = voiceType.info?.duration?.inWholeMilliseconds,
+                                    )
+                                } catch (e: Exception) {
+                                    Timber.tag(loggerTag.value).w(e, "Background voice transcription failed for event ${eventId.value}")
+                                }
+                            }
+                        }
+                    }
+                }
                 val isWhatsAppCall = messageBody != null && (
                     messageBody.contains("Incoming call. Use the WhatsApp app to answer", ignoreCase = true) ||
                     messageBody.contains("Use the WhatsApp app to answer", ignoreCase = true) ||
@@ -214,7 +259,7 @@ class DefaultNotifiableEventResolver(
                     noisy = isNoisy,
                     timestamp = this.timestamp,
                     senderDisambiguatedDisplayName = senderDisambiguatedDisplayName,
-                    body = messageBody,
+                    body = finalMessageBody,
                     imageUriString = imageUriString,
                     imageMimeType = imageMimeType.takeIf { imageUriString != null },
                     roomName = roomDisplayName,
@@ -502,6 +547,42 @@ class DefaultNotifiableEventResolver(
             is ImageMessageType -> messageType.info?.mimetype
             is VideoMessageType -> null // Use the thumbnail here?
             else -> null
+        }
+    }
+
+    private fun isEnergyEfficientForBackgroundTranscription(): Boolean {
+        return try {
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (powerManager?.isPowerSaveMode == true) {
+                Timber.tag(loggerTag.value).d("Skipping background voice transcription: Battery saver is active")
+                return false
+            }
+
+            val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            val batteryPct = if (scale > 0) (level * 100 / scale) else 100
+
+            if (!isCharging && batteryPct < 15) {
+                Timber.tag(loggerTag.value).d("Skipping background voice transcription: Low battery ($batteryPct%)")
+                return false
+            }
+
+            val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val network = connectivityManager?.activeNetwork
+            val caps = connectivityManager?.getNetworkCapabilities(network)
+            val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            if (!hasInternet) {
+                Timber.tag(loggerTag.value).d("Skipping background voice transcription: No internet connection")
+                return false
+            }
+
+            true
+        } catch (e: Exception) {
+            Timber.tag(loggerTag.value).w(e, "Error checking energy efficiency preconditions")
+            false
         }
     }
 }

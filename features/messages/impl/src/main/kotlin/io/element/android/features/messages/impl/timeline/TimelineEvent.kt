@@ -26,6 +26,7 @@ sealed interface TimelineEvent {
     data object OnFocusEventRender : TimelineEvent
     data object JumpToLive : TimelineEvent
     data class SwitchMergedRoom(val roomId: RoomId) : TimelineEvent
+    data class ReorderMergedRooms(val orderedRoomIds: List<String>) : TimelineEvent
     data class RequestAiSummary(val scope: AiSummaryScope) : TimelineEvent
     data class AskAiFollowUp(val query: String) : TimelineEvent
     data object DismissAiSummary : TimelineEvent

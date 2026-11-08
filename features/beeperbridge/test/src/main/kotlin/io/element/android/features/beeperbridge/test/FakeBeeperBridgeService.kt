@@ -24,6 +24,9 @@ class FakeBeeperBridgeService : BeeperBridgeService {
 
     override fun isEnabled() = isEnabledToReturn
     override fun getRoomData(roomId: String) = roomDataToReturn
+    override fun setRoomData(roomId: String, data: BeeperRoomData) {
+        roomDataToReturn = data
+    }
     override fun getNetworkForRoom(roomId: String) = networkToReturn
     override fun isFakeDm(roomId: String) = isFakeDmToReturn
     override fun getLabels() = labelsToReturn
@@ -33,4 +36,3 @@ class FakeBeeperBridgeService : BeeperBridgeService {
     override suspend fun refreshRoomData(roomId: String) {}
     override suspend fun syncDirectChats(): Result<Unit> = Result.success(Unit)
 }
-

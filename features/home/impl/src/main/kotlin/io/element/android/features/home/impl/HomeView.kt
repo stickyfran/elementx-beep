@@ -6,12 +6,12 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-@file:OptIn(ExperimentalHazeMaterialsApi::class)
-
 package io.element.android.features.home.impl
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,61 +19,53 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FabPosition
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
-import dev.chrisbanes.haze.rememberHazeState
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.beeperbridge.api.BeeperLabel
 import io.element.android.features.home.impl.components.HomeTopBar
+import io.element.android.features.home.impl.components.ManageLabelContactsBottomSheet
 import io.element.android.features.home.impl.components.RoomListContentView
 import io.element.android.features.home.impl.components.RoomListMenuAction
-import io.element.android.features.beeperbridge.api.BeeperLabel
-import io.element.android.features.home.impl.components.ManageLabelContactsBottomSheet
 import io.element.android.features.home.impl.model.RoomListRoomSummary
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import io.element.android.features.home.impl.roomlist.RoomListContextMenu
 import io.element.android.features.home.impl.roomlist.RoomListDeclineInviteMenu
 import io.element.android.features.home.impl.roomlist.RoomListEvent
@@ -234,7 +226,6 @@ private fun HomeScaffold(
         }
     }
 
-    val hazeState = rememberHazeState()
     val roomsLazyListState = rememberLazyListState()
     val spacesLazyListState = rememberLazyListState()
     var activeManagingLabel by remember { mutableStateOf<BeeperLabel?>(null) }
@@ -380,7 +371,6 @@ private fun HomeScaffold(
                         modifier = Modifier
                             .padding(outerPadding)
                             .consumeWindowInsets(outerPadding)
-                            .hazeSource(state = hazeState)
                     )
                     SpaceFiltersView(roomListState.spaceFiltersState)
                 }
@@ -389,8 +379,7 @@ private fun HomeScaffold(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(outerPadding)
-                            .consumeWindowInsets(outerPadding)
-                            .hazeSource(state = hazeState),
+                            .consumeWindowInsets(outerPadding),
                         contentPadding = lazyColumnContentPadding + contentPadding,
                         state = state.homeSpacesState,
                         lazyListState = spacesLazyListState,
@@ -466,47 +455,68 @@ private fun HomeBottomBar(
         }
 
         beeperLabels.forEach { label ->
-            HorizontalFloatingToolbarSeparator()
-            val isLabelSelected = currentHomeNavigationBarItem == HomeNavigationBarItem.Chats &&
-                selectedVirtualSpaceId == io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace(label.id)
+            key(label.id) {
+                HorizontalFloatingToolbarSeparator()
+                val isLabelSelected = currentHomeNavigationBarItem == HomeNavigationBarItem.Chats &&
+                    selectedVirtualSpaceId == io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace(label.id)
+                BeeperLabelBottomBarItem(
+                    label = label,
+                    isLabelSelected = isLabelSelected,
+                    onSelectVirtualSpace = onSelectVirtualSpace,
+                    onItemClick = onItemClick,
+                    onLabelLongClick = onLabelLongClick,
+                )
+            }
+        }
+    }
+}
 
-            val emoji = label.emoji
-            TooltipBox(
-                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                tooltip = { PlainTooltip { Text(label.title) } },
-                state = rememberTooltipState(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 56.dp)
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(if (isLabelSelected) ElementTheme.colors.bgCanvasDefault else Color.Transparent)
-                        .combinedClickable(
-                            onClick = {
-                                onSelectVirtualSpace(io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace(label.id))
-                                onItemClick(HomeNavigationBarItem.Chats)
-                            },
-                            onLongClick = {
-                                onLabelLongClick(label)
-                            }
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (emoji != null) {
-                        Text(
-                            text = emoji,
-                            fontSize = 18.sp,
-                        )
-                    } else {
-                        Icon(
-                            modifier = Modifier.size(24.dp),
-                            imageVector = CompoundIcons.Favourite(),
-                            contentDescription = label.title,
-                            tint = if (isLabelSelected) ElementTheme.colors.iconPrimary else ElementTheme.colors.iconSecondary,
-                        )
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun BeeperLabelBottomBarItem(
+    label: BeeperLabel,
+    isLabelSelected: Boolean,
+    onSelectVirtualSpace: (io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId) -> Unit,
+    onItemClick: (HomeNavigationBarItem) -> Unit,
+    onLabelLongClick: (BeeperLabel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val emoji = label.emoji
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label.title) } },
+        state = rememberTooltipState(),
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(min = 56.dp)
+                .height(40.dp)
+                .clip(CircleShape)
+                .background(if (isLabelSelected) ElementTheme.colors.bgCanvasDefault else Color.Transparent)
+                .combinedClickable(
+                    onClick = {
+                        onSelectVirtualSpace(io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace(label.id))
+                        onItemClick(HomeNavigationBarItem.Chats)
+                    },
+                    onLongClick = {
+                        onLabelLongClick(label)
                     }
-                }
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (emoji != null) {
+                Text(
+                    text = emoji,
+                    fontSize = 18.sp,
+                )
+            } else {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    imageVector = CompoundIcons.Favourite(),
+                    contentDescription = label.title,
+                    tint = if (isLabelSelected) ElementTheme.colors.iconPrimary else ElementTheme.colors.iconSecondary,
+                )
             }
         }
     }

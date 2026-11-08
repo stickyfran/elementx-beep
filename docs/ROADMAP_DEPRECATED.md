@@ -1,4 +1,7 @@
-# FluffyBeep → Element X Android: Análisis de Viabilidad y Roadmap Detallado
+# [DEPRECATED] FluffyBeep → Element X Android: Análisis de Viabilidad y Roadmap Detallado
+
+> [!CAUTION]
+> **ESTE DOCUMENTO HA SIDO DEPRECIADO Y CONSERVADO ÚNICAMENTE CON FINES HISTÓRICOS Y DE REFERENCIA.**
 
 ## Resumen Ejecutivo
 
@@ -917,6 +920,10 @@ Documentar hallazgos en `docs/PHASE0_FINDINGS.md`.
   - Debounce en la actualización de badge counts
   - Paginación del room list filtrado
 - [ ] **5.1.4** Profile de memoria con Android Profiler.
+- [ ] **5.1.5** Investigar por qué se requiere un buffer de ~175ms para entrar a un chat:
+  - Analizar qué bloquea el hilo principal durante la instanciación inicial de `RoomFlowNode` / `MessagesNode`.
+  - Investigar si la inicialización de Molecule presenter, la lectura inicial de eventos de Rust SDK en SQLite, o la primera medición del layout de Compose consumen tiempo excesivo en el UI thread.
+  - Reducir o eliminar el bloqueo en el frame 0 para permitir transiciones con 0ms de delay sin stutter.
 
 #### Paso 5.2: Graceful Degradation
 

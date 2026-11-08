@@ -344,7 +344,7 @@ class DefaultPushServiceTest {
     }
 
     @Test
-    fun `ensurePusher - error when account is not verified`() = runTest {
+    fun `ensurePusher - proceed when account is not verified for Beeper bridge notifications`() = runTest {
         val sessionVerificationService = FakeSessionVerificationService(
             initialSessionVerifiedStatus = SessionVerifiedStatus.NotVerified
         )
@@ -354,7 +354,7 @@ class DefaultPushServiceTest {
                 sessionVerificationService = sessionVerificationService,
             )
         )
-        assertThat(result.exceptionOrNull()!!).isInstanceOf(PusherRegistrationFailure.AccountNotVerified::class.java)
+        assertThat(result.exceptionOrNull()!!).isInstanceOf(PusherRegistrationFailure.NoProvidersAvailable::class.java)
     }
 
     @Test

@@ -10,9 +10,9 @@ package io.element.android.features.messages.impl.timeline
 
 import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
 import io.element.android.features.beeperbridge.api.BeeperBridgeService
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
-import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
 import io.element.android.features.beeperbridge.test.FakeBeeperAiSummaryService
 import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
 import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
@@ -39,6 +39,8 @@ import io.element.android.features.poll.api.actions.SendPollResponseAction
 import io.element.android.features.poll.test.actions.FakeEndPollAction
 import io.element.android.features.poll.test.actions.FakeSendPollResponseAction
 import io.element.android.features.roomcall.api.aStandByCallState
+import io.element.android.features.voicetranscription.api.VoiceTranscriptionService
+import io.element.android.features.voicetranscription.test.FakeVoiceTranscriptionService
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
@@ -192,7 +194,7 @@ class TimelinePresenterTest {
         presenter.test {
             val initialState = awaitFirstItem()
             initialState.eventSink.invoke(TimelineEvent.OnScrollFinished(0))
-            runCurrent()
+            advanceUntilIdle()
             assert(markAsReadResult)
                 .isCalledOnce()
                 .with(value(expectedReceiptType))
@@ -1943,6 +1945,7 @@ class TimelinePresenterTest {
         beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
         beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
         beeperAiSummaryService: BeeperAiSummaryService = FakeBeeperAiSummaryService(),
+        voiceTranscriptionService: VoiceTranscriptionService = FakeVoiceTranscriptionService(),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -1972,6 +1975,7 @@ class TimelinePresenterTest {
             beeperMergeRepository = beeperMergeRepository,
             beeperBridgeService = beeperBridgeService,
             beeperAiSummaryService = beeperAiSummaryService,
+            voiceTranscriptionService = voiceTranscriptionService,
         )
     }
 }

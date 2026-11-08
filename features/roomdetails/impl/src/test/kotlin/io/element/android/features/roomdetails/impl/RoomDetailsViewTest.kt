@@ -341,7 +341,7 @@ class RoomDetailsViewTest : RobolectricTest() {
         }
     }
 
-    @Config(qualifiers = "h1024dp")
+    @Config(qualifiers = "h2048dp")
     @Test
     fun `click on invite invokes the expected callback`() = runAndroidComposeUiTest {
         ensureCalledOnce { callback ->

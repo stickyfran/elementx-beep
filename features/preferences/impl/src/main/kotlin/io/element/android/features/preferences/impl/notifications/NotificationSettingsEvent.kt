@@ -34,4 +34,7 @@ sealed interface NotificationSettingsEvent {
     data object DismissCallRingtoneDialog : NotificationSettingsEvent
     data class SelectCallRingtonePreset(val sound: NotificationSound) : NotificationSettingsEvent
     data object LaunchCallRingtonePicker : NotificationSettingsEvent
+    data object ShowGroupCooldownDialog : NotificationSettingsEvent
+    data object DismissGroupCooldownDialog : NotificationSettingsEvent
+    data class SetGroupNotificationCooldownMinutes(val minutes: Int) : NotificationSettingsEvent
 }

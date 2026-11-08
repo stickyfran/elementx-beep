@@ -17,23 +17,31 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.features.roomdetails.impl.R
+import io.element.android.libraries.androidutils.system.startNotificationChannelSettingsIntent
 import io.element.android.libraries.core.bool.orTrue
 import io.element.android.libraries.designsystem.components.ClickableLinkText
 import io.element.android.libraries.designsystem.components.async.AsyncActionView
 import io.element.android.libraries.designsystem.components.button.BackButton
+import io.element.android.libraries.designsystem.components.dialogs.ListOption
+import io.element.android.libraries.designsystem.components.dialogs.SingleSelectionDialog
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
 import io.element.android.libraries.designsystem.components.preferences.PreferenceSwitch
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.text.buildAnnotatedStringWithStyledPart
+import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.Scaffold
+import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
+import io.element.android.libraries.ui.strings.CommonStrings
+import kotlinx.collections.immutable.toImmutableList
 
 @Composable
 fun RoomNotificationSettingsView(
@@ -141,6 +149,58 @@ private fun RoomSpecificNotificationSettingsView(
                         },
                     )
                 }
+            }
+
+            val context = LocalContext.current
+            PreferenceCategory(title = stringResource(id = CommonStrings.screen_notification_settings_configure_in_android)) {
+                if (state.isGroup) {
+                    PreferenceSwitch(
+                        isChecked = state.isCooldownExempt,
+                        onCheckedChange = {
+                            state.eventSink(RoomNotificationSettingsEvent.SetCooldownExemption(it))
+                        },
+                        title = stringResource(id = CommonStrings.screen_room_notification_cooldown_exemption_title),
+                        subtitle = stringResource(id = CommonStrings.screen_room_notification_cooldown_exemption_subtitle),
+                    )
+                }
+                if (state.roomLabels.size > 1) {
+                    val currentLabelTitle = state.roomLabels.firstOrNull { it.id == state.preferredLabelId }?.let {
+                        if (!it.emoji.isNullOrBlank()) "${it.emoji} ${it.title}" else it.title
+                    } ?: state.roomLabels.first().let {
+                        if (!it.emoji.isNullOrBlank()) "${it.emoji} ${it.title}" else it.title
+                    }
+                    ListItem(
+                        content = { Text(stringResource(id = CommonStrings.screen_room_notification_preferred_label_title)) },
+                        supportingContent = { Text(currentLabelTitle) },
+                        onClick = { state.eventSink(RoomNotificationSettingsEvent.ShowPreferredLabelDialog) },
+                    )
+                }
+                ListItem(
+                    content = { Text(stringResource(id = CommonStrings.screen_room_notification_configure_android_channel)) },
+                    onClick = {
+                        context.startNotificationChannelSettingsIntent(state.channelId)
+                    }
+                )
+            }
+
+            if (state.showPreferredLabelDialog) {
+                val initialIndex = state.roomLabels.indexOfFirst { it.id == state.preferredLabelId }.takeIf { it >= 0 } ?: 0
+                SingleSelectionDialog(
+                    title = stringResource(id = CommonStrings.screen_room_notification_preferred_label_title),
+                    subtitle = stringResource(id = CommonStrings.screen_room_notification_preferred_label_subtitle),
+                    options = state.roomLabels.map { label ->
+                        val title = if (!label.emoji.isNullOrBlank()) "${label.emoji} ${label.title}" else label.title
+                        ListOption(title = title)
+                    }.toImmutableList(),
+                    initialSelection = initialIndex,
+                    onSelectOption = { index ->
+                        val chosen = state.roomLabels.getOrNull(index)
+                        if (chosen != null) {
+                            state.eventSink(RoomNotificationSettingsEvent.SetPreferredLabel(chosen.id))
+                        }
+                    },
+                    onDismissRequest = { state.eventSink(RoomNotificationSettingsEvent.DismissPreferredLabelDialog) },
+                )
             }
 
             AsyncActionView(

@@ -39,6 +39,7 @@ dependencies {
     api(projects.services.apperror.api)
     implementation(libs.coil.compose)
     implementation(projects.features.startchat.api)
+    implementation(projects.features.beeperbridge.api)
     implementation(projects.services.analytics.api)
 
     testCommonDependencies(libs, true)

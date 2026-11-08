@@ -77,7 +77,7 @@ class PreferencesRootPresenterTest {
             assertThat(loadedState.userStatusState).isNotNull()
             assertThat(loadedState.showAnalyticsSettings).isFalse()
             assertThat(loadedState.showDeveloperSettings).isTrue()
-            assertThat(loadedState.showLabsItem).isFalse()
+            assertThat(loadedState.showLabsItem).isTrue()
             assertThat(loadedState.snackbarMessage).isNull()
         }
     }

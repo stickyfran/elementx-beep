@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,22 +66,25 @@ fun BeeperStackedNetworkBadges(
         verticalAlignment = Alignment.CenterVertically
     ) {
         sortedNetworks.forEach { network ->
-            val isActive = network == activeNetwork
-            val hasUnread = unreadNetworks.contains(network)
-            val dotSize = when {
-                isActive -> 10.dp
-                hasUnread -> 8.dp
-                else -> 6.5.dp
+            key(network.name) {
+                val isActive = network == activeNetwork
+                val hasUnread = unreadNetworks.contains(network)
+                val dotSize = when {
+                    isActive -> 10.dp
+                    hasUnread -> 8.dp
+                    else -> 6.5.dp
+                }
+                val dotBorderWidth = if (isActive) 1.5.dp else borderWidth
+                // Cache the expensive Color.parseColor() — colorHex is stable per network
+                val colorHex = remember(network.colorHex) { android.graphics.Color.parseColor(network.colorHex) }
+                Box(
+                    modifier = Modifier
+                        .size(dotSize)
+                        .border(dotBorderWidth, borderColor, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color(colorHex))
+                )
             }
-            val dotBorderWidth = if (isActive) 1.5.dp else borderWidth
-            val colorHex = android.graphics.Color.parseColor(network.colorHex)
-            Box(
-                modifier = Modifier
-                    .size(dotSize)
-                    .border(dotBorderWidth, borderColor, CircleShape)
-                    .clip(CircleShape)
-                    .background(Color(colorHex))
-            )
         }
     }
 }

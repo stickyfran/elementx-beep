@@ -169,6 +169,10 @@ class NotificationSettingsPresenter(
         var callRingtoneCopyError by remember { mutableStateOf(false) }
         var showMessageSoundDialog by remember { mutableStateOf(false) }
         var pendingMessageSoundPickerLaunch by remember { mutableIntStateOf(0) }
+        val groupNotificationCooldownMinutes by remember {
+            appPreferencesStore.getGroupNotificationCooldownMinutesFlow()
+        }.collectAsState(initial = 0)
+        var showGroupCooldownDialog by remember { mutableStateOf(false) }
         var showCallRingtoneDialog by remember { mutableStateOf(false) }
         var pendingCallRingtonePickerLaunch by remember { mutableIntStateOf(0) }
 
@@ -276,6 +280,14 @@ class NotificationSettingsPresenter(
                 NotificationSettingsEvent.DismissCallRingtoneCopyError -> {
                     callRingtoneCopyError = false
                 }
+                NotificationSettingsEvent.ShowGroupCooldownDialog -> showGroupCooldownDialog = true
+                NotificationSettingsEvent.DismissGroupCooldownDialog -> showGroupCooldownDialog = false
+                is NotificationSettingsEvent.SetGroupNotificationCooldownMinutes -> {
+                    showGroupCooldownDialog = false
+                    localCoroutineScope.launch {
+                        appPreferencesStore.setGroupNotificationCooldownMinutes(event.minutes)
+                    }
+                }
             }
         }
 
@@ -302,6 +314,8 @@ class NotificationSettingsPresenter(
             ),
             showMessageSoundDialog = showMessageSoundDialog,
             showCallRingtoneDialog = showCallRingtoneDialog,
+            groupNotificationCooldownMinutes = groupNotificationCooldownMinutes,
+            showGroupCooldownDialog = showGroupCooldownDialog,
             pendingMessageSoundPickerLaunch = pendingMessageSoundPickerLaunch,
             pendingCallRingtonePickerLaunch = pendingCallRingtonePickerLaunch,
             eventSink = ::handleEvent,

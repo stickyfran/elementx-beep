@@ -47,10 +47,10 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-private const val PAGE_SIZE = 250
-private const val EXTENDED_VISIBILITY_RANGE_SIZE = 100
+private const val PAGE_SIZE = 20
+private const val EXTENDED_VISIBILITY_RANGE_SIZE = 40
 private const val SUBSCRIBE_TO_VISIBLE_ROOMS_DEBOUNCE_IN_MILLIS = 300L
-private const val PAGINATION_THRESHOLD = 500
+private const val PAGINATION_THRESHOLD = 3 * PAGE_SIZE
 
 @Inject
 @SingleIn(SessionScope::class)
@@ -76,7 +76,6 @@ class RoomListDataSource(
         observeNotificationSettings()
         observeDateTimeChanges()
         observeBeeperBridgeUpdates()
-        launchIn(sessionCoroutineScope)
     }
 
     private val lock = Mutex()
@@ -92,16 +91,16 @@ class RoomListDataSource(
     fun loadAllRooms() {
         sessionCoroutineScope.launch {
             timber.log.Timber.d("BeeperBridge: Force loading all rooms (0..500)")
-            updateVisibleRange(0..500)
+            roomList.updateVisibleRange(0..500, PAGINATION_THRESHOLD)
         }
     }
 
     @OptIn(FlowPreview::class)
     fun launchIn(coroutineScope: CoroutineScope): Job {
-        loadAllRooms()
         return roomList
             .summaries
-            .debounce(80.milliseconds)
+            .debounce(250.milliseconds)
+            .conflate()
             .onEach { roomSummaries ->
                 replaceWith(roomSummaries)
             }
@@ -113,9 +112,8 @@ class RoomListDataSource(
     }
 
     suspend fun updateVisibleRange(visibleRange: IntRange) = coroutineScope {
-        val fullRange = 0..maxOf(visibleRange.last + EXTENDED_VISIBILITY_RANGE_SIZE, 250)
         launch {
-            roomList.updateVisibleRange(fullRange, PAGINATION_THRESHOLD)
+            roomList.updateVisibleRange(visibleRange, PAGINATION_THRESHOLD)
         }
         launch {
             subscribeToVisibleRoomsIfNeeded(visibleRange)
@@ -186,10 +184,6 @@ class RoomListDataSource(
     }
 
     private suspend fun replaceWith(roomSummaries: List<RoomSummary>) = withContext(coroutineDispatchers.computation) {
-        timber.log.Timber.d("BeeperBridge: RoomListDataSource replaceWith called with ${roomSummaries.size} summaries")
-        // Log the first few rooms to see if bridged ones are present
-        val firstFew = roomSummaries.take(5).joinToString { it.info.name ?: it.info.rawName ?: "Unknown" }
-        timber.log.Timber.d("BeeperBridge: First few rooms: $firstFew")
         lock.withLock {
             diffCacheUpdater.updateWith(roomSummaries)
             buildAndEmitAllRooms(roomSummaries)
@@ -215,6 +209,9 @@ class RoomListDataSource(
         }
 
         if (hasDuplicates) {
+            analyticsService.trackError(
+                IllegalStateException("Found duplicates in room summaries after a local UI update. This could be a race condition/caching issue of some kind")
+            )
             _roomSummariesFlow.emit(roomListRoomSummaries.distinctBy { it.roomId }.toImmutableList())
         } else {
             _roomSummariesFlow.emit(roomListRoomSummaries.toImmutableList())

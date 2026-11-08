@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +55,10 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.beeperbridge.api.AndroidContactInfo
+import io.element.android.features.beeperbridge.api.PhoneNormalizer
+import io.element.android.features.beeperbridge.api.components.BeeperNetworkBadge
+import io.element.android.features.beeperbridge.api.components.BeeperStackedNetworkBadges
 import io.element.android.features.home.impl.R
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.libraries.designsystem.atomic.molecules.IconTitleSubtitleMolecule
@@ -170,7 +175,20 @@ private fun GlobalSearchContent(
                     results?.isEmpty() == true -> emptySearchResults(query = state.queryState.text.toString())
                     results is GlobalSearchResults.RoomListResults -> roomListResults(
                         results = results.results,
+                        contacts = results.contacts,
                         onRoomClick = { roomId -> onSelectSearchResult(roomId, null) },
+                        onContactClick = { contact ->
+                            val matchingRoom = results.results.firstOrNull { summary ->
+                                summary.name?.equals(contact.displayName, ignoreCase = true) == true
+                            }
+                            if (matchingRoom != null) {
+                                onSelectSearchResult(matchingRoom.roomId, null)
+                            } else {
+                                state.eventSink(GlobalSearchEvent.ContactSelected(contact))
+                            }
+                        },
+                        onDialClick = { phone -> state.eventSink(GlobalSearchEvent.DialContactPhone(phone)) },
+                        onWhatsAppClick = { phone -> state.eventSink(GlobalSearchEvent.OpenContactWhatsApp(phone)) },
                     )
                     results is GlobalSearchResults.MessageSearchResults -> messageSearchResults(
                         results = results.results,
@@ -390,8 +408,118 @@ private fun LazyListScope.emptySearchResults(query: String) {
 
 private fun LazyListScope.roomListResults(
     results: ImmutableList<RoomListRoomSummary>,
+    contacts: ImmutableList<AndroidContactInfo> = persistentListOf(),
     onRoomClick: (RoomId) -> Unit,
+    onContactClick: (AndroidContactInfo) -> Unit = {},
+    onDialClick: (String) -> Unit = {},
+    onWhatsAppClick: (String) -> Unit = {},
 ) {
+    if (contacts.isNotEmpty()) {
+        item {
+            Text(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                text = stringResource(CommonStrings.search_section_contacts),
+                style = ElementTheme.typography.fontBodyLgMedium,
+                color = ElementTheme.colors.textPrimary,
+            )
+        }
+        itemsIndexed(
+            items = contacts,
+            key = { _, contact -> "contact_${contact.contactId}" },
+        ) { index, contact ->
+            Row(
+                modifier = Modifier
+                    .niceClickable(onClick = { onContactClick(contact) })
+                    .fillMaxWidth()
+                    .addSeparatorLine(
+                        color = ElementTheme.colors.separatorSecondary,
+                        isLastItem = index == contacts.lastIndex && results.isEmpty(),
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(
+                    avatarData = AvatarData(
+                        id = contact.contactId.toString(),
+                        name = contact.displayName,
+                        url = contact.photoUri,
+                        size = AvatarSize.SearchRoomListItem,
+                    ),
+                    avatarType = AvatarType.User,
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = contact.displayName,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = ElementTheme.typography.fontBodyLgRegular,
+                        color = ElementTheme.colors.textPrimary,
+                    )
+
+                    val infoParts = buildList {
+                        contact.phoneNumber?.let { add(PhoneNormalizer.formatForDisplay(it) ?: it) }
+                        contact.birthday?.takeIf { it.isNotBlank() }?.let { add("🎂 $it") }
+                        contact.postalAddress?.takeIf { it.isNotBlank() }?.let { add("📍 $it") }
+                        contact.email?.takeIf { it.isNotBlank() }?.let { add("✉️ $it") }
+                    }
+                    if (infoParts.isNotEmpty()) {
+                        Text(
+                            text = infoParts.joinToString(" • "),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = ElementTheme.typography.fontBodyMdRegular,
+                            color = ElementTheme.colors.textSecondary,
+                        )
+                    }
+                }
+
+                val phone = contact.phoneNumber
+                if (!phone.isNullOrBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(
+                            modifier = Modifier.size(36.dp),
+                            onClick = { onWhatsAppClick(phone) },
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = CompoundIcons.Chat(),
+                                contentDescription = stringResource(CommonStrings.screen_room_details_dossier_action_whatsapp),
+                                tint = Color(0xFF25D366),
+                            )
+                        }
+                        IconButton(
+                            modifier = Modifier.size(36.dp),
+                            onClick = { onDialClick(phone) },
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                imageVector = CompoundIcons.VoiceCall(),
+                                contentDescription = stringResource(CommonStrings.screen_room_details_dossier_action_call),
+                                tint = Color(0xFF3A76F0),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (results.isNotEmpty() && contacts.isNotEmpty()) {
+        item {
+            Text(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                text = stringResource(R.string.search_section_chats),
+                style = ElementTheme.typography.fontBodyLgMedium,
+                color = ElementTheme.colors.textPrimary,
+            )
+        }
+    }
+
     itemsIndexed(
         items = results,
         key = { _, roomSummary -> roomSummary.roomId },
@@ -405,13 +533,31 @@ private fun LazyListScope.roomListResults(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(
-                avatarData = result.avatarData.copy(size = AvatarSize.SearchRoomListItem),
-                avatarType = AvatarType.Room(
-                    heroes = result.heroes.map { it.copy(size = AvatarSize.SearchRoomListItem) }.toImmutableList(),
-                    isTombstoned = result.isTombstoned,
-                ),
-            )
+            Box {
+                Avatar(
+                    avatarData = result.avatarData.copy(size = AvatarSize.SearchRoomListItem),
+                    avatarType = AvatarType.Room(
+                        heroes = result.heroes.map { it.copy(size = AvatarSize.SearchRoomListItem) }.toImmutableList(),
+                        isTombstoned = result.isTombstoned,
+                    ),
+                )
+                if (result.mergedNetworks.isNotEmpty()) {
+                    BeeperStackedNetworkBadges(
+                        networks = result.mergedNetworks,
+                        activeNetwork = result.activeNetwork ?: result.beeperData?.network,
+                        unreadNetworks = result.unreadNetworks,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                } else {
+                    val network = result.beeperData?.network
+                    if (network != null) {
+                        BeeperNetworkBadge(
+                            network = network,
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
+                    }
+                }
+            }
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),

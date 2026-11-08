@@ -76,10 +76,10 @@ class NotificationRendererTest : RobolectricTest() {
 
         renderEventsAsNotifications(listOf(aNotifiableMessageEvent()))
 
-        notificationDisplayer.showNotificationResult.assertions().isCalledExactly(2).withSequence(
-            listOf(value(A_ROOM_ID.value), value(notificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID)), value(A_NOTIFICATION)),
-            listOf(value(null), value(notificationIdProvider.getSummaryNotificationId(A_SESSION_ID)), value(A_SUMMARY_NOTIFICATION.notification))
+        notificationDisplayer.showNotificationResult.assertions().isCalledOnce().with(
+            value(A_ROOM_ID.value), value(notificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID)), value(A_NOTIFICATION)
         )
+        notificationDisplayer.verifySummaryCancelled()
     }
 
     @Test
@@ -88,10 +88,10 @@ class NotificationRendererTest : RobolectricTest() {
 
         renderEventsAsNotifications(listOf(aSimpleNotifiableEvent(eventId = AN_EVENT_ID)))
 
-        notificationDisplayer.showNotificationResult.assertions().isCalledExactly(2).withSequence(
-            listOf(value(AN_EVENT_ID.value), value(notificationIdProvider.getRoomEventNotificationId(A_SESSION_ID)), value(A_NOTIFICATION)),
-            listOf(value(null), value(notificationIdProvider.getSummaryNotificationId(A_SESSION_ID)), value(A_SUMMARY_NOTIFICATION.notification))
+        notificationDisplayer.showNotificationResult.assertions().isCalledOnce().with(
+            value(AN_EVENT_ID.value), value(notificationIdProvider.getRoomEventNotificationId(A_SESSION_ID)), value(A_NOTIFICATION)
         )
+        notificationDisplayer.verifySummaryCancelled()
     }
 
     @Test
@@ -100,10 +100,10 @@ class NotificationRendererTest : RobolectricTest() {
 
         renderEventsAsNotifications(listOf(anInviteNotifiableEvent()))
 
-        notificationDisplayer.showNotificationResult.assertions().isCalledExactly(2).withSequence(
-            listOf(value(A_ROOM_ID.value), value(notificationIdProvider.getRoomInvitationNotificationId(A_SESSION_ID)), value(A_NOTIFICATION)),
-            listOf(value(null), value(notificationIdProvider.getSummaryNotificationId(A_SESSION_ID)), value(A_SUMMARY_NOTIFICATION.notification))
+        notificationDisplayer.showNotificationResult.assertions().isCalledOnce().with(
+            value(A_ROOM_ID.value), value(notificationIdProvider.getRoomInvitationNotificationId(A_SESSION_ID)), value(A_NOTIFICATION)
         )
+        notificationDisplayer.verifySummaryCancelled()
     }
 
     private suspend fun renderEventsAsNotifications(events: List<NotifiableEvent>) {

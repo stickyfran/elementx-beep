@@ -8,6 +8,8 @@
 
 package io.element.android.features.roomdetails.impl
 
+import io.element.android.features.beeperbridge.api.ContactDossier
+
 sealed interface RoomDetailsEvent {
     data class LeaveRoom(val needsConfirmation: Boolean) : RoomDetailsEvent
     data object MuteNotification : RoomDetailsEvent
@@ -17,4 +19,14 @@ sealed interface RoomDetailsEvent {
     data object MarkAsRead : RoomDetailsEvent
     data object MarkAsUnread : RoomDetailsEvent
     data object RequestAiSummary : RoomDetailsEvent
+    data class SaveDossier(val dossier: ContactDossier) : RoomDetailsEvent
+    data object RefreshDossierWithAi : RoomDetailsEvent
+    data class SetEditingDossier(val isEditing: Boolean) : RoomDetailsEvent
+    data class OpenWhatsApp(val phone: String?) : RoomDetailsEvent
+    data class OpenInstagram(val handle: String?) : RoomDetailsEvent
+    data class DialPhoneNumber(val phone: String) : RoomDetailsEvent
+    data class OpenSystemContact(val contactId: Long) : RoomDetailsEvent
+    data class OpenMap(val address: String) : RoomDetailsEvent
+    data object AcceptMergeSuggestion : RoomDetailsEvent
+    data object DismissMergeSuggestion : RoomDetailsEvent
 }

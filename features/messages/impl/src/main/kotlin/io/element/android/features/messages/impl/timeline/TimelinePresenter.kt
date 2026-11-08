@@ -23,11 +23,12 @@ import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
+import io.element.android.features.beeperbridge.api.BeeperAppLauncher
 import io.element.android.features.beeperbridge.api.BeeperBridgeService
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
 import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.features.beeperbridge.api.DisplayNameSanitizer
-import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
 import io.element.android.features.beeperbridge.api.components.MergedChannelItem
 import io.element.android.features.location.api.live.ActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.MessagesNavigator
@@ -50,6 +51,7 @@ import io.element.android.features.messages.impl.voicemessages.timeline.Redacted
 import io.element.android.features.poll.api.actions.EndPollAction
 import io.element.android.features.poll.api.actions.SendPollResponseAction
 import io.element.android.features.roomcall.api.RoomCallState
+import io.element.android.features.voicetranscription.api.VoiceTranscriptionService
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
@@ -118,6 +120,7 @@ class TimelinePresenter(
     private val beeperMergeRepository: BeeperMergeRepository,
     private val beeperBridgeService: BeeperBridgeService,
     private val beeperAiSummaryService: BeeperAiSummaryService,
+    private val voiceTranscriptionService: VoiceTranscriptionService,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -194,16 +197,56 @@ class TimelinePresenter(
             if (contact == null || contact.roomIds.size <= 1) {
                 persistentListOf<MergedChannelItem>()
             } else {
+                val networkCounts = contact.roomIds.map { sId ->
+                    beeperBridgeService.getRoomData(sId)?.network
+                        ?: beeperBridgeService.getNetworkForRoom(sId)
+                        ?: BeeperNetwork.UNKNOWN
+                }.groupingBy { it }.eachCount()
+
                 contact.roomIds.map { siblingId ->
                     val roomData = beeperBridgeService.getRoomData(siblingId)
                     val network = roomData?.network
                         ?: beeperBridgeService.getNetworkForRoom(siblingId)
                         ?: BeeperNetwork.UNKNOWN
+                    val isDuplicateNetwork = (networkCounts[network] ?: 0) > 1
+
                     val rawContactName = roomData?.overrideDisplayName?.ifEmpty { null }
                         ?: contact.displayName.ifEmpty { null }
                         ?: "Contacto"
                     val contactName = DisplayNameSanitizer.sanitize(rawContactName).ifEmpty { rawContactName }
-                    val pillLabel = contactName
+
+                    val overrideName = roomData?.overrideDisplayName?.takeIf {
+                        it.isNotBlank() && !it.equals(contact.displayName, ignoreCase = true)
+                    }
+
+                    val pillLabel = if (overrideName != null) {
+                        DisplayNameSanitizer.sanitize(overrideName).ifEmpty { overrideName }
+                    } else when (network) {
+                        BeeperNetwork.WHATSAPP -> {
+                            val phone = BeeperAppLauncher.extractWhatsAppPhone(
+                                senderMxid = roomData?.realContactMxid ?: roomData?.botMxid,
+                                roomName = roomData?.overrideDisplayName
+                            )
+                            if (isDuplicateNetwork && phone != null) {
+                                "WhatsApp (..${phone.takeLast(4)})"
+                            } else {
+                                "WhatsApp"
+                            }
+                        }
+                        BeeperNetwork.INSTAGRAM -> {
+                            val ig = BeeperAppLauncher.extractInstagramUserOrId(
+                                senderMxid = roomData?.realContactMxid ?: roomData?.botMxid,
+                                roomName = roomData?.overrideDisplayName
+                            )
+                            if (ig != null) {
+                                if (ig.startsWith("@")) ig else "@$ig"
+                            } else {
+                                "Instagram"
+                            }
+                        }
+                        else -> network.displayName
+                    }
+
                     val avatarUrl = roomData?.overrideAvatarUrl
                         ?: contact.avatarMxc
                     val avatarData = AvatarData(
@@ -290,6 +333,9 @@ class TimelinePresenter(
         val isFloatingAiButtonEnabled by remember {
             sessionPreferencesStore.isFloatingAiButtonEnabled()
         }.collectAsState(initial = true)
+        val isAutoTranscribeVoiceNotesEnabled by remember {
+            sessionPreferencesStore.isAutoTranscribeVoiceNotesEnabled()
+        }.collectAsState(initial = false)
 
         val paginationJob = remember { java.util.concurrent.atomic.AtomicReference<Job?>(null) }
 
@@ -448,6 +494,12 @@ class TimelinePresenter(
                 is TimelineEvent.SwitchMergedRoom -> {
                     val serverNames = calculateServerNamesForRoom(room)
                     navigator.switchMergedRoom(event.roomId, serverNames)
+                }
+                is TimelineEvent.ReorderMergedRooms -> {
+                    localScope.launch {
+                        val contact = thisContact ?: return@launch
+                        beeperMergeRepository.reorderRoomsInMerge(contact.id, event.orderedRoomIds)
+                    }
                 }
                 is TimelineEvent.OpenThread -> {
                     navigator.navigateToThread(
@@ -618,10 +670,12 @@ class TimelinePresenter(
         val userEventPermissions by room.permissionsAsState(UserEventPermissions.DEFAULT) { perms ->
             perms.userEventPermissions()
         }
-        val isDm = roomInfo.isDm || beeperBridgeService.isFakeDm(room.roomId.value)
+        val isBeeperFakeDm = remember(room.roomId) { beeperBridgeService.isFakeDm(room.roomId.value) }
+        val isDm = roomInfo.isDm || isBeeperFakeDm
         val timelineRoomInfo by remember(typingNotificationState, roomCallState, roomInfo, isDm, isManualReadReceiptsEnabled, isShowManualReadBannerEnabled) {
             derivedStateOf {
                 TimelineRoomInfo(
+                    roomId = room.roomId,
                     currentUserId = room.sessionId,
                     name = roomInfo.name,
                     isDm = isDm,
@@ -683,6 +737,8 @@ class TimelinePresenter(
             mergedChannels = mergedChannels,
             aiSummaryState = aiSummaryState,
             isFloatingAiButtonEnabled = isFloatingAiButtonEnabled,
+            isAutoTranscribeVoiceNotesEnabled = isAutoTranscribeVoiceNotesEnabled,
+            voiceTranscriptionService = voiceTranscriptionService,
             eventSink = ::handleEvent,
         )
     }

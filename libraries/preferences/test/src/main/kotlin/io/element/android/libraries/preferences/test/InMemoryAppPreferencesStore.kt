@@ -181,6 +181,32 @@ class InMemoryAppPreferencesStore(
         )
     }
 
+    val groupNotificationCooldownMinutes = MutableStateFlow(0)
+    val roomCooldownExemptions = MutableStateFlow<Set<String>>(emptySet())
+    val roomPreferredLabelChannels = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    override fun getGroupNotificationCooldownMinutesFlow(): Flow<Int> = groupNotificationCooldownMinutes
+
+    override suspend fun setGroupNotificationCooldownMinutes(minutes: Int) {
+        groupNotificationCooldownMinutes.value = minutes
+    }
+
+    override fun getRoomCooldownExemptionsFlow(): Flow<Set<String>> = roomCooldownExemptions
+
+    override suspend fun setRoomCooldownExempt(roomId: String, exempt: Boolean) {
+        val current = roomCooldownExemptions.value.toMutableSet()
+        if (exempt) current.add(roomId) else current.remove(roomId)
+        roomCooldownExemptions.value = current
+    }
+
+    override fun getRoomPreferredLabelChannelsFlow(): Flow<Map<String, String>> = roomPreferredLabelChannels
+
+    override suspend fun setRoomPreferredLabelChannel(roomId: String, labelId: String) {
+        val current = roomPreferredLabelChannels.value.toMutableMap()
+        current[roomId] = labelId
+        roomPreferredLabelChannels.value = current
+    }
+
     override suspend fun reset() {
         // No op
     }

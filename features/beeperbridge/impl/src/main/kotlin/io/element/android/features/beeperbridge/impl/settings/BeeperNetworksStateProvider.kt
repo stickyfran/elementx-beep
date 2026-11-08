@@ -9,12 +9,13 @@ package io.element.android.features.beeperbridge.impl.settings
 
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import io.element.android.features.beeperbridge.api.BeeperNetwork
+import kotlinx.collections.immutable.toImmutableList
 
 class BeeperNetworksStateProvider : PreviewParameterProvider<BeeperNetworksState> {
     override val values: Sequence<BeeperNetworksState>
         get() = sequenceOf(
             BeeperNetworksState(
-                networks = BeeperNetwork.entries.toList(),
+                networks = BeeperNetwork.entries.toImmutableList(),
                 eventSink = {}
             )
         )

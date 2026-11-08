@@ -148,6 +148,18 @@ interface AppPreferencesStore {
     /** Single-snapshot read of all sound prefs; used at boot to seed channels without N reads. */
     suspend fun getNotificationSoundChannelConfig(): NotificationSoundChannelConfig
 
+    /** Cooldown period in minutes for group message alerts (0 = disabled). */
+    fun getGroupNotificationCooldownMinutesFlow(): Flow<Int>
+    suspend fun setGroupNotificationCooldownMinutes(minutes: Int)
+
+    /** Room IDs exempt from group cooldown (will always alert). */
+    fun getRoomCooldownExemptionsFlow(): Flow<Set<String>>
+    suspend fun setRoomCooldownExempt(roomId: String, exempt: Boolean)
+
+    /** Mapping of roomId -> labelId specifying which label channel takes sound precedence. */
+    fun getRoomPreferredLabelChannelsFlow(): Flow<Map<String, String>>
+    suspend fun setRoomPreferredLabelChannel(roomId: String, labelId: String)
+
     /** Erases every app preference, so they all fall back to their defaults. */
     suspend fun reset()
 }

@@ -73,6 +73,8 @@ class GlobalSearchPresenter(
     private val coroutineDispatchers: CoroutineDispatchers,
     private val matrixClient: MatrixClient,
     private val searchHistoryStore: SearchHistoryStore,
+    private val beeperContactResolver: io.element.android.features.beeperbridge.api.BeeperContactResolver,
+    private val beeperAppLauncher: io.element.android.features.beeperbridge.api.BeeperAppLauncher,
 ) : Presenter<GlobalSearchState> {
     @Composable
     override fun present(): GlobalSearchState {
@@ -133,12 +135,20 @@ class GlobalSearchPresenter(
 
             when (currentTarget) {
                 GlobalSearchTarget.ROOMS -> {
-                    roomListSearchDataSource.roomSummaries.collectLatest { results ->
-                        Timber.d("Room list search found ${results.size} items")
-                        // The room list data source always returns some values, even if the query is empty,
-                        // so we only want to update the search results if the query is not empty
+                    combine(
+                        roomListSearchDataSource.roomSummaries,
+                        roomListSearchDataSource.contactResults,
+                    ) { results, contacts ->
+                        Pair(results, contacts)
+                    }.collectLatest { (results, contacts) ->
+                        Timber.d("Room list search found ${results.size} rooms, ${contacts.size} contacts")
                         searchResults = if (queryState.text.isNotEmpty()) {
-                            AsyncData.Success(GlobalSearchResults.RoomListResults(results = results))
+                            AsyncData.Success(
+                                GlobalSearchResults.RoomListResults(
+                                    results = results,
+                                    contacts = contacts.toImmutableList(),
+                                )
+                            )
                         } else {
                             AsyncData.Uninitialized
                         }
@@ -246,6 +256,17 @@ class GlobalSearchPresenter(
                         }
                         is SearchHistoryResultItem.Room -> Unit
                     }
+                }
+                is GlobalSearchEvent.ContactSelected -> {
+                    coroutineScope.launch {
+                        beeperAppLauncher.openSystemContact(event.contact.contactId)
+                    }
+                }
+                is GlobalSearchEvent.DialContactPhone -> {
+                    beeperAppLauncher.dialPhoneNumber(event.phone)
+                }
+                is GlobalSearchEvent.OpenContactWhatsApp -> {
+                    beeperAppLauncher.openWhatsApp(phone = event.phone)
                 }
             }
         }

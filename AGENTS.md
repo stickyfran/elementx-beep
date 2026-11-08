@@ -62,7 +62,7 @@ PRs must meet these rules.
 ### Build System
 
 Common Gradle tasks:
-- Build: `./gradlew assembleDebug`
+- Build (ALWAYS Release, NEVER debug): `./gradlew assembleFdroidRelease` (or `./tools/install-phone.sh --release`)
 - Unit Tests: `./gradlew test`
 - Lint: `./gradlew lint`
 - Format: `./gradlew ktlintFormat`

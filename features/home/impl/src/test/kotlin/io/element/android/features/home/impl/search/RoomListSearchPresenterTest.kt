@@ -21,6 +21,12 @@ import io.element.android.tests.testutils.lambda.assert
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.test
 import io.element.android.tests.testutils.testCoroutineDispatchers
+import io.element.android.features.beeperbridge.api.BeeperMergeRepository
+import io.element.android.features.beeperbridge.api.MergedContact
+import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
+import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
+import io.element.android.features.home.impl.roomlist.MergedRoomsCollapser
+import io.element.android.libraries.matrix.api.core.RoomId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -118,6 +124,88 @@ class RoomListSearchPresenterTest {
     }
 
     @Test
+    fun `present - searching for merged contact display name includes room ids in filter`() = runTest {
+        val roomList = FakeDynamicRoomList()
+        val roomListService = FakeRoomListService(
+            createRoomListLambda = { roomList }
+        )
+        val mergeRepo = FakeBeeperMergeRepository()
+        mergeRepo.saveMergedContact(
+            MergedContact(
+                id = "c1",
+                displayName = "Familia",
+                roomIds = listOf("!room_fam_1:server", "!room_fam_2:server"),
+                createdAt = 1000L,
+            )
+        )
+        val presenter = createRoomListSearchPresenter(
+            roomListService = roomListService,
+            beeperMergeRepository = mergeRepo,
+        )
+        presenter.test {
+            awaitItem().let { state ->
+                state.query.edit { append("Familia") }
+            }
+            awaitItem().let {
+                val filter = roomList.currentFilter.value
+                assertThat(filter).isEqualTo(
+                    RoomListFilter.any(
+                        RoomListFilter.NormalizedMatchRoomName("Familia"),
+                        RoomListFilter.Identifiers(listOf(RoomId("!room_fam_1:server"), RoomId("!room_fam_2:server"))),
+                    )
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `present - searching for contact book name matches bridged phone room`() = runTest {
+        val roomList = FakeDynamicRoomList()
+        val roomListService = FakeRoomListService(
+            createRoomListLambda = { roomList }
+        )
+        val contactResolver = io.element.android.features.beeperbridge.test.FakeBeeperContactResolver().apply {
+            hasPermission = true
+            contactsToReturnForSearch = listOf(
+                io.element.android.features.beeperbridge.api.AndroidContactInfo(
+                    contactId = 1L,
+                    displayName = "Mamá",
+                    phoneNumber = "+54 9 11 1234 5678",
+                )
+            )
+        }
+        val bridgeService = FakeBeeperBridgeService().apply {
+            setRoomData(
+                "!room_wa:server",
+                io.element.android.features.beeperbridge.api.BeeperRoomData(
+                    network = io.element.android.features.beeperbridge.api.BeeperNetwork.WHATSAPP,
+                    realContactMxid = "@whatsapp_5491112345678:server"
+                )
+            )
+        }
+        val presenter = createRoomListSearchPresenter(
+            roomListService = roomListService,
+            beeperContactResolver = contactResolver,
+            beeperBridgeService = bridgeService,
+        )
+        presenter.test {
+            awaitItem().let { state ->
+                roomList.summaries.emit(listOf(aRoomSummary(roomId = RoomId("!room_wa:server"))))
+                state.query.edit { append("Mamá") }
+            }
+            skipItems(1)
+            val filter = roomList.currentFilter.value
+            assertThat(filter).isEqualTo(
+                RoomListFilter.any(
+                    RoomListFilter.NormalizedMatchRoomName("Mamá"),
+                    RoomListFilter.Identifiers(listOf(RoomId("!room_wa:server"))),
+                )
+            )
+        }
+    }
+
+
+    @Test
     fun `present - UpdateVisibleRange triggers pagination when near end`() = runTest {
         val loadMoreLambda = lambdaRecorder<Unit> { }
         val roomList = FakeDynamicRoomList(loadMoreLambda = loadMoreLambda)
@@ -144,10 +232,14 @@ class RoomListSearchPresenterTest {
 
 fun TestScope.createRoomListSearchPresenter(
     roomListService: RoomListService = FakeRoomListService(),
+    beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
+    beeperBridgeService: io.element.android.features.beeperbridge.api.BeeperBridgeService = FakeBeeperBridgeService(),
+    beeperContactResolver: io.element.android.features.beeperbridge.api.BeeperContactResolver = io.element.android.features.beeperbridge.test.FakeBeeperContactResolver(),
+    mergedRoomsCollapser: MergedRoomsCollapser = MergedRoomsCollapser(beeperBridgeService),
 ): RoomListSearchPresenter {
     return RoomListSearchPresenter(
         dataSourceFactory = object : RoomListSearchDataSource.Factory {
-            override fun create(coroutineScope: CoroutineScope): RoomListSearchDataSource {
+            override fun create(coroutineScope: kotlinx.coroutines.CoroutineScope): RoomListSearchDataSource {
                 return RoomListSearchDataSource(
                     roomListService = roomListService,
                     roomSummaryFactory = aRoomListRoomSummaryFactory(
@@ -156,8 +248,13 @@ fun TestScope.createRoomListSearchPresenter(
                     ),
                     coroutineDispatchers = testCoroutineDispatchers(),
                     coroutineScope = coroutineScope,
+                    beeperMergeRepository = beeperMergeRepository,
+                    mergedRoomsCollapser = mergedRoomsCollapser,
+                    beeperContactResolver = beeperContactResolver,
+                    beeperBridgeService = beeperBridgeService,
                 )
             }
         }
     )
 }
+

@@ -12,6 +12,7 @@ import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.api.AnnouncementService
+import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.features.beeperbridge.api.BeeperBridgeService
 import io.element.android.features.beeperbridge.api.BeeperLabelsRepository
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
@@ -679,6 +680,8 @@ class RoomListPresenterTest {
         beeperLabelsRepository: BeeperLabelsRepository = FakeBeeperLabelsRepository(),
         beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
         beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
+        mergedRoomsCollapser: MergedRoomsCollapser = MergedRoomsCollapser(beeperBridgeService),
+        coroutineDispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
     ) = RoomListPresenter(
         client = client,
         leaveRoomPresenter = { leaveRoomState },
@@ -688,7 +691,7 @@ class RoomListPresenterTest {
                 dateFormatter = dateFormatter,
                 roomLatestEventFormatter = roomLatestEventFormatter,
             ),
-            coroutineDispatchers = testCoroutineDispatchers(),
+            coroutineDispatchers = coroutineDispatchers,
             notificationSettingsService = client.notificationSettingsService,
             sessionCoroutineScope = backgroundScope,
             dateTimeObserver = FakeDateTimeObserver(),
@@ -716,5 +719,7 @@ class RoomListPresenterTest {
         beeperLabelsRepository = beeperLabelsRepository,
         beeperMergeRepository = beeperMergeRepository,
         beeperBridgeService = beeperBridgeService,
+        mergedRoomsCollapser = mergedRoomsCollapser,
+        coroutineDispatchers = coroutineDispatchers,
     )
 }

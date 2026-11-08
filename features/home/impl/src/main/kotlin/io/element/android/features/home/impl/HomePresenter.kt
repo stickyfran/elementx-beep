@@ -14,7 +14,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +34,8 @@ import io.element.android.libraries.sessionstorage.api.SessionStore
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 @Inject
@@ -64,7 +65,7 @@ class HomePresenter(
                 client.userProfile,
                 sessionStore.sessionsFlow(),
                 currentUserWithNeighborsBuilder::build,
-            )
+            ).distinctUntilChanged()
         }.collectAsState(initial = persistentListOf(matrixUser))
         val isOnline by syncService.isOnline.collectAsState()
         val canReportBug by remember { rageshakeFeatureAvailability.isAvailable() }.collectAsState(false)
@@ -134,13 +135,14 @@ class HomePresenter(
             }
         }
 
-        val allRoomsFromDataSource by roomListDataSource?.roomSummariesFlow?.collectAsState(initial = persistentListOf())
-            ?: remember { mutableStateOf(persistentListOf()) }
-        val allRooms = remember(allRoomsFromDataSource, roomListState.contentState) {
+        val allRoomsFromDataSource by (roomListDataSource?.roomSummariesFlow ?: emptyFlow())
+            .collectAsState(initial = persistentListOf())
+        val roomSummaries = (roomListState.contentState as? io.element.android.features.home.impl.roomlist.RoomListContentState.Rooms)?.summaries
+        val allRooms = remember(allRoomsFromDataSource, roomSummaries) {
             if (allRoomsFromDataSource.isNotEmpty()) {
                 allRoomsFromDataSource
-            } else if (roomListState.contentState is io.element.android.features.home.impl.roomlist.RoomListContentState.Rooms) {
-                roomListState.contentState.summaries
+            } else if (roomSummaries != null) {
+                roomSummaries
             } else {
                 persistentListOf()
             }

@@ -47,6 +47,8 @@ import io.element.android.features.roomcall.api.hasPermissionToJoin
 import io.element.android.features.userprofile.api.UserProfileState
 import io.element.android.features.userprofile.api.UserProfileVerificationState
 import io.element.android.features.userprofile.shared.blockuser.BlockUserDialogs
+import io.element.android.features.beeperbridge.api.BeeperAppLauncher
+import io.element.android.features.beeperbridge.api.PhoneNormalizer
 import io.element.android.features.userprofile.shared.blockuser.BlockUserSection
 import io.element.android.libraries.androidutils.system.copyToClipboard
 import io.element.android.libraries.architecture.coverage.ExcludeFromCoverage
@@ -157,6 +159,7 @@ fun RoomDetailsView(
                         roomAlias = state.roomAlias,
                         heroes = state.heroes,
                         isTombstoned = state.isTombstoned,
+                        fastActions = state.dossierFastActions,
                         openAvatarPreview = { avatarUrl ->
                             openAvatarPreview(state.roomName, avatarUrl)
                         },
@@ -170,6 +173,7 @@ fun RoomDetailsView(
                         otherMember = state.roomType.otherMember,
                         roomName = state.roomName,
                         isTombstoned = state.isTombstoned,
+                        fastActions = state.dossierFastActions,
                         openAvatarPreview = { name, avatarUrl ->
                             openAvatarPreview(name, avatarUrl)
                         },
@@ -191,6 +195,34 @@ fun RoomDetailsView(
                 onCall = onJoinCallClick,
             )
             Spacer(Modifier.height(12.dp))
+
+            if (state.mergeSuggestion != null) {
+                MergeSuggestionCard(
+                    suggestion = state.mergeSuggestion,
+                    onAccept = { state.eventSink(RoomDetailsEvent.AcceptMergeSuggestion) },
+                    onDismiss = { state.eventSink(RoomDetailsEvent.DismissMergeSuggestion) },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
+            val isDirectOrBridged = state.roomType is RoomDetailsType.Dm ||
+                state.memberCount <= 3 ||
+                state.dossierFastActions?.hasAnyAction == true
+            if (isDirectOrBridged || state.contactDossier != null) {
+                ContactDossierCard(
+                    dossier = state.contactDossier,
+                    fastActions = state.dossierFastActions,
+                    isRefreshing = state.isRefreshingDossier,
+                    onEditClick = { state.eventSink(RoomDetailsEvent.SetEditingDossier(true)) },
+                    onAiRefreshClick = { state.eventSink(RoomDetailsEvent.RefreshDossierWithAi) },
+                    onWhatsAppClick = { phone -> state.eventSink(RoomDetailsEvent.OpenWhatsApp(phone)) },
+                    onInstagramClick = { handle -> state.eventSink(RoomDetailsEvent.OpenInstagram(handle)) },
+                    onCallClick = { phone -> state.eventSink(RoomDetailsEvent.DialPhoneNumber(phone)) },
+                    onSystemContactClick = { id -> state.eventSink(RoomDetailsEvent.OpenSystemContact(id)) },
+                    onPostalAddressClick = { address -> state.eventSink(RoomDetailsEvent.OpenMap(address)) },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (state.roomTopic !is RoomTopicState.Hidden) {
                 TopicSection(
@@ -360,6 +392,15 @@ fun RoomDetailsView(
                 )
             }
         }
+
+        if (state.isEditingDossier) {
+            EditContactDossierDialog(
+                dossier = state.contactDossier,
+                targetId = state.roomId.value,
+                onDismissRequest = { state.eventSink(RoomDetailsEvent.SetEditingDossier(false)) },
+                onSave = { updated -> state.eventSink(RoomDetailsEvent.SaveDossier(updated)) },
+            )
+        }
     }
 }
 
@@ -488,6 +529,7 @@ private fun RoomHeaderSection(
     roomAlias: RoomAlias?,
     heroes: ImmutableList<MatrixUser>,
     isTombstoned: Boolean,
+    fastActions: DossierFastActions? = null,
     openAvatarPreview: (url: String) -> Unit,
     onSubtitleClick: (String) -> Unit,
 ) {
@@ -522,11 +564,21 @@ private fun RoomHeaderSection(
             style = ElementTheme.typography.fontHeadingLgBold,
             textAlign = TextAlign.Center,
         )
-        if (roomAlias != null) {
+        val friendlySubtitle = remember(roomAlias, fastActions) {
+            val wa = fastActions?.whatsAppPhone?.let { PhoneNormalizer.formatForDisplay(it) ?: it }
+            val ig = fastActions?.instagramHandle?.let { if (it.startsWith("@")) it else "@$it" }
+            when {
+                wa != null && ig != null -> "$wa  •  $ig"
+                wa != null -> wa
+                ig != null -> ig
+                else -> roomAlias?.value
+            }
+        }
+        if (friendlySubtitle != null) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                modifier = Modifier.niceClickable { onSubtitleClick(roomAlias.value) },
-                text = roomAlias.value,
+                modifier = Modifier.niceClickable { onSubtitleClick(friendlySubtitle) },
+                text = friendlySubtitle,
                 style = ElementTheme.typography.fontBodyLgRegular,
                 color = ElementTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,
@@ -541,6 +593,7 @@ private fun DmHeaderSection(
     otherMember: RoomMember,
     roomName: String,
     isTombstoned: Boolean,
+    fastActions: DossierFastActions? = null,
     openAvatarPreview: (name: String, url: String) -> Unit,
     onSubtitleClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -589,10 +642,35 @@ private fun DmHeaderSection(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        val friendlySubtitle = remember(otherMember.userId.value, roomName, fastActions) {
+            val wa = fastActions?.whatsAppPhone?.let { PhoneNormalizer.formatForDisplay(it) ?: it }
+            val ig = fastActions?.instagramHandle?.let { if (it.startsWith("@")) it else "@$it" }
+            when {
+                wa != null && ig != null -> "$wa  •  $ig"
+                wa != null -> wa
+                ig != null -> ig
+                else -> {
+                    val uid = otherMember.userId.value
+                    when {
+                        uid.contains("whatsapp_", ignoreCase = true) && !uid.contains("lid-", ignoreCase = true) -> {
+                            BeeperAppLauncher.extractWhatsAppPhone(senderMxid = uid, roomName = roomName)?.let {
+                                PhoneNormalizer.formatForDisplay(it)
+                            } ?: uid
+                        }
+                        uid.contains("instagram", ignoreCase = true) -> {
+                            BeeperAppLauncher.extractInstagramUserOrId(senderMxid = uid, roomName = otherMember.displayName ?: roomName)?.let {
+                                if (it.startsWith("@")) it else "@$it"
+                            } ?: uid
+                        }
+                        else -> uid
+                    }
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            modifier = Modifier.niceClickable { onSubtitleClick(otherMember.userId.value) },
-            text = otherMember.userId.value,
+            modifier = Modifier.niceClickable { onSubtitleClick(friendlySubtitle) },
+            text = friendlySubtitle,
             style = ElementTheme.typography.fontBodyLgRegular,
             color = ElementTheme.colors.textSecondary,
             textAlign = TextAlign.Center,

@@ -32,7 +32,6 @@ import io.element.android.libraries.matrix.ui.model.getAvatarData
 import io.element.android.libraries.matrix.ui.model.toInviteSender
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 @Inject
 class RoomListRoomSummaryFactory(
@@ -52,12 +51,14 @@ class RoomListRoomSummaryFactory(
               ?: roomInfo.canonicalAlias?.let { beeperBridgeService.getNetworkForRoom(it.value) }
 
             if (quickNetwork != null && quickNetwork != BeeperNetwork.UNKNOWN) {
-                beeperData = BeeperRoomData(
+                val resolvedData = BeeperRoomData(
                     network = quickNetwork,
                     isFakeDm = beeperBridgeService.isFakeDm(roomSummary.roomId.value),
                     networkKey = quickNetwork.name.lowercase(),
                     fromCache = true,
                 )
+                beeperBridgeService.setRoomData(roomSummary.roomId.value, resolvedData)
+                beeperData = resolvedData
             }
         }
 

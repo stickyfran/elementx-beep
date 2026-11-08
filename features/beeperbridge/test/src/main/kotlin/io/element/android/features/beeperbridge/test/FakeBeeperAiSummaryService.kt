@@ -22,11 +22,15 @@ class FakeBeeperAiSummaryService : BeeperAiSummaryService {
         return states.getOrPut(roomId) { MutableStateFlow(AiSummaryState.Idle) }
     }
 
+    var dossierToReturn: Result<io.element.android.features.beeperbridge.api.ContactDossier> =
+        Result.success(io.element.android.features.beeperbridge.api.ContactDossier(id = "fake_id"))
+
     override suspend fun generateSummary(
         roomId: String,
         roomName: String,
         scope: AiSummaryScope,
         messages: List<String>?,
+        knownDossier: io.element.android.features.beeperbridge.api.ContactDossier?,
     ): Result<String> {
         val flow = getState(roomId)
         flow.value = AiSummaryState.Loading(scope)
@@ -39,6 +43,13 @@ class FakeBeeperAiSummaryService : BeeperAiSummaryService {
         }.onFailure {
             flow.value = AiSummaryState.Error(it.message ?: "Error")
         }
+    }
+
+    override suspend fun refreshDossier(
+        roomId: String,
+        roomName: String,
+    ): Result<io.element.android.features.beeperbridge.api.ContactDossier> {
+        return dossierToReturn
     }
 
     override fun getSummaryStateFlow(roomId: String): StateFlow<AiSummaryState> {

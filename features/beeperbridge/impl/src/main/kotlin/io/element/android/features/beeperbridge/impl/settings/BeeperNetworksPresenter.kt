@@ -16,6 +16,7 @@ import dev.zacsweers.metro.Inject
 import io.element.android.features.beeperbridge.api.BeeperLabelsRepository
 import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.libraries.architecture.Presenter
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 
 class BeeperNetworksPresenter @Inject constructor(
@@ -23,7 +24,7 @@ class BeeperNetworksPresenter @Inject constructor(
 ) : Presenter<BeeperNetworksState> {
     @Composable
     override fun present(): BeeperNetworksState {
-        val networks = remember { BeeperNetwork.entries.toList() }
+        val networks = remember { BeeperNetwork.entries.toImmutableList() }
         val showSpacesTab by beeperLabelsRepository.isSpacesTabVisibleFlow().collectAsState(initial = false)
         val coroutineScope = rememberCoroutineScope()
 

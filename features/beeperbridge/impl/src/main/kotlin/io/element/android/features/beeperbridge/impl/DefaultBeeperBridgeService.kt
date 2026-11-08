@@ -117,6 +117,10 @@ class DefaultBeeperBridgeService @Inject constructor(
         return null
     }
 
+    override fun setRoomData(roomId: String, data: BeeperRoomData) {
+        cache[roomId] = data
+    }
+
     override fun getNetworkForRoom(roomId: String): BeeperNetwork? {
         val cached = cache[roomId]?.network
         if (cached != null && cached != BeeperNetwork.UNKNOWN) {
