@@ -340,7 +340,13 @@ private fun HomeScaffold(
                     when (state.currentHomeNavigationBarItem) {
                         HomeNavigationBarItem.Chats -> {
                             HomeFloatingActionButton(
-                                onClick = { roomListState.eventSink(RoomListEvent.ToggleSearchResults) },
+                                onClick = {
+                                    if (roomListState.globalSearchState.isEnabled) {
+                                        roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+                                    } else {
+                                        roomListState.eventSink(RoomListEvent.ToggleSearchResults)
+                                    }
+                                },
                                 contentDescription = CommonStrings.action_search,
                                 icon = CompoundIcons.Search(),
                             )

@@ -251,6 +251,14 @@ private fun RowScope.RoomListMenuItems(
     spaceFiltersState: SpaceFiltersState,
 ) {
     IconButton(
+        onClick = onToggleSearch,
+    ) {
+        Icon(
+            imageVector = CompoundIcons.Search(),
+            contentDescription = stringResource(CommonStrings.action_search),
+        )
+    }
+    IconButton(
         onClick = onSyncClick,
         enabled = !isSyncing,
     ) {

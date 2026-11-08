@@ -36,6 +36,7 @@ import io.element.android.features.home.impl.datasource.RoomListDataSource
 import io.element.android.features.home.impl.filters.RoomListFiltersState
 import io.element.android.features.home.impl.filters.into
 import io.element.android.features.home.impl.model.RoomListRoomSummary
+import io.element.android.features.home.impl.search.GlobalSearchEvent
 import io.element.android.features.home.impl.search.GlobalSearchState
 import io.element.android.features.home.impl.search.RoomListSearchEvent
 import io.element.android.features.home.impl.search.RoomListSearchState
@@ -165,7 +166,13 @@ class RoomListPresenter(
                 RoomListEvent.DismissSwipeAvatarBanner -> coroutineScope.launch {
                     announcementService.onAnnouncementDismissed(Announcement.SwipeAvatarToSwitchAccount)
                 }
-                RoomListEvent.ToggleSearchResults -> searchState.eventSink(RoomListSearchEvent.ToggleSearchVisibility)
+                RoomListEvent.ToggleSearchResults -> {
+                    if (globalSearchState.isEnabled) {
+                        globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+                    } else {
+                        searchState.eventSink(RoomListSearchEvent.ToggleSearchVisibility)
+                    }
+                }
                 is RoomListEvent.ShowContextMenu -> {
                     coroutineScope.showContextMenu(event, contextMenu)
                 }
