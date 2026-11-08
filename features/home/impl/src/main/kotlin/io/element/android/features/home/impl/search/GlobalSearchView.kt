@@ -213,7 +213,6 @@ private fun GlobalSearchContent(
                     } else {
                         startSearching()
                     }
-                    state.results.isLoading() -> loadingResults()
                     results?.isEmpty() == true -> emptySearchResults(
                         query = state.queryState.text.toString(),
                         onClickLearnMore = onClickLearnMore,
@@ -234,7 +233,6 @@ private fun GlobalSearchContent(
                         },
                         onDialClick = { phone -> state.eventSink(GlobalSearchEvent.DialContactPhone(phone)) },
                         onWhatsAppClick = { phone -> state.eventSink(GlobalSearchEvent.OpenContactWhatsApp(phone)) },
-                    )
                     )
                     else -> searchResultItems(
                         results = results,
@@ -695,7 +693,7 @@ private fun LazyListScope.roomListResults(
         item {
             Text(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-                text = stringResource(R.string.search_section_chats),
+                text = stringResource(CommonStrings.search_section_chats),
                 style = ElementTheme.typography.fontBodyLgMedium,
                 color = ElementTheme.colors.textPrimary,
             )

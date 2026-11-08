@@ -119,6 +119,7 @@
 
     <!-- Global Search & Enriched Contacts -->
     <string name="search_section_contacts">Contactos</string>
+    <string name="search_section_chats">Chats</string>
     <string name="screen_room_details_dossier_postal_address">Dirección</string>
     <string name="screen_room_details_dossier_email">Correo electrónico</string>
     <string name="screen_room_details_dossier_action_open_map">Ver en mapa</string>

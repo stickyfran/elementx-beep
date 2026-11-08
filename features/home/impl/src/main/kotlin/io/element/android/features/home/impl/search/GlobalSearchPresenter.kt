@@ -297,7 +297,6 @@ class GlobalSearchPresenter(
                 is GlobalSearchEvent.ToggleLearnMoreBottomSheet -> {
                     showLearnMoreBottomSheet = event.show
                 }
-                }
             }
         }
 

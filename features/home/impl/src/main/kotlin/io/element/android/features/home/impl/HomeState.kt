@@ -36,7 +36,6 @@ data class HomeState(
     val homeSpacesState: HomeSpacesState,
     val snackbarMessage: SnackbarMessage?,
     val canReportBug: Boolean,
-    val directLogoutState: DirectLogoutState,
     val beeperSyncState: io.element.android.features.beeperbridge.api.BeeperSyncState = io.element.android.features.beeperbridge.api.BeeperSyncState.Idle,
     val showMultiAccountAnnouncement: Boolean,
     val totalUnreadCount: Long,
