@@ -37,4 +37,5 @@ sealed interface NotificationSettingsEvent {
     data object ShowGroupCooldownDialog : NotificationSettingsEvent
     data object DismissGroupCooldownDialog : NotificationSettingsEvent
     data class SetGroupNotificationCooldownMinutes(val minutes: Int) : NotificationSettingsEvent
+    data class ToggleShowAllActivityInRoomList(val newValue: Boolean) : NotificationSettingsEvent
 }

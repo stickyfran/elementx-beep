@@ -38,6 +38,7 @@ enum class TimelineItemAction(
     Unpin(CommonStrings.action_unpin, CompoundDrawables.ic_compound_unpin),
     AddToStickers(CommonStrings.action_add_to_stickers, CompoundDrawables.ic_compound_favourite),
 
-    // Note: this action is not used in UI for now
+    // Note: these actions are not used in UI for now
     RetrySending(CommonStrings.action_retry, CompoundDrawables.ic_compound_send_solid),
+    AbortSending(CommonStrings.action_cancel, CompoundDrawables.ic_compound_send_solid),
 }

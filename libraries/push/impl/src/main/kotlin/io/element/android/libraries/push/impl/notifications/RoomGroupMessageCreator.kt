@@ -42,6 +42,7 @@ class DefaultRoomGroupMessageCreator(
     private val stringProvider: StringProvider,
     private val notificationCreator: NotificationCreator,
     private val notificationCooldownEngine: io.element.android.libraries.push.api.notifications.NotificationCooldownEngine,
+    private val roomSharedWithOtherAccountChecker: RoomSharedWithOtherAccountChecker,
 ) : RoomGroupMessageCreator {
     override suspend fun createRoomMessage(
         notificationAccountParams: NotificationAccountParams,
@@ -66,12 +67,13 @@ class DefaultRoomGroupMessageCreator(
         val lastMessageTimestamp = events.last().timestamp
         val smartReplyErrors = events.filter { it.isSmartReplyError() }
         val roomIsDm = !roomIsGroup
+        val sessionId = notificationAccountParams.user.userId
         val requestedBing = events.any { it.noisy }
         val shouldBing = notificationCooldownEngine.shouldAlertForRoom(roomId, roomIsDm, requestedBing)
         return notificationCreator.createMessagesListNotification(
             notificationAccountParams = notificationAccountParams,
             roomInfo = RoomEventGroupInfo(
-                sessionId = notificationAccountParams.user.userId,
+                sessionId = sessionId,
                 roomId = roomId,
                 roomDisplayName = roomName,
                 isDm = roomIsDm,
@@ -79,6 +81,7 @@ class DefaultRoomGroupMessageCreator(
                 shouldBing = shouldBing,
                 customSound = events.last().soundName,
                 isUpdated = events.last().let { it.isUpdated || it.outGoingMessage },
+                showSessionId = roomSharedWithOtherAccountChecker.isJoinedByOtherAccount(sessionId, roomId),
             ),
             threadId = threadId,
             largeIcon = largeBitmap,

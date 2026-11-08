@@ -19,23 +19,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
+import io.element.android.features.announcement.api.Announcement
+import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.home.impl.roomlist.RoomListState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
-import io.element.android.features.logout.api.direct.DirectLogoutState
 import io.element.android.features.rageshake.api.RageshakeFeatureAvailability
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
 import io.element.android.libraries.designsystem.utils.snackbar.collectSnackbarMessageAsState
+import io.element.android.libraries.di.annotations.AppCoroutineScope
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.indicator.api.IndicatorService
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.sync.SyncService
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 @Inject
@@ -46,20 +52,24 @@ class HomePresenter(
     private val indicatorService: IndicatorService,
     private val roomListPresenter: Presenter<RoomListState>,
     private val homeSpacesPresenter: Presenter<HomeSpacesState>,
-    private val logoutPresenter: Presenter<DirectLogoutState>,
     private val rageshakeFeatureAvailability: RageshakeFeatureAvailability,
     private val sessionStore: SessionStore,
     private val virtualSpacesProvider: io.element.android.features.beeperbridge.api.spaces.VirtualSpacesProvider,
     private val beeperLabelsRepository: io.element.android.features.beeperbridge.api.BeeperLabelsRepository,
     private val beeperSyncService: io.element.android.features.beeperbridge.api.BeeperSyncService,
     private val roomListDataSource: io.element.android.features.home.impl.datasource.RoomListDataSource? = null,
+    private val announcementService: AnnouncementService,
+    private val featureFlagService: FeatureFlagService,
+    @AppCoroutineScope
+    private val appCoroutineScope: CoroutineScope,
 ) : Presenter<HomeState> {
     private val currentUserWithNeighborsBuilder = CurrentUserWithNeighborsBuilder()
 
     @Composable
     override fun present(): HomeState {
-        val coroutineState = rememberCoroutineScope()
+        val coroutineScope = rememberCoroutineScope()
         val matrixUser by client.userProfile.collectAsState()
+        val totalUnreadCount by client.totalUnreadCountFlow.collectAsState()
         val currentUserAndNeighbors by remember {
             combine(
                 client.userProfile,
@@ -69,6 +79,30 @@ class HomePresenter(
         }.collectAsState(initial = persistentListOf(matrixUser))
         val isOnline by syncService.isOnline.collectAsState()
         val canReportBug by remember { rageshakeFeatureAvailability.isAvailable() }.collectAsState(false)
+        val showMultiAccountAnnouncement by remember {
+            combine(
+                announcementService.announcementsToShowFlow(),
+                featureFlagService.isFeatureEnabledFlow(FeatureFlags.MultiAccount),
+                sessionStore.sessionsFlow(),
+            ) { announcements, isMultiAccountEnabled, sessions ->
+                // Do not announce the feature to users who already have several accounts
+                isMultiAccountEnabled && sessions.size == 1 && announcements.contains(Announcement.MultiAccount)
+            }
+        }.collectAsState(false)
+        LaunchedEffect(Unit) {
+            // The user already uses several accounts, so the feature does not need to be announced anymore,
+            // even if they later remove accounts.
+            combine(
+                announcementService.announcementsToShowFlow(),
+                sessionStore.sessionsFlow(),
+            ) { announcements, sessions ->
+                announcements.contains(Announcement.MultiAccount) && sessions.size > 1
+            }
+                .filter { it }
+                .collect {
+                    announcementService.onAnnouncementDismissed(Announcement.MultiAccount)
+                }
+        }
         val roomListState = roomListPresenter.present()
         val homeSpacesState = homeSpacesPresenter.present()
         var currentHomeNavigationBarItemOrdinal by rememberSaveable { mutableIntStateOf(HomeNavigationBarItem.Chats.ordinal) }
@@ -90,7 +124,6 @@ class HomePresenter(
         }
         // Avatar indicator
         val showAvatarIndicator by indicatorService.showRoomListTopBarIndicator()
-        val directLogoutState = logoutPresenter.present()
 
         fun handleEvent(event: HomeEvent) {
             when (event) {
@@ -104,13 +137,20 @@ class HomePresenter(
                         currentHomeNavigationBarItemOrdinal = HomeNavigationBarItem.Chats.ordinal
                     }
                 }
-                is HomeEvent.SetShowSpacesTab -> coroutineState.launch {
+                is HomeEvent.SetShowSpacesTab -> coroutineScope.launch {
                     beeperLabelsRepository.setSpacesTabVisible(event.show)
                 }
-                is HomeEvent.SwitchToAccount -> coroutineState.launch {
+                is HomeEvent.SwitchToAccount -> coroutineScope.launch {
                     sessionStore.setLatestSession(event.sessionId.value)
                 }
-                HomeEvent.TriggerSmartSync -> coroutineState.launch {
+                // The user is switching account, which destroys this presenter, so use the app scope to not be cancelled.
+                HomeEvent.DismissSwipeAvatarAnnouncement -> appCoroutineScope.launch {
+                    announcementService.onAnnouncementDismissed(Announcement.SwipeAvatarToSwitchAccount)
+                }
+                HomeEvent.DismissMultiAccountAnnouncement -> coroutineScope.launch {
+                    announcementService.onAnnouncementDismissed(Announcement.MultiAccount)
+                }
+                HomeEvent.TriggerSmartSync -> coroutineScope.launch {
                     val result = beeperSyncService.syncAll(backfillDays = 60)
                     roomListDataSource?.loadAllRooms()
                     result.onSuccess {
@@ -123,12 +163,12 @@ class HomePresenter(
                         )
                     }
                 }
-                is HomeEvent.UpdateLabelContacts -> coroutineState.launch {
+                is HomeEvent.UpdateLabelContacts -> coroutineScope.launch {
                     val labels = beeperLabelsRepository.getLabels()
                     val label = labels.find { it.id == event.labelId } ?: return@launch
                     beeperLabelsRepository.saveLabel(label.copy(roomIds = event.roomIds))
                 }
-                is HomeEvent.DeleteLabel -> coroutineState.launch {
+                is HomeEvent.DeleteLabel -> coroutineScope.launch {
                     beeperLabelsRepository.deleteLabel(event.labelId)
                     virtualSpacesProvider.selectSpace(io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.AllChats)
                 }
@@ -164,6 +204,8 @@ class HomePresenter(
             canReportBug = canReportBug,
             directLogoutState = directLogoutState,
             beeperSyncState = beeperSyncState,
+            showMultiAccountAnnouncement = showMultiAccountAnnouncement,
+            totalUnreadCount = totalUnreadCount,
             eventSink = ::handleEvent,
         )
     }
