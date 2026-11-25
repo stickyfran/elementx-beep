@@ -55,6 +55,9 @@ import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatch
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.emoji.api.picker.EmojiPickerPresenter
+import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
+import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
@@ -162,6 +165,9 @@ class MessageComposerPresenter(
     private val matrixMediaLoader: MatrixMediaLoader,
     private val beeperBridgeService: BeeperBridgeService,
     private val dispatchers: CoroutineDispatchers,
+    emojiPickerPresenterFactory: EmojiPickerPresenter.Factory,
+    getRecentEmojis: GetRecentEmojis,
+    private val addRecentEmoji: AddRecentEmoji,
 ) : Presenter<MessageComposerState> {
     @AssistedFactory
     interface Factory {
@@ -176,6 +182,7 @@ class MessageComposerPresenter(
     private val mediaSender = mediaSenderFactory.create(timelineMode = timelineController.mainTimelineMode())
 
     private val cameraPermissionPresenter = permissionsPresenterFactory.create(Manifest.permission.CAMERA)
+    private val emojiPickerPresenter = emojiPickerPresenterFactory.create(getRecentEmojis)
     private var pendingEvent: MessageComposerEvent? = null
     private val suggestionSearchTrigger = MutableStateFlow<Suggestion?>(null)
 
@@ -235,6 +242,14 @@ class MessageComposerPresenter(
         val stickers by remember {
             beeperStickersRepository.getStickersFlow()
         }.collectAsState(initial = persistentListOf())
+        var showEmojiPicker: Boolean by remember { mutableStateOf(false) }
+        // The picker presenter is composed only while the picker is visible, so recent emojis reload each time it opens.
+        val emojiPickerState = if (showEmojiPicker) {
+            val pickerState = emojiPickerPresenter.present()
+            if (pickerState.isReady) ComposerEmojiPickerState.Shown(pickerState) else ComposerEmojiPickerState.Loading
+        } else {
+            ComposerEmojiPickerState.Hidden
+        }
 
         val sendTypingNotifications by remember {
             sessionPreferencesStore.isSendTypingNotificationsEnabled()
@@ -407,6 +422,15 @@ class MessageComposerPresenter(
                     }
                     room.sendRaw("m.sticker", stickerObj.toString())
                 }
+                MessageComposerEvent.OpenEmojiPicker -> showEmojiPicker = true
+                MessageComposerEvent.DismissEmojiPicker -> showEmojiPicker = false
+                MessageComposerEvent.DeleteBackward -> markdownTextEditorState.deleteBackward()
+                is MessageComposerEvent.InsertEmoji -> {
+                    markdownTextEditorState.insertText(event.emoji)
+                    sessionCoroutineScope.launch(dispatchers.io) {
+                        addRecentEmoji(event.emoji).onFailure { Timber.e(it, "Failed to save recent emoji") }
+                    }
+                }
                 MessageComposerEvent.PickAttachmentSource.FromGallery -> localCoroutineScope.launch {
                     showAttachmentSourcePicker = false
                     if (isSendGalleryMessagesEnabled) {
@@ -451,6 +475,8 @@ class MessageComposerPresenter(
                 }
                 is MessageComposerEvent.ToggleTextFormatting -> {
                     showAttachmentSourcePicker = false
+                    // The emoji picker is available only alongside the markdown editor.
+                    showEmojiPicker = false
                     localCoroutineScope.toggleTextFormatting(event.enabled, markdownTextEditorState, richTextEditorState)
                 }
                 is MessageComposerEvent.Error -> {
@@ -548,6 +574,7 @@ class MessageComposerPresenter(
             showStickerPicker = showStickerPicker,
             stickers = stickers.toImmutableList(),
             canShowQuickCamera = isQuickCameraEnabled,
+            emojiPickerState = emojiPickerState,
             showTextFormatting = showTextFormatting,
             canShareLocation = canShareLocation,
             suggestions = suggestions.toImmutableList(),
