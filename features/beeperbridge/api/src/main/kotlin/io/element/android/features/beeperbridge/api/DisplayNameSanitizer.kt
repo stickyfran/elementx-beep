@@ -14,6 +14,20 @@ object DisplayNameSanitizer {
         RegexOption.IGNORE_CASE
     )
     private val hasLettersRegex = Regex("""\p{L}""")
+    private val knownNetworks = setOf(
+        "whatsapp", "instagram", "telegram", "signal", "discord",
+        "facebook", "messenger", "slack", "google chat", "google messages",
+        "twitter", "x", "sms", "imessage", "android sms", "matrix"
+    )
+
+    /**
+     * Checks if the given string represents only a network name or network tag (e.g. "WhatsApp", "(Instagram)").
+     */
+    fun isNetworkIndicator(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val clean = raw.trim().removeSurrounding("(", ")").trim().lowercase()
+        return knownNetworks.contains(clean)
+    }
 
     /**
      * Sanitizes display names by removing trailing phone numbers or network tags (e.g. "Name (+549...)" -> "Name", "Name (WhatsApp)" -> "Name"),
@@ -22,19 +36,22 @@ object DisplayNameSanitizer {
     fun sanitize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val trimmed = raw.trim()
+        if (isNetworkIndicator(trimmed)) return ""
         if (!trimmed.contains('(') && !trimmed.contains('+')) {
             return trimmed
         }
         var current = trimmed
-        for (i in 0 until 2) {
+        for (i in 0 until 3) {
             val prev = current
             current = current.replace(networkSuffixRegex, "").trim()
-            current = current.replace(phoneSuffixRegex, "").trim()
+            val afterPhone = current.replace(phoneSuffixRegex, "").trim()
+            if (afterPhone.isNotEmpty() && hasLettersRegex.containsMatchIn(afterPhone)) {
+                current = afterPhone
+            }
             if (current == prev) break
         }
-        if (current.isNotEmpty() && hasLettersRegex.containsMatchIn(current)) {
-            return current.replace("++", "+")
-        }
-        return trimmed.replace("++", "+")
+        if (isNetworkIndicator(current)) return ""
+        if (current.isEmpty()) return ""
+        return current.replace("++", "+")
     }
 }

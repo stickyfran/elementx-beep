@@ -28,11 +28,11 @@ Tailscale se encuentra instalado a nivel de host en el VPS y actúa como un **pu
 - **Instancia Servidor (VPS):**
   - IP Tailscale: `100.120.217.59` (`instance-20260917-0930`)
   - Sistema: Linux
-- **Nodo de Salida Residencial (Exit Node):**
-  - Nombre: `pb-tv`
-  - IP Tailscale: `100.88.209.125`
-  - IP Pública Residencial: `190.173.75.203` (Argentina)
-  - Estado: Activo como Exit Node (`active; exit node; direct`)
+- **Nodo de Salida Residencial (Exit Node Actual):**
+  - Nombre: `pb-tv-1` (reemplazó al nodo anterior `pb-tv` `100.88.209.125`)
+  - IP Tailscale: `100.104.188.28`
+  - IP Pública Residencial: `186.56.196.41` (Argentina)
+  - Estado: Activo como Exit Node (`--exit-node=100.104.188.28 --exit-node-allow-lan-access=true`)
 
 ### B. Servicios de Proxy Residencial de Tailscale en el VPS
 El daemon de Tailscale se ejecuta en el host mediante `/etc/default/tailscaled`:
@@ -52,18 +52,19 @@ Los servicios están conectados en la red tipo bridge llamada `matrix-net`:
 - **Gateway:** `172.18.0.1`
 - **Mapeo de IPs y Contenedores habituales:**
 
-| IP Interna | Contenedor | Función |
-| :--- | :--- | :--- |
-| `172.18.0.2` | `matrix-postgres` | Base de datos PostgreSQL 16 |
-| `172.18.0.3` | `matrix-synapse` | Servidor Homeserver de Matrix |
-| `172.18.0.4` | `matrix-sliding-sync` | Proxy de Sliding Sync para Element X |
-| `172.18.0.5` | `matrix-mautrix-whatsapp` | Bridge de WhatsApp |
-| `172.18.0.6` | `matrix-mautrix-meta` | Bridge de Instagram / Messenger |
-| `172.18.0.7` | `matrix-caddy` | Reverse proxy web y certificados TLS |
-| `172.18.0.8` | `matrix-ntfy` | Servidor de notificaciones push |
-| `172.18.0.9` | `matrix-radicale` | Servidor CalDAV/CardDAV |
-| `172.18.0.11` | `matrix-gemini-bot` | Bot de IA Gemini |
-| *(Detenido)* | `matrix-instagram-stories` | Captura de historias de Instagram |
+| Contenedor | Función |
+| :--- | :--- |
+| `matrix-tuwunel` | Servidor Homeserver Matrix en Rust (`tuwunel 2.0.0`, RocksDB + Sliding Sync MSC4186 nativo) |
+| `matrix-postgres` | Base de datos PostgreSQL 16 (`mautrix_wa`, `mautrix_meta`, y backup frío `synapse`/`syncv3`) |
+| `matrix-mautrix-whatsapp` | Bridge de WhatsApp |
+| `matrix-mautrix-meta` | Bridge de Instagram / Messenger |
+| `matrix-caddy` | Reverse proxy web y certificados TLS |
+| `matrix-ntfy` | Servidor de notificaciones push |
+| `matrix-radicale` | Servidor CalDAV/CardDAV (WebDAV de contactos unificados) |
+| `matrix-gemini-bot` | Bot de IA Gemini |
+| `matrix-deepseek-bot` | Bot de IA DeepSeek |
+| *(Legacy detenido / backup frío)* | `matrix-synapse` y `matrix-sliding-sync` (`profiles: ["legacy"]` en `docker-compose.yml`) |
+| *(Detenido)* | `matrix-instagram-stories` (Captura de historias de Instagram) |
 
 ---
 
@@ -75,12 +76,12 @@ Para asegurar máximo rendimiento y evitar saturación innecesaria del túnel Ta
    - Consultas y subida de archivos a Google (`gemini-web-api` en el bot de Gemini).
    - Consultas GraphQL, llamadas de API y descargas de CDN de Instagram (`mautrix-meta` e `instagram-stories`).
 2. **Tráfico Interno que NUNCA debe usar el Proxy (`NO_PROXY`):**
-   - Conexiones a Matrix Synapse (`http://synapse:8008`).
+   - Conexiones a Matrix Tuwunel (`http://tuwunel:8008` / alias `synapse:8008`).
    - Conexiones a PostgreSQL (`postgres:5432`).
    - Consultas locales entre contenedores (`matrix-net`).
    - Configuración en contenedores:
      ```yaml
-     NO_PROXY: localhost,127.0.0.1,synapse,postgres,mautrix-meta,matrix-net
+     NO_PROXY: localhost,127.0.0.1,tuwunel,synapse,postgres,mautrix-meta,matrix-net
      ```
 
 ---

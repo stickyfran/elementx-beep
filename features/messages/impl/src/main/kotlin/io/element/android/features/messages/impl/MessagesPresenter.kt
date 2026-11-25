@@ -264,6 +264,9 @@ class MessagesPresenter(
 
         val redactEventAction = remember { mutableStateOf<AsyncAction<Unit>>(AsyncAction.Uninitialized) }
 
+        val areAnimationsEnabled by featureFlagService.isFeatureEnabledFlow(FeatureFlags.StickerAndCameraAnimations)
+            .collectAsState(initial = true)
+
         fun handleEvent(event: MessagesEvent) {
             when (event) {
                 is MessagesEvent.HandleAction -> {
@@ -380,6 +383,7 @@ class MessagesPresenter(
                 hasUnreadThreads = false,
             ),
             showLiveLocationShareBanner = isCurrentlySharingLiveLocationInRoom && timelineState.timelineMode !is Timeline.Mode.Thread,
+            areAnimationsEnabled = areAnimationsEnabled,
             redactEventAction = redactEventAction.value,
             eventSink = ::handleEvent,
         )

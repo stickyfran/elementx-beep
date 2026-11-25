@@ -48,7 +48,9 @@ import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.features.beeperbridge.api.DisplayNameSanitizer
 import io.element.android.libraries.designsystem.components.SimpleModalBottomSheet
 import io.element.android.libraries.designsystem.components.avatar.Avatar
+import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
+import io.element.android.libraries.designsystem.components.avatar.getAvatarShape
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Icon
@@ -142,7 +144,7 @@ fun MergedContactSwitcher(
                                 Box(
                                     modifier = Modifier
                                         .size(22.dp)
-                                        .clip(CircleShape)
+                                        .clip(getAvatarShape(AvatarSize.TimelineRoom))
                                         .background(Color(colorHex).copy(alpha = 0.85f))
                                         .align(Alignment.Center),
                                     contentAlignment = Alignment.Center,
@@ -196,7 +198,8 @@ fun MergedContactSwitcher(
 
                         Spacer(modifier = Modifier.width(5.dp))
 
-                        val rawName = channel.displayName ?: network.displayName
+                        val rawName = channel.displayName?.takeIf { !DisplayNameSanitizer.isNetworkIndicator(it) }
+                            ?: network.displayName
                         val sanitizedName = DisplayNameSanitizer.sanitize(rawName).ifEmpty { rawName }
                         Text(
                             text = sanitizedName,

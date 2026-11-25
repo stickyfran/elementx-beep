@@ -29,6 +29,7 @@ interface BeeperContactResolver {
     suspend fun resolveContact(name: String? = null, phone: String? = null): AndroidContactInfo?
     fun resolveContactCached(name: String? = null, phone: String? = null): AndroidContactInfo? = null
     suspend fun searchContacts(query: String, limit: Int = 5): List<AndroidContactInfo> = emptyList()
+    fun updateContact(contactId: Long, newName: String? = null, newPhone: String? = null): Boolean = false
     val contactsVersion: StateFlow<Long> get() = MutableStateFlow(0L)
     fun invalidateCache() {}
 

@@ -12,7 +12,9 @@ import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,6 +121,8 @@ fun TextComposer(
     onResetComposerMode: () -> Unit,
     onAddAttachment: () -> Unit,
     onStickersClick: (() -> Unit)? = null,
+    onQuickCameraClick: (() -> Unit)? = null,
+    onQuickGalleryClick: (() -> Unit)? = null,
     onDismissTextFormatting: () -> Unit,
     onVoiceRecorderEvent: (VoiceMessageRecorderEvent) -> Unit,
     onVoicePlayerEvent: (VoiceMessagePlayerEvent) -> Unit,
@@ -407,12 +411,15 @@ fun TextComposer(
             composerMode = composerMode,
             voiceMessageState = voiceMessageState,
             isRoomEncrypted = state.isRoomEncrypted,
+            canSendTextMessage = canSendTextMessage,
             modifier = layoutModifier,
             textInput = textInput,
             endButtonParams = endButtonParams,
             voiceRecording = voiceRecording,
             onAddAttachment = onAddAttachment,
             onStickersClick = onStickersClick,
+            onQuickCameraClick = onQuickCameraClick,
+            onQuickGalleryClick = onQuickGalleryClick,
             onDeleteVoiceMessage = onDeleteVoiceMessage,
             onVoiceRecorderEvent = onVoiceRecorderEvent,
             onResetComposerMode = onResetComposerMode,
@@ -454,16 +461,20 @@ private data class EndButtonParams(
     val endButtonContent: @Composable () -> Unit,
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StandardLayout(
     composerMode: MessageComposerMode,
     voiceMessageState: VoiceMessageState,
     isRoomEncrypted: Boolean?,
+    canSendTextMessage: Boolean = false,
     textInput: @Composable () -> Unit,
     voiceRecording: @Composable () -> Unit,
     endButtonParams: EndButtonParams,
     onAddAttachment: () -> Unit,
     onStickersClick: (() -> Unit)? = null,
+    onQuickCameraClick: (() -> Unit)? = null,
+    onQuickGalleryClick: (() -> Unit)? = null,
     onDeleteVoiceMessage: () -> Unit,
     onVoiceRecorderEvent: (VoiceMessageRecorderEvent) -> Unit,
     onResetComposerMode: () -> Unit,
@@ -566,6 +577,33 @@ private fun StandardLayout(
                     movableVoiceRecording()
                 }
             }
+            if (voiceMessageState is VoiceMessageState.Idle && !canSendTextMessage && onQuickCameraClick != null) {
+                val haptic = LocalHapticFeedback.current
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 5.dp, top = 5.dp, end = 0.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .combinedClickable(
+                            onClick = onQuickCameraClick,
+                            onLongClick = onQuickGalleryClick?.let { galleryAction ->
+                                {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    galleryAction()
+                                }
+                            }
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = CompoundIcons.TakePhoto(),
+                        contentDescription = "Cámara y Galería",
+                        tint = ElementTheme.colors.iconPrimary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+
             // To avoid loosing keyboard focus, the IconButton has to be defined here and has to be always enabled.
             val endButtonContentDescription = stringResource(endButtonParams.endButtonContentDescriptionResId)
             IconButton(

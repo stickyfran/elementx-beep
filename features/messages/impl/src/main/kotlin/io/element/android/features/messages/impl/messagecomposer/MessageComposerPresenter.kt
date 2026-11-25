@@ -206,6 +206,9 @@ class MessageComposerPresenter(
         val isSendGalleryMessagesEnabled by featureFlagService.isFeatureEnabledFlow(FeatureFlags.SendGalleryMessages)
             .collectAsState(initial = false)
 
+        val isQuickCameraEnabled by featureFlagService.isFeatureEnabledFlow(FeatureFlags.QuickCameraGalleryButton)
+            .collectAsState(initial = true)
+
         val galleryMediaPicker = mediaPickerProvider.registerGalleryPicker { uri, mimeType ->
             localCoroutineScope.handlePickedMedia(uri, mimeType)
         }
@@ -544,6 +547,7 @@ class MessageComposerPresenter(
             showAttachmentSourcePicker = showAttachmentSourcePicker,
             showStickerPicker = showStickerPicker,
             stickers = stickers.toImmutableList(),
+            canShowQuickCamera = isQuickCameraEnabled,
             showTextFormatting = showTextFormatting,
             canShareLocation = canShareLocation,
             suggestions = suggestions.toImmutableList(),

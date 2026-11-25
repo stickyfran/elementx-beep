@@ -145,7 +145,14 @@ class AndroidMediaPreProcessor(
 
     private fun MediaUploadInfo.postProcess(uri: Uri): MediaUploadInfo {
         Timber.d("Finished processing, post-processing ${uri.path.orEmpty().hash()}")
-        val name = context.getFileName(uri) ?: return this
+        val rawName = context.getFileName(uri) ?: return this
+        val name = if (this is MediaUploadInfo.Image && this.imageInfo.mimetype == MimeTypes.Jpeg &&
+            (rawName.endsWith(".heic", ignoreCase = true) || rawName.endsWith(".heif", ignoreCase = true))
+        ) {
+            rawName.substringBeforeLast(".") + ".jpg"
+        } else {
+            rawName
+        }
         val renamedFile = File(context.cacheDir, name).also {
             file.safeRenameTo(it)
         }
@@ -158,21 +165,33 @@ class AndroidMediaPreProcessor(
         }
     }
 
+    private fun isHeicOrHeif(uri: Uri, mimeType: String): Boolean {
+        val lowerMime = mimeType.lowercase()
+        if (lowerMime.contains("heic") || lowerMime.contains("heif")) return true
+        val path = uri.path?.lowercase().orEmpty()
+        val name = context.getFileName(uri)?.lowercase().orEmpty()
+        return path.endsWith(".heic") || path.endsWith(".heif") || name.endsWith(".heic") || name.endsWith(".heif")
+    }
+
     /**
      * The declared mime type can be broader than the image actually is - a wildcard from a share intent, or a mislabelled file - and the encoder is picked
      * from it. Re-encoding a transparent image as JPEG flattens its alpha channel to black, so resolve the real format from the image header first.
      */
     private fun resolveImageMimeType(uri: Uri, declaredMimeType: String): String {
+        if (isHeicOrHeif(uri, declaredMimeType)) return MimeTypes.Jpeg
         if (declaredMimeType == MimeTypes.Png || declaredMimeType == MimeTypes.Jpeg) return declaredMimeType
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         tryOrNull {
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         }
-        return options.outMimeType ?: declaredMimeType
+        val outMime = options.outMimeType ?: declaredMimeType
+        return if (isHeicOrHeif(uri, outMime)) MimeTypes.Jpeg else outMime
     }
 
     private suspend fun processImage(uri: Uri, mimeType: String, shouldBeCompressed: Boolean): MediaUploadInfo {
         Timber.d("Processing image ${uri.path.orEmpty().hash()}")
+        val isHeic = isHeicOrHeif(uri, mimeType)
+        val effectiveMimeType = if (isHeic) MimeTypes.Jpeg else mimeType
 
         suspend fun processImageWithCompression(): MediaUploadInfo {
             // Read the orientation metadata from its own stream. Trying to reuse this stream for compression will fail.
@@ -184,15 +203,15 @@ class AndroidMediaPreProcessor(
             val compressionResult = imageCompressor.compressToTmpFile(
                 inputStreamProvider = { contentResolver.openInputStream(uri)!! },
                 resizeMode = ResizeMode.Approximate(IMAGE_SCALE_REF_SIZE, IMAGE_SCALE_REF_SIZE),
-                mimeType = mimeType,
+                mimeType = effectiveMimeType,
                 orientation = orientation,
             ).getOrThrow()
             val thumbnailResult = thumbnailFactory.createImageThumbnail(
                 file = compressionResult.file,
-                mimeType = mimeType,
+                mimeType = effectiveMimeType,
             )
             val imageInfo = compressionResult.toImageInfo(
-                mimeType = mimeType,
+                mimeType = effectiveMimeType,
                 thumbnailResult = thumbnailResult
             )
             removeSensitiveImageMetadata(compressionResult.file)
@@ -204,6 +223,35 @@ class AndroidMediaPreProcessor(
         }
 
         suspend fun processImageWithoutCompression(): MediaUploadInfo {
+            if (isHeic) {
+                // HEIC/HEIF is transcoded to high-grade JPEG for full bridge compatibility (Instagram, WhatsApp)
+                val orientation = contentResolver.openInputStream(uri).use { input ->
+                    val exifInterface = input?.let { ExifInterface(it) }
+                    exifInterface?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
+                } ?: ExifInterface.ORIENTATION_UNDEFINED
+                val compressionResult = imageCompressor.compressToTmpFile(
+                    inputStreamProvider = { contentResolver.openInputStream(uri)!! },
+                    resizeMode = ResizeMode.None,
+                    mimeType = MimeTypes.Jpeg,
+                    orientation = orientation,
+                    desiredQuality = 95,
+                ).getOrThrow()
+                val thumbnailResult = thumbnailFactory.createImageThumbnail(
+                    file = compressionResult.file,
+                    mimeType = MimeTypes.Jpeg,
+                )
+                val imageInfo = compressionResult.toImageInfo(
+                    mimeType = MimeTypes.Jpeg,
+                    thumbnailResult = thumbnailResult
+                )
+                removeSensitiveImageMetadata(compressionResult.file)
+                return MediaUploadInfo.Image(
+                    file = compressionResult.file,
+                    imageInfo = imageInfo,
+                    thumbnailFile = thumbnailResult?.file
+                )
+            }
+
             val file = copyToTmpFile(uri)
             val thumbnailResult = thumbnailFactory.createImageThumbnail(
                 file = file,

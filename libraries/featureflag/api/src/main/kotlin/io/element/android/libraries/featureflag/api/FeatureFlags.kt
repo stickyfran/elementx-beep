@@ -184,7 +184,39 @@ enum class FeatureFlags(
             "Note this may result in duplicate notifications if you have multiple accounts signed in on the same device, it should only be used for testing.",
         defaultValue = { false },
         isFinished = false,
-    )
+    ),
+    QuickCameraGalleryButton(
+        key = "feature.quick_camera_gallery_button",
+        title = "Botón rápido de Cámara + Galería",
+        description = "Muestra un botón a la izquierda del micrófono para tomar fotos o elegir rápido de la galería.",
+        defaultValue = { true },
+        isFinished = false,
+        isInLabs = true,
+    ),
+    StartInUnreadFilter(
+        key = "feature.start_in_unread_filter",
+        title = "Iniciar en No leídos",
+        description = "Abre automáticamente la lista de chats filtrando los no leídos al arrancar la app.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
+    SquircleAvatars(
+        key = "feature.squircle_avatars",
+        title = "Avatares Squircle",
+        description = "Usa esquinas redondeadas continuas (squircle) para los avatares en todas las pantallas y menús.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
+    StickerAndCameraAnimations(
+        key = "feature.sticker_camera_animations",
+        title = "Animaciones de stickers y cámara",
+        description = "Habilita animaciones interactivas al guardar stickers y capturar fotos.",
+        defaultValue = { true },
+        isFinished = false,
+        isInLabs = true,
+    ),
 }
 
 /**

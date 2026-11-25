@@ -13,6 +13,8 @@ import io.element.android.features.home.impl.filters.selection.DefaultFilterSele
 import io.element.android.features.home.impl.filters.selection.FilterSelectionState
 import io.element.android.tests.testutils.awaitLastSequentialItem
 import io.element.android.tests.testutils.test
+import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -20,6 +22,24 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class RoomListFiltersPresenterTest {
+    @Test
+    fun `present - initial state with StartInUnreadFilter enabled`() = runTest {
+        val featureFlagService = FakeFeatureFlagService(
+            initialState = mapOf(io.element.android.libraries.featureflag.api.FeatureFlags.StartInUnreadFilter.key to true)
+        )
+        val presenter = createRoomListFiltersPresenter(featureFlagService = featureFlagService)
+        presenter.test {
+            awaitItem()
+            awaitLastSequentialItem().let { state ->
+                assertThat(state.hasAnyFilterSelected).isTrue()
+                assertThat(state.filterSelectionStates).contains(
+                    filterSelectionState(RoomListFilter.Unread, true)
+                )
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun `present - initial state`() = runTest {
         val presenter = createRoomListFiltersPresenter()
@@ -138,8 +158,11 @@ private fun filterSelectionState(filter: RoomListFilter, selected: Boolean) = Fi
     isSelected = selected,
 )
 
-private fun TestScope.createRoomListFiltersPresenter(): RoomListFiltersPresenter {
+private fun TestScope.createRoomListFiltersPresenter(
+    featureFlagService: FakeFeatureFlagService = FakeFeatureFlagService(),
+): RoomListFiltersPresenter {
     return RoomListFiltersPresenter(
         filterSelectionStrategy = DefaultFilterSelectionStrategy(),
+        featureFlagService = featureFlagService,
     )
 }

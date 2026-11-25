@@ -15,19 +15,19 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 
 @Composable
-fun AvatarType.User.avatarShape() = CircleShape
+fun AvatarType.User.avatarShape(): Shape = getAvatarShape(isSquircle = AvatarShapeConfig.isSquircle)
 
 @Composable
-fun AvatarType.Room.avatarShape() = CircleShape
+fun AvatarType.Room.avatarShape(): Shape = getAvatarShape(isSquircle = AvatarShapeConfig.isSquircle)
 
 @Composable
-fun AvatarType.Space.avatarShape(avatarSize: Dp) = RoundedCornerShape(avatarSize * 0.25f)
+fun AvatarType.Space.avatarShape(avatarSize: Dp): Shape = RoundedCornerShape(avatarSize * 0.25f)
 
 @Composable
 fun AvatarType.avatarShape(avatarSize: Dp): Shape {
     return when (this) {
         is AvatarType.Space -> avatarShape(avatarSize)
-        is AvatarType.Room -> avatarShape()
-        is AvatarType.User -> avatarShape()
+        is AvatarType.Room -> getAvatarShape(avatarSize, isSquircle = AvatarShapeConfig.isSquircle)
+        is AvatarType.User -> getAvatarShape(avatarSize, isSquircle = AvatarShapeConfig.isSquircle)
     }
 }

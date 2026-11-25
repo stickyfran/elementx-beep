@@ -27,6 +27,22 @@ class DisplayNameSanitizerTest {
     }
 
     @Test
+    fun `returns empty string when input is only a network name or tag`() {
+        assertThat(DisplayNameSanitizer.sanitize("(WhatsApp)")).isEmpty()
+        assertThat(DisplayNameSanitizer.sanitize("(Instagram)")).isEmpty()
+        assertThat(DisplayNameSanitizer.sanitize("WhatsApp")).isEmpty()
+        assertThat(DisplayNameSanitizer.sanitize("Instagram")).isEmpty()
+        assertThat(DisplayNameSanitizer.isNetworkIndicator("(WhatsApp)")).isTrue()
+        assertThat(DisplayNameSanitizer.isNetworkIndicator("Instagram")).isTrue()
+        assertThat(DisplayNameSanitizer.isNetworkIndicator("Franco")).isFalse()
+    }
+
+    @Test
+    fun `strips network suffix from bare phone number`() {
+        assertThat(DisplayNameSanitizer.sanitize("+5491127536793 (WhatsApp)")).isEqualTo("+5491127536793")
+    }
+
+    @Test
     fun `strips phone number without parentheses from contact name`() {
         val result = DisplayNameSanitizer.sanitize("Juan Perez +5491112345678")
         assertThat(result).isEqualTo("Juan Perez")

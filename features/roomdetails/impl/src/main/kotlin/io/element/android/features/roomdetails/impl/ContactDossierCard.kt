@@ -53,8 +53,14 @@ data class DossierFastActions(
     val email: String? = null,
     val birthday: String? = null,
 ) {
+    val hasWhatsApp: Boolean
+        get() = whatsAppPhones.isNotEmpty() || !whatsAppPhone.isNullOrBlank()
+
+    val hasDialablePhone: Boolean
+        get() = dialablePhones.isNotEmpty() || !dialablePhone.isNullOrBlank()
+
     val hasAnyAction: Boolean
-        get() = whatsAppPhones.isNotEmpty() ||
+        get() = hasWhatsApp ||
             !whatsAppPhone.isNullOrBlank() ||
             instagramHandles.isNotEmpty() ||
             !instagramHandle.isNullOrBlank() ||

@@ -17,6 +17,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import io.element.android.libraries.designsystem.modifiers.blurCompat
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,20 +40,26 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -87,6 +98,7 @@ import io.element.android.features.messages.impl.timeline.SelectionState
 import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.TimelineView
 import io.element.android.features.messages.impl.timeline.aGroupedEvents
+import kotlinx.coroutines.launch
 import io.element.android.features.messages.impl.timeline.aTimelineItemDaySeparator
 import io.element.android.features.messages.impl.timeline.aTimelineItemEvent
 import io.element.android.features.messages.impl.timeline.aTimelineItemList
@@ -582,6 +594,56 @@ private fun MessagesViewContent(
             enableTextFormatting = state.enableTextFormatting,
         )
 
+        // Sticker added popup burst animation overlay
+        var showStickerBurst by remember { mutableStateOf(false) }
+        val isStickerSnackbar = state.snackbarMessage?.messageResId == CommonStrings.sticker_added_to_pack
+        LaunchedEffect(state.snackbarMessage) {
+            if (isStickerSnackbar && state.areAnimationsEnabled) {
+                showStickerBurst = true
+                kotlinx.coroutines.delay(1400)
+                showStickerBurst = false
+            }
+        }
+        if (showStickerBurst && state.areAnimationsEnabled) {
+            val scale by animateFloatAsState(
+                targetValue = if (showStickerBurst) 1f else 0.3f,
+                animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+                label = "stickerScale"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 90.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = ElementTheme.colors.bgCanvasDefault,
+                    tonalElevation = 8.dp,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = CompoundIcons.FavouriteSolid(),
+                            contentDescription = null,
+                            tint = Color(0xFFFFB300),
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = stringResource(CommonStrings.sticker_added_to_pack),
+                            style = ElementTheme.typography.fontBodyLgMedium,
+                            color = ElementTheme.colors.textPrimary,
+                        )
+                    }
+                }
+            }
+        }
+
         if (state.voiceMessageComposerState.showPermissionRationaleDialog) {
             VoiceMessagePermissionRationaleDialog(
                 onContinue = {
@@ -668,58 +730,92 @@ private fun MessagesViewComposerBottomSheetContents(
     onLinkClick: (String, Boolean) -> Unit,
 ) {
     val contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
-    Column(
+    var showCameraFlash by remember { mutableStateOf(false) }
+    val flashCoroutineScope = rememberCoroutineScope()
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(contentPadding)
     ) {
-        if (state.timelineState.mergedChannels.size > 1) {
-            MergedContactSwitcher(
-                channels = state.timelineState.mergedChannels,
-                currentRoomId = state.roomId.value,
-                onSelectChannel = { channelRoomId ->
-                    state.timelineState.eventSink(TimelineEvent.SwitchMergedRoom(RoomId(channelRoomId)))
-                },
-                onReorderChannels = { newOrder ->
-                    state.timelineState.eventSink(TimelineEvent.ReorderMergedRooms(newOrder))
-                },
-            )
-        }
-        when {
-            state.successorRoom != null -> {
-                SuccessorRoomBanner(
-                    modifier = Modifier.fillMaxWidth(),
-                    roomSuccessor = state.successorRoom,
-                    onRoomSuccessorClick = onRoomSuccessorClick
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (state.timelineState.mergedChannels.size > 1) {
+                MergedContactSwitcher(
+                    channels = state.timelineState.mergedChannels,
+                    currentRoomId = state.roomId.value,
+                    onSelectChannel = { channelRoomId ->
+                        state.timelineState.eventSink(TimelineEvent.SwitchMergedRoom(RoomId(channelRoomId)))
+                    },
+                    onReorderChannels = { newOrder ->
+                        state.timelineState.eventSink(TimelineEvent.ReorderMergedRooms(newOrder))
+                    },
                 )
             }
-            state.userEventPermissions.canSendMessage -> {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Do not show the identity change if user is composing a Rich message or is seeing suggestion(s).
-                    if (state.composerState.suggestions.isEmpty() &&
-                        state.composerState.textEditorState is TextEditorState.Markdown) {
-                        IdentityChangeStateView(
-                            state = state.identityChangeState,
-                            onLinkClick = onLinkClick,
-                        )
-                    }
-                    val verificationViolation = state.identityChangeState.roomMemberIdentityStateChanges.firstOrNull {
-                        it.identityState == IdentityState.VerificationViolation
-                    }
-                    if (verificationViolation != null) {
-                        DisabledComposerView(modifier = Modifier.fillMaxWidth())
-                    } else {
-                        MessageComposerView(
-                            state = state.composerState,
-                            voiceMessageState = state.voiceMessageComposerState,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+            when {
+                state.successorRoom != null -> {
+                    SuccessorRoomBanner(
+                        modifier = Modifier.fillMaxWidth(),
+                        roomSuccessor = state.successorRoom,
+                        onRoomSuccessorClick = onRoomSuccessorClick
+                    )
+                }
+                state.userEventPermissions.canSendMessage -> {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Do not show the identity change if user is composing a Rich message or is seeing suggestion(s).
+                        if (state.composerState.suggestions.isEmpty() &&
+                            state.composerState.textEditorState is TextEditorState.Markdown) {
+                            IdentityChangeStateView(
+                                state = state.identityChangeState,
+                                onLinkClick = onLinkClick,
+                            )
+                        }
+                        val verificationViolation = state.identityChangeState.roomMemberIdentityStateChanges.firstOrNull {
+                            it.identityState == IdentityState.VerificationViolation
+                        }
+                        if (verificationViolation != null) {
+                            DisabledComposerView(modifier = Modifier.fillMaxWidth())
+                        } else {
+                            MessageComposerView(
+                                state = state.composerState,
+                                voiceMessageState = state.voiceMessageComposerState,
+                                modifier = Modifier.fillMaxWidth(),
+                                onQuickCameraClick = {
+                                    if (state.areAnimationsEnabled) {
+                                        flashCoroutineScope.launch {
+                                            showCameraFlash = true
+                                            kotlinx.coroutines.delay(180)
+                                            showCameraFlash = false
+                                            state.composerState.eventSink(
+                                                MessageComposerEvent.PickAttachmentSource.PhotoFromCamera
+                                            )
+                                        }
+                                    } else {
+                                        state.composerState.eventSink(
+                                            MessageComposerEvent.PickAttachmentSource.PhotoFromCamera
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
+                else -> {
+                    CantSendMessageBanner()
+                }
             }
-            else -> {
-                CantSendMessageBanner()
-            }
+        }
+
+        if (showCameraFlash && state.areAnimationsEnabled) {
+            val flashAlpha by animateFloatAsState(
+                targetValue = if (showCameraFlash) 0.85f else 0f,
+                animationSpec = tween(150),
+                label = "cameraFlash"
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color.White.copy(alpha = flashAlpha))
+            )
         }
     }
 }

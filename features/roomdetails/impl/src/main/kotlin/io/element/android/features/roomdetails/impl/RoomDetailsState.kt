@@ -21,6 +21,7 @@ import io.element.android.libraries.matrix.api.room.RoomNotificationSettings
 import io.element.android.libraries.matrix.api.room.history.RoomHistoryVisibility
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 data class RoomDetailsState(
@@ -58,6 +59,7 @@ data class RoomDetailsState(
     val dossierFastActions: DossierFastActions? = null,
     val isRefreshingDossier: Boolean = false,
     val isEditingDossier: Boolean = false,
+    val mergedSiblingRooms: ImmutableList<Pair<String, String>> = persistentListOf(),
     val mergeSuggestion: io.element.android.features.beeperbridge.api.MergeSuggestion? = null,
     val eventSink: (RoomDetailsEvent) -> Unit
 ) {

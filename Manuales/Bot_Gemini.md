@@ -37,7 +37,7 @@ El bot de Gemini funciona como un asistente conversacional multicanal e intelige
 ### Características Técnicas de Red:
 1. **Contenedor:** `matrix-gemini-bot` en red Docker `matrix-net` (IP interna `172.18.0.11`).
 2. **Proxy:** `socks5://172.18.0.1:5040`. Gestionado por `tailscaled` en el host del VPS.
-3. **Tráfico Interno Directo:** La comunicación con Synapse (`http://synapse:8008`) se hace de forma directa en la red interna de Docker sin sobrecargar el túnel de Tailscale.
+3. **Tráfico Interno Directo:** La comunicación con el homeserver Matrix Tuwunel (`http://tuwunel:8008`) se hace de forma directa en la red interna de Docker sin sobrecargar el túnel de Tailscale. La función `searchRooms(query)` utiliza la API cliente estándar de Matrix (`/_matrix/client/v3/joined_rooms` + estado `m.room.name`) en lugar de la antigua API de administración de Synapse.
 
 ---
 

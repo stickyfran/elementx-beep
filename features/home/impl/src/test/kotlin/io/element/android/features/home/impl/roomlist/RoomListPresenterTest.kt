@@ -28,6 +28,7 @@ import io.element.android.features.home.impl.datasource.aRoomListRoomSummaryFact
 import io.element.android.features.home.impl.filters.RoomListFiltersState
 import io.element.android.features.home.impl.filters.aRoomListFiltersState
 import io.element.android.features.home.impl.model.createRoomListRoomSummary
+import io.element.android.features.home.impl.search.GlobalSearchState
 import io.element.android.features.home.impl.search.RoomListSearchEvent
 import io.element.android.features.home.impl.search.RoomListSearchState
 import io.element.android.features.home.impl.search.aGlobalSearchState
@@ -332,6 +333,7 @@ class RoomListPresenterTest {
         }
         val presenter = createRoomListPresenter(
             searchPresenter = searchPresenter,
+            globalSearchPresenter = { aGlobalSearchState(isEnabled = false) },
         )
         presenter.test {
             val initialState = awaitItem()
@@ -775,6 +777,7 @@ class RoomListPresenterTest {
         analyticsService: AnalyticsService = FakeAnalyticsService(),
         filtersPresenter: Presenter<RoomListFiltersState> = Presenter { aRoomListFiltersState() },
         searchPresenter: Presenter<RoomListSearchState> = Presenter { aRoomListSearchState() },
+        globalSearchPresenter: Presenter<GlobalSearchState> = Presenter { aGlobalSearchState() },
         spaceFiltersPresenter: Presenter<SpaceFiltersState> = Presenter { aDisabledSpaceFiltersState() },
         acceptDeclineInvitePresenter: Presenter<AcceptDeclineInviteState> = Presenter { anAcceptDeclineInviteState() },
         notificationCleaner: NotificationCleaner = FakeNotificationCleaner(),
@@ -806,7 +809,7 @@ class RoomListPresenterTest {
             beeperBridgeService = FakeBeeperBridgeService(),
         ),
         searchPresenter = searchPresenter,
-        globalSearchPresenter = { aGlobalSearchState() },
+        globalSearchPresenter = globalSearchPresenter,
         filtersPresenter = filtersPresenter,
         spaceFiltersPresenter = spaceFiltersPresenter,
         analyticsService = analyticsService,

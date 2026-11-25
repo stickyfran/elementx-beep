@@ -446,4 +446,36 @@ class DefaultBeeperContactResolver @Inject constructor(
         }
         return null
     }
+
+    override fun updateContact(contactId: Long, newName: String?, newPhone: String?): Boolean {
+        if (!hasContactsPermission()) return false
+        var updated = false
+        try {
+            if (!newName.isNullOrBlank()) {
+                val where = "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?"
+                val params = arrayOf(contactId.toString(), ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                val values = android.content.ContentValues().apply {
+                    put(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, newName)
+                    put(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, newName)
+                }
+                val count = context.contentResolver.update(ContactsContract.Data.CONTENT_URI, values, where, params)
+                if (count > 0) updated = true
+            }
+            if (!newPhone.isNullOrBlank()) {
+                val where = "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?"
+                val params = arrayOf(contactId.toString(), ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                val values = android.content.ContentValues().apply {
+                    put(ContactsContract.CommonDataKinds.Phone.NUMBER, newPhone)
+                }
+                val count = context.contentResolver.update(ContactsContract.Data.CONTENT_URI, values, where, params)
+                if (count > 0) updated = true
+            }
+            if (updated) {
+                invalidateCache()
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "DefaultBeeperContactResolver: Failed to update contact $contactId")
+        }
+        return updated
+    }
 }

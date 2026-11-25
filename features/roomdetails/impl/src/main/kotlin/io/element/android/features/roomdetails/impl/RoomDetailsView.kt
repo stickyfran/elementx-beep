@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +54,7 @@ import io.element.android.libraries.architecture.coverage.ExcludeFromCoverage
 import io.element.android.libraries.designsystem.atomic.atoms.MatrixBadgeAtom
 import io.element.android.libraries.designsystem.atomic.molecules.MatrixBadgeRowMolecule
 import io.element.android.libraries.designsystem.components.ClickableLinkText
+import io.element.android.libraries.designsystem.components.SimpleModalBottomSheet
 import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
@@ -127,6 +129,8 @@ fun RoomDetailsView(
     leaveRoomView: @Composable () -> Unit,
 ) {
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
+    var callChooserPhone by remember { mutableStateOf<String?>(null) }
+    var showCallChooser by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -190,7 +194,15 @@ fun RoomDetailsView(
                 state = state,
                 onShareRoom = onShareRoom,
                 onInvitePeople = invitePeople,
-                onCall = onJoinCallClick,
+                onCall = { callIntent ->
+                    if (state.dossierFastActions?.hasWhatsApp == true || state.dossierFastActions?.hasDialablePhone == true) {
+                        callChooserPhone = state.dossierFastActions?.whatsAppPhones?.firstOrNull()
+                            ?: state.dossierFastActions?.dialablePhones?.firstOrNull()
+                        showCallChooser = true
+                    } else {
+                        onJoinCallClick(callIntent)
+                    }
+                },
             )
             Spacer(Modifier.height(12.dp))
 
@@ -215,7 +227,14 @@ fun RoomDetailsView(
                     onAiRefreshClick = { state.eventSink(RoomDetailsEvent.RefreshDossierWithAi) },
                     onWhatsAppClick = { phone -> state.eventSink(RoomDetailsEvent.OpenWhatsApp(phone)) },
                     onInstagramClick = { handle -> state.eventSink(RoomDetailsEvent.OpenInstagram(handle)) },
-                    onCallClick = { phone -> state.eventSink(RoomDetailsEvent.DialPhoneNumber(phone)) },
+                    onCallClick = { phone ->
+                        if (state.dossierFastActions?.hasWhatsApp == true) {
+                            callChooserPhone = phone
+                            showCallChooser = true
+                        } else {
+                            state.eventSink(RoomDetailsEvent.DialPhoneNumber(phone))
+                        }
+                    },
                     onSystemContactClick = { id -> state.eventSink(RoomDetailsEvent.OpenSystemContact(id)) },
                     onPostalAddressClick = { address -> state.eventSink(RoomDetailsEvent.OpenMap(address)) },
                 )
@@ -396,9 +415,75 @@ fun RoomDetailsView(
             EditContactDossierDialog(
                 dossier = state.contactDossier,
                 targetId = state.roomId.value,
+                currentDisplayName = state.roomName,
+                currentPhone = state.dossierFastActions?.whatsAppPhones?.firstOrNull() ?: state.dossierFastActions?.dialablePhones?.firstOrNull(),
+                currentInstagram = state.dossierFastActions?.instagramHandles?.firstOrNull() ?: state.dossierFastActions?.instagramHandle,
+                mergedSiblingRooms = state.mergedSiblingRooms,
                 onDismissRequest = { state.eventSink(RoomDetailsEvent.SetEditingDossier(false)) },
-                onSave = { updated -> state.eventSink(RoomDetailsEvent.SaveDossier(updated)) },
+                onSave = { updatedDossier, newName, phone, ig, removedRooms ->
+                    state.eventSink(
+                        RoomDetailsEvent.SaveContactDetails(
+                            newDisplayName = newName,
+                            newPhone = phone,
+                            newInstagramHandle = ig,
+                            removedSiblingRoomIds = removedRooms,
+                            dossier = updatedDossier,
+                        )
+                    )
+                },
             )
+        }
+
+        if (showCallChooser) {
+            val phone = callChooserPhone
+                ?: state.dossierFastActions?.whatsAppPhones?.firstOrNull()
+                ?: state.dossierFastActions?.dialablePhones?.firstOrNull()
+            val displayPhone = phone?.let { PhoneNormalizer.formatForDisplay(it) ?: it } ?: state.roomName
+            SimpleModalBottomSheet(
+                title = "¿Cómo deseas llamar?",
+                onDismiss = { showCallChooser = false },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (!phone.isNullOrBlank()) {
+                        ListItem(
+                            content = { Text("Llamar por línea telefónica") },
+                            supportingContent = { Text(displayPhone) },
+                            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.VoiceCall())),
+                            onClick = {
+                                showCallChooser = false
+                                state.eventSink(RoomDetailsEvent.DialPhoneNumber(phone))
+                            }
+                        )
+
+                        ListItem(
+                            content = { Text("Llamar por WhatsApp") },
+                            supportingContent = { Text("WhatsApp • $displayPhone") },
+                            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.ShareAndroid())),
+                            onClick = {
+                                showCallChooser = false
+                                state.eventSink(RoomDetailsEvent.OpenWhatsApp(phone))
+                            }
+                        )
+                    }
+
+                    if (state.roomCallState.hasPermissionToJoin()) {
+                        ListItem(
+                            content = { Text("Llamada Element (Matrix)") },
+                            supportingContent = { Text("Llamada cifrada de extremo a extremo") },
+                            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.VideoCall())),
+                            onClick = {
+                                showCallChooser = false
+                                onJoinCallClick(CallIntent.AUDIO)
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }

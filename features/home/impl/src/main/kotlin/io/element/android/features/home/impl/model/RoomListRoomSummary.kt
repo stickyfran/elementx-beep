@@ -52,6 +52,7 @@ data class RoomListRoomSummary(
     val beeperData: BeeperRoomData? = null,
     val mergedContact: MergedContact? = null,
     val siblingRoomIds: ImmutableList<String> = persistentListOf(),
+    val siblingAvatars: ImmutableList<AvatarData> = persistentListOf(),
     val mergedNetworks: ImmutableList<BeeperNetwork> = persistentListOf(),
     val activeNetwork: BeeperNetwork? = null,
     val unreadNetworks: ImmutableList<BeeperNetwork> = persistentListOf(),

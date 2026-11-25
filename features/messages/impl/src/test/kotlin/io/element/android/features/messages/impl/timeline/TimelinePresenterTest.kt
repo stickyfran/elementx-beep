@@ -1846,7 +1846,6 @@ class TimelinePresenterTest {
     }
 
     @Test
-    @Test
     fun `present - AI summary events update state and service`() = runTest {
         val fakeAiService = FakeBeeperAiSummaryService()
         val presenter = createTimelinePresenter(

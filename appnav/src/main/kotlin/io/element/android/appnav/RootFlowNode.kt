@@ -144,6 +144,11 @@ class RootFlowNode(
                 observeNavState(false)
             }
         }
+        appCoroutineScope.launch {
+            featureFlagService.isFeatureEnabledFlow(FeatureFlags.SquircleAvatars).collect { enabled ->
+                io.element.android.libraries.designsystem.components.avatar.AvatarShapeConfig.isSquircle = enabled
+            }
+        }
         observeIncomingVerificationRequests()
         observeRemovedSessions()
         super.onBuilt()

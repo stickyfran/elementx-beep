@@ -31,6 +31,8 @@ class FakeBeeperContactResolver : BeeperContactResolver {
         return contactsToReturnForSearch.take(limit)
     }
 
+    override fun updateContact(contactId: Long, newName: String?, newPhone: String?): Boolean = true
+
     override fun invalidateCache() {
         invalidateCacheCallCount++
         contactsVersionFlow.value = System.currentTimeMillis()

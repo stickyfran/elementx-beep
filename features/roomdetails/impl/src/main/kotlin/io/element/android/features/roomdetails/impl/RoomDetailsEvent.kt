@@ -21,6 +21,13 @@ sealed interface RoomDetailsEvent {
     data object MarkAsUnread : RoomDetailsEvent
     data object RequestAiSummary : RoomDetailsEvent
     data class SaveDossier(val dossier: ContactDossier) : RoomDetailsEvent
+    data class SaveContactDetails(
+        val newDisplayName: String,
+        val newPhone: String?,
+        val newInstagramHandle: String?,
+        val removedSiblingRoomIds: List<String> = emptyList(),
+        val dossier: ContactDossier? = null,
+    ) : RoomDetailsEvent
     data object RefreshDossierWithAi : RoomDetailsEvent
     data class SetEditingDossier(val isEditing: Boolean) : RoomDetailsEvent
     data class OpenWhatsApp(val phone: String?) : RoomDetailsEvent

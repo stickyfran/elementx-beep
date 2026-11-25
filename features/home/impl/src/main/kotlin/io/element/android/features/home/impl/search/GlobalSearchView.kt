@@ -13,6 +13,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,7 @@ import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
+import io.element.android.libraries.designsystem.components.avatar.getAvatarShape
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.modifiers.niceClickable
 import io.element.android.libraries.designsystem.preview.ElementPreview
@@ -619,15 +621,34 @@ private fun LazyListScope.roomListResults(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(
-                    avatarData = AvatarData(
-                        id = contact.contactId.toString(),
-                        name = contact.displayName,
-                        url = contact.photoUri,
-                        size = AvatarSize.SearchRoomListItem,
-                    ),
-                    avatarType = AvatarType.User,
-                )
+                val matchingRoom = results.find { it.name?.equals(contact.displayName, ignoreCase = true) == true }
+                val contactAvatars = matchingRoom?.siblingAvatars?.takeIf { it.size > 1 }
+
+                if (contactAvatars != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((-10).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        contactAvatars.take(3).forEach { avatar ->
+                            Avatar(
+                                avatarData = avatar.copy(size = AvatarSize.SearchRoomListItem),
+                                avatarType = AvatarType.Room(),
+                                forcedAvatarSize = 36.dp,
+                                modifier = Modifier.border(1.5.dp, ElementTheme.colors.bgCanvasDefault, getAvatarShape(AvatarSize.SearchRoomListItem)),
+                            )
+                        }
+                    }
+                } else {
+                    Avatar(
+                        avatarData = AvatarData(
+                            id = contact.contactId.toString(),
+                            name = contact.displayName,
+                            url = contact.photoUri,
+                            size = AvatarSize.SearchRoomListItem,
+                        ),
+                        avatarType = AvatarType.User,
+                    )
+                }
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -714,13 +735,29 @@ private fun LazyListScope.roomListResults(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
-                Avatar(
-                    avatarData = result.avatarData.copy(size = AvatarSize.SearchRoomListItem),
-                    avatarType = AvatarType.Room(
-                        heroes = result.heroes.map { it.copy(size = AvatarSize.SearchRoomListItem) }.toImmutableList(),
-                        isTombstoned = result.isTombstoned,
-                    ),
-                )
+                if (result.siblingAvatars.size > 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((-10).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        result.siblingAvatars.take(3).forEach { avatar ->
+                            Avatar(
+                                avatarData = avatar.copy(size = AvatarSize.SearchRoomListItem),
+                                avatarType = AvatarType.Room(),
+                                forcedAvatarSize = 36.dp,
+                                modifier = Modifier.border(1.5.dp, ElementTheme.colors.bgCanvasDefault, getAvatarShape(AvatarSize.SearchRoomListItem)),
+                            )
+                        }
+                    }
+                } else {
+                    Avatar(
+                        avatarData = result.avatarData.copy(size = AvatarSize.SearchRoomListItem),
+                        avatarType = AvatarType.Room(
+                            heroes = result.heroes.map { it.copy(size = AvatarSize.SearchRoomListItem) }.toImmutableList(),
+                            isTombstoned = result.isTombstoned,
+                        ),
+                    )
+                }
                 if (result.mergedNetworks.isNotEmpty()) {
                     BeeperStackedNetworkBadges(
                         networks = result.mergedNetworks,

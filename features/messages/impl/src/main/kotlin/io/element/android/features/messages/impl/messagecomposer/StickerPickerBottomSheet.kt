@@ -7,6 +7,9 @@
  */
 package io.element.android.features.messages.impl.messagecomposer
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,9 +29,14 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -114,11 +122,19 @@ fun StickerPickerBottomSheet(
                         .heightIn(max = 380.dp)
                 ) {
                     items(stickers, key = { it.id }) { sticker ->
+                        var isPressed by remember { mutableStateOf(false) }
+                        val scale by animateFloatAsState(
+                            targetValue = if (isPressed) 0.88f else 1f,
+                            animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                            label = "stickerItemScale"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(80.dp)
+                                .graphicsLayer(scaleX = scale, scaleY = scale)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
+                                    isPressed = true
                                     onStickerSelected(sticker)
                                     onDismiss()
                                 },

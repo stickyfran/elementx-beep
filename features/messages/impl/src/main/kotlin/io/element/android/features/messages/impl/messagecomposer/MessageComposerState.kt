@@ -31,5 +31,6 @@ data class MessageComposerState(
     val slashCommandAction: AsyncAction<Unit>,
     val showStickerPicker: Boolean = false,
     val stickers: ImmutableList<io.element.android.features.beeperbridge.api.BeeperSticker> = kotlinx.collections.immutable.persistentListOf(),
+    val canShowQuickCamera: Boolean = true,
     val eventSink: (MessageComposerEvent) -> Unit,
 )

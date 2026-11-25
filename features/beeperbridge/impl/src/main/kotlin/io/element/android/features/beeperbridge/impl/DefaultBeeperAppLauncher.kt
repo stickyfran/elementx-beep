@@ -18,6 +18,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.element.android.features.beeperbridge.api.BeeperAppLauncher
+import io.element.android.features.beeperbridge.api.DisplayNameSanitizer
 import io.element.android.libraries.di.annotations.ApplicationContext
 import timber.log.Timber
 
@@ -160,7 +161,7 @@ class DefaultBeeperAppLauncher @Inject constructor(
         fun extractInstagramUserOrId(userOrId: String? = null, senderMxid: String? = null, roomName: String? = null): String? {
             if (!userOrId.isNullOrBlank()) {
                 val clean = userOrId.trim().removePrefix("@")
-                if (clean.isNotEmpty()) return clean
+                if (clean.isNotEmpty() && !DisplayNameSanitizer.isNetworkIndicator(clean)) return clean
             }
             if (!senderMxid.isNullOrBlank()) {
                 val match = INSTAGRAM_ID_REGEX.find(senderMxid)
@@ -172,9 +173,20 @@ class DefaultBeeperAppLauncher @Inject constructor(
                 }
             }
             if (!roomName.isNullOrBlank()) {
-                val clean = roomName.trim().removePrefix("@")
-                if (clean.matches(Regex("""[a-zA-Z0-9._]{1,30}"""))) {
-                    return clean
+                val trimmed = roomName.trim()
+                if (trimmed.startsWith("@")) {
+                    val clean = trimmed.removePrefix("@")
+                    if (clean.matches(Regex("""[a-zA-Z0-9._]{1,30}""")) && !DisplayNameSanitizer.isNetworkIndicator(clean)) {
+                        return clean
+                    }
+                }
+                // Only consider roomName without @ if senderMxid or roomName explicitly indicates Instagram
+                if (senderMxid?.contains("instagram", ignoreCase = true) == true ||
+                    trimmed.contains("(Instagram)", ignoreCase = true)) {
+                    val clean = DisplayNameSanitizer.sanitize(trimmed).removePrefix("@").trim()
+                    if (clean.matches(Regex("""[a-zA-Z0-9._]{1,30}""")) && !DisplayNameSanitizer.isNetworkIndicator(clean)) {
+                        return clean
+                    }
                 }
             }
             return null

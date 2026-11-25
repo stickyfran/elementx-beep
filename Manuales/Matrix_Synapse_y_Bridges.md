@@ -1,19 +1,24 @@
-# Manual del Servidor Matrix Synapse y sus Puentes (Bridges)
+# Manual del Servidor Matrix (Tuwunel / ex-Synapse) y sus Puentes (Bridges)
 
-Este manual documenta la arquitectura del servidor Matrix Synapse, los bridges de mensajería (WhatsApp e Instagram/Meta), el servicio de Sliding Sync para Element X y la base de datos PostgreSQL.
+Este manual documenta la arquitectura del servidor Matrix (**migrado el 2026-11-24 de Matrix Synapse + Sliding Sync Proxy a Tuwunel 2.0.0 en Rust**), los bridges de mensajería (WhatsApp e Instagram/Meta), el Sliding Sync nativo (MSC4186) para Element X y la base de datos PostgreSQL.
 
 ---
 
 ## 1. Visión General de la Pila Matrix
 
-El servidor ejecuta un nodo completo de Matrix con capacidad de sincronización moderna y puentes de doble títere (*double puppeting*):
+El servidor ejecuta un nodo liviano de Matrix en Rust con capacidad de sincronización moderna y puentes de doble títere (*double puppeting*):
 
-- **Homeserver:** Matrix Synapse (`matrixdotorg/synapse:latest`).
-- **Proxy Inverso & TLS:** Caddy (`matrix-caddy`) con HTTPS automático sobre los dominios DuckDNS.
-- **Sliding Sync (MSC3575):** Proxy de sincronización rápida optimizado para clientes móviles de próxima generación como **Element X**.
-- **Base de Datos Central:** PostgreSQL 16 Alpine con esquemas separados para Synapse, Sliding Sync y Bridges.
-- **Protocolo de Puentes:** Mautrix Appservices (`mautrix-whatsapp` y `mautrix-meta`).
-- **Notificaciones Push:** `ntfy` (`matrix-ntfy`) integrado con Caddy y Synapse.
+- **Homeserver:** **Tuwunel 2.0.0** (`ghcr.io/matrix-construct/tuwunel:latest`, ARM64, Rust + RocksDB embebido).
+  - Configuración: `/opt/matrix/tuwunel/tuwunel.toml` y datos persistentes en `/opt/matrix/tuwunel/data/`.
+  - Expuesto internamente en `tuwunel:8008` (con alias `synapse` y publicado en `127.0.0.1:8008` para scripts del host).
+  - **DNS Docker:** Configurado con `dns_search: ["."]` en `docker-compose.yml` e `ip_lookup_strategy = 1` (IPv4) en `tuwunel.toml` para resolver correctamente `mautrix-whatsapp` y `mautrix-meta` sin sufijo Oracle VCN.
+  - **Nota operativa DNS:** Si los contenedores de bridges se recrean y cambian de IP interna en `matrix-net`, reiniciar `matrix-tuwunel` (`sudo docker compose restart tuwunel`) limpia su caché DNS en memoria.
+- **Proxy Inverso & TLS:** Caddy (`matrix-caddy`) con HTTPS automático sobre los dominios DuckDNS (`reverse_proxy tuwunel:8008`).
+- **Sliding Sync Nativo (MSC4186):** Integrado directamente en **Tuwunel** (`/_matrix/client/unstable/org.matrix.simplified_msc3575/sync`). El antiguo contenedor `matrix-sliding-sync` fue retirado (`profiles: ["legacy"]`).
+- **Base de Datos PostgreSQL 16 Alpine (`matrix-postgres`):** Mantiene las bases activas de los bridges (`mautrix_wa`, `mautrix_meta`) y conserva en frío las bases legacy `synapse` y `syncv3` como respaldo.
+- **Protocolo de Puentes:** Mautrix Appservices (`mautrix-whatsapp` y `mautrix-meta`), registrados dinámicamente en la sala `#admins:francomusco.duckdns.org` mediante `!admin appservices register`.
+- **Notificaciones Push:** `ntfy` (`matrix-ntfy`) integrado con Caddy.
+- **Respaldo Frío y Rollback a Synapse:** `/opt/matrix/synapse` (11 GB), las bases `synapse`/`syncv3` y el directorio `/opt/matrix/backups/pre-tuwunel-2026-11-24/` (incluyendo `pg_dump` de `mautrix_wa`/`mautrix_meta`, `account_data.json`, `old_portals.json` y configs previas) se conservan intactos para permitir rollback inmediato.
 
 ---
 
@@ -72,8 +77,8 @@ El servidor ejecuta un nodo completo de Matrix con capacidad de sincronización 
         force_refresh_interval_seconds: 21600 # Auto-reconexión cada 6h para evitar sockets muertos
         disable_xma_backfill: false
         thread_backfill:
-            batch_count: -1 # Ilimitado (sin límite artificial de hilos a sincronizar)
-            batch_delay: 1s
+            batch_count: -1 # Ilimitado
+            batch_delay: 2s
     bridge:
         portal_event_buffer: 4096 # Ampliado desde 64 para evitar bloqueos por cola llena
         unknown_error_auto_reconnect: 1m # Auto-reconexión inmediata ante caídas de socket
@@ -93,14 +98,13 @@ El servidor ejecuta un nodo completo de Matrix con capacidad de sincronización 
 
 ---
 
-## 4. Sliding Sync y Compatibilidad con Element X
+## 4. Sliding Sync Nativo (MSC4186) y Scripts de Migración/Unificación
 
-Element X Android (`elementx-beep`) no utiliza el protocolo tradicional de sincronización (`/sync v2`), sino **Sliding Sync (v3)**:
-- **Contenedor:** `matrix-sliding-sync`
-- **Servidor interno:** `http://synapse:8008`
-- **Puerto interno:** `8009` (expuesto y ruteado transparentemente por Caddy).
-- **Base de datos:** `syncv3` en PostgreSQL.
-- **Ventajas:** Carga instantánea de la lista de chats, suscripción selectiva a salas visibles en pantalla y bajo consumo de batería y datos móviles.
+Element X Android (`elementx-beep`) utiliza **Simplified Sliding Sync (MSC4186)** servido de forma nativa por **Tuwunel**:
+- **Contenedor:** `matrix-tuwunel` (`http://tuwunel:8008` y `127.0.0.1:8008`)
+- **Well-Known (`/.well-known/matrix/client`):** `{"m.homeserver":{"base_url":"https://francomusco.duckdns.org"}}` (sin el antiguo `org.matrix.msc3575.proxy`).
+- **Migración / Remapeo de Account Data (`/opt/matrix/scripts/migrate_account_data_to_tuwunel.py`):** Script idempotente que re-subió los 86 medios/stickers de `im.ponies.user_emotes` desde `/opt/matrix/synapse/media_store` a Tuwunel (cacheados en `mxc_map.json`) y remapea los `roomId` de `com.beeper.merged_contacts`, `com.beeper.merged_chats`, `m.fluffybeep.merges`, `com.beeper.contact_dossiers` y `com.beeper.labels`. Se puede re-ejecutar a medida que los bridges terminen de recrear salas antiguas.
+- **Motor de Unificación CardDAV (`/opt/matrix/scripts/contact_merge_sync.py`):** Adaptado a Tuwunel; lee los portales activos desde `mautrix_wa` / `mautrix_meta` en PostgreSQL, escribe las vCards 4.0 en Radicale (`/opt/matrix/radicale/data/collections/franco/contacts`) y actualiza `account_data` vía API HTTP de Tuwunel usando `FRANCO_TOKEN` desde `/opt/matrix/credentials/tuwunel_secrets.env`.
 
 ---
 

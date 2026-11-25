@@ -58,6 +58,9 @@ import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
 import io.element.android.libraries.matrix.api.notificationsettings.NotificationSettingsService
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.RoomMember
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import io.element.android.libraries.matrix.api.room.join.JoinRule
 import io.element.android.libraries.matrix.api.room.powerlevels.canEditRolesAndPermissions
 import io.element.android.libraries.matrix.api.room.powerlevels.permissionsAsState
@@ -187,6 +190,17 @@ class RoomDetailsPresenter(
             mergedContactsMap.values.find { it.roomIds.contains(room.roomId.value) }
         }
 
+        val mergedSiblingRooms = remember(currentMerge, room.roomId.value) {
+            val list = currentMerge?.roomIds?.filter { it != room.roomId.value }?.map { sId ->
+                val sBridge = beeperBridgeService.getRoomData(sId)
+                val sName = sBridge?.overrideDisplayName?.takeIf { it.isNotBlank() }
+                    ?: sBridge?.network?.displayName
+                    ?: sId
+                sId to sName
+            }.orEmpty()
+            list.toImmutableList()
+        }
+
         val contactDossier = remember(dossiersMap, currentMerge, room.roomId.value) {
             dossiersMap[room.roomId.value]
                 ?: currentMerge?.let { dossiersMap[it.id] }
@@ -210,19 +224,34 @@ class RoomDetailsPresenter(
             currentMerge?.customWhatsAppPhone?.let { whatsappPhones.add(it) }
             currentMerge?.customInstagramHandle?.let { instagramHandles.add(it) }
 
-            BeeperAppLauncher.extractWhatsAppPhone(senderMxid = candidateMxid, roomName = candidateName)?.let {
-                if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+            val isCurrentRoomWhatsApp = bridgeData?.network == BeeperNetwork.WHATSAPP ||
+                candidateMxid?.contains("whatsapp", ignoreCase = true) == true ||
+                candidateMxid?.contains("w4b", ignoreCase = true) == true
+            val isCurrentRoomInstagram = bridgeData?.network == BeeperNetwork.INSTAGRAM ||
+                candidateMxid?.contains("instagram", ignoreCase = true) == true
+
+            if (isCurrentRoomWhatsApp) {
+                BeeperAppLauncher.extractWhatsAppPhone(senderMxid = candidateMxid, roomName = candidateName)?.let {
+                    if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+                }
             }
-            BeeperAppLauncher.extractInstagramUserOrId(senderMxid = candidateMxid, roomName = candidateName)?.let {
-                if (!instagramHandles.contains(it)) instagramHandles.add(it)
+            if (isCurrentRoomInstagram) {
+                BeeperAppLauncher.extractInstagramUserOrId(senderMxid = candidateMxid, roomName = candidateName)?.let {
+                    if (!instagramHandles.contains(it)) instagramHandles.add(it)
+                }
             }
 
             for (m in members) {
-                BeeperAppLauncher.extractWhatsAppPhone(senderMxid = m.userId.value, roomName = m.displayName)?.let {
-                    if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+                val memberMxid = m.userId.value
+                if (memberMxid.contains("whatsapp", ignoreCase = true) || memberMxid.contains("w4b", ignoreCase = true)) {
+                    BeeperAppLauncher.extractWhatsAppPhone(senderMxid = memberMxid, roomName = m.displayName)?.let {
+                        if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+                    }
                 }
-                BeeperAppLauncher.extractInstagramUserOrId(senderMxid = m.userId.value, roomName = m.displayName)?.let {
-                    if (!instagramHandles.contains(it)) instagramHandles.add(it)
+                if (memberMxid.contains("instagram", ignoreCase = true)) {
+                    BeeperAppLauncher.extractInstagramUserOrId(senderMxid = memberMxid, roomName = m.displayName)?.let {
+                        if (!instagramHandles.contains(it)) instagramHandles.add(it)
+                    }
                 }
             }
 
@@ -231,17 +260,27 @@ class RoomDetailsPresenter(
                 for (sId in currentMerge.roomIds) {
                     if (sId == room.roomId.value) continue
                     val sBridge = beeperBridgeService.getRoomData(sId)
-                    BeeperAppLauncher.extractWhatsAppPhone(
-                        senderMxid = sBridge?.realContactMxid ?: sBridge?.botMxid,
-                        roomName = sBridge?.overrideDisplayName
-                    )?.let {
-                        if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+                    val isSisterWhatsApp = sBridge?.network == BeeperNetwork.WHATSAPP ||
+                        sBridge?.realContactMxid?.contains("whatsapp", ignoreCase = true) == true ||
+                        sBridge?.realContactMxid?.contains("w4b", ignoreCase = true) == true
+                    val isSisterInstagram = sBridge?.network == BeeperNetwork.INSTAGRAM ||
+                        sBridge?.realContactMxid?.contains("instagram", ignoreCase = true) == true
+
+                    if (isSisterWhatsApp) {
+                        BeeperAppLauncher.extractWhatsAppPhone(
+                            senderMxid = sBridge?.realContactMxid ?: sBridge?.botMxid,
+                            roomName = sBridge?.overrideDisplayName
+                        )?.let {
+                            if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+                        }
                     }
-                    BeeperAppLauncher.extractInstagramUserOrId(
-                        senderMxid = sBridge?.realContactMxid ?: sBridge?.botMxid,
-                        roomName = sBridge?.overrideDisplayName
-                    )?.let {
-                        if (!instagramHandles.contains(it)) instagramHandles.add(it)
+                    if (isSisterInstagram) {
+                        BeeperAppLauncher.extractInstagramUserOrId(
+                            senderMxid = sBridge?.realContactMxid ?: sBridge?.botMxid,
+                            roomName = sBridge?.overrideDisplayName
+                        )?.let {
+                            if (!instagramHandles.contains(it)) instagramHandles.add(it)
+                        }
                     }
                 }
             }
@@ -327,6 +366,54 @@ class RoomDetailsPresenter(
                         snackbarDispatcher.post(SnackbarMessage(CommonStrings.screen_room_details_dossier_updated_snackbar))
                     }
                     isEditingDossier = false
+                }
+                is RoomDetailsEvent.SaveContactDetails -> {
+                    isEditingDossier = false
+                    scope.launch(dispatchers.io) {
+                        val newName = event.newDisplayName.trim()
+                        val newPhone = event.newPhone?.trim()?.takeIf { it.isNotBlank() }
+                        val newIg = event.newInstagramHandle?.trim()?.removePrefix("@")?.takeIf { it.isNotBlank() }
+
+                        // 1. Update Matrix room name if changed
+                        if (newName.isNotBlank() && newName != roomName) {
+                            runCatching { room.setName(newName) }
+                        }
+
+                        // 2. Update Android system contact if linked
+                        val systemId = currentMerge?.phoneContactId?.toLongOrNull() ?: fastActions?.systemContactId
+                        if (systemId != null) {
+                            beeperContactResolver.updateContact(systemId, newName = newName.takeIf { it.isNotBlank() }, newPhone = newPhone)
+                        }
+
+                        // 3. Update or create Beeper MergedContact
+                        if (currentMerge != null) {
+                            val updatedMerge = currentMerge.copy(
+                                displayName = if (newName.isNotBlank()) newName else currentMerge.displayName,
+                                customWhatsAppPhone = newPhone,
+                                customInstagramHandle = newIg,
+                            )
+                            beeperMergeRepository.saveMergedContact(updatedMerge)
+                            for (removedId in event.removedSiblingRoomIds) {
+                                beeperMergeRepository.removeRoomFromMerge(currentMerge.id, removedId)
+                            }
+                        } else if (newName.isNotBlank() || newPhone != null || newIg != null) {
+                            val newMerge = MergedContact(
+                                id = java.util.UUID.randomUUID().toString(),
+                                displayName = if (newName.isNotBlank()) newName else roomName,
+                                roomIds = listOf(room.roomId.value),
+                                phoneContactId = systemId?.toString(),
+                                customWhatsAppPhone = newPhone,
+                                customInstagramHandle = newIg,
+                            )
+                            beeperMergeRepository.saveMergedContact(newMerge)
+                        }
+
+                        // 4. Dossier facts
+                        event.dossier?.let {
+                            beeperDossierRepository.saveDossier(it)
+                        }
+                        snackbarDispatcher.post(SnackbarMessage(CommonStrings.screen_room_details_dossier_updated_snackbar))
+                    }
                 }
                 RoomDetailsEvent.RefreshDossierWithAi -> {
                     isRefreshingDossier = true
@@ -435,6 +522,7 @@ class RoomDetailsPresenter(
             dossierFastActions = fastActions,
             isRefreshingDossier = isRefreshingDossier,
             isEditingDossier = isEditingDossier,
+            mergedSiblingRooms = mergedSiblingRooms,
             mergeSuggestion = currentMergeSuggestion,
             eventSink = ::handleEvent,
         )

@@ -36,6 +36,7 @@ internal fun MessageComposerView(
     state: MessageComposerState,
     voiceMessageState: VoiceMessageComposerState,
     modifier: Modifier = Modifier,
+    onQuickCameraClick: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
     fun sendMessage() {
@@ -107,6 +108,12 @@ internal fun MessageComposerView(
         onResetComposerMode = ::onCloseSpecialMode,
         onAddAttachment = ::onAddAttachment,
         onStickersClick = { state.eventSink(MessageComposerEvent.ToggleStickerPicker(true)) },
+        onQuickCameraClick = if (state.canShowQuickCamera) {
+            { onQuickCameraClick?.invoke() ?: state.eventSink(MessageComposerEvent.PickAttachmentSource.PhotoFromCamera) }
+        } else null,
+        onQuickGalleryClick = if (state.canShowQuickCamera) {
+            { state.eventSink(MessageComposerEvent.PickAttachmentSource.FromGallery) }
+        } else null,
         onDismissTextFormatting = ::onDismissTextFormatting,
         onVoiceRecorderEvent = onVoiceRecorderEvent,
         onVoicePlayerEvent = onVoicePlayerEvent,

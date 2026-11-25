@@ -238,17 +238,31 @@ class TimelinePresenter(
                         ?: BeeperNetwork.UNKNOWN
                     val isDuplicateNetwork = (networkCounts[network] ?: 0) > 1
 
-                    val rawContactName = roomData?.overrideDisplayName?.ifEmpty { null }
-                        ?: contact.displayName.ifEmpty { null }
+                    val rawContactName = contact.displayName.takeIf { it.isNotBlank() && !DisplayNameSanitizer.isNetworkIndicator(it) }
+                        ?: roomData?.overrideDisplayName?.takeIf { it.isNotBlank() && !DisplayNameSanitizer.isNetworkIndicator(it) }
                         ?: "Contacto"
                     val contactName = DisplayNameSanitizer.sanitize(rawContactName).ifEmpty { rawContactName }
 
-                    val overrideName = roomData?.overrideDisplayName?.takeIf {
-                        it.isNotBlank() && !it.equals(contact.displayName, ignoreCase = true)
+                    val overrideName = roomData?.overrideDisplayName?.let { DisplayNameSanitizer.sanitize(it) }?.takeIf {
+                        it.isNotBlank() && !DisplayNameSanitizer.isNetworkIndicator(it) && !it.equals(contact.displayName, ignoreCase = true)
                     }
 
                     val pillLabel = if (overrideName != null) {
-                        DisplayNameSanitizer.sanitize(overrideName).ifEmpty { overrideName }
+                        overrideName
+                    } else if (contactName.isNotBlank() && !DisplayNameSanitizer.isNetworkIndicator(contactName)) {
+                        if (isDuplicateNetwork && network == BeeperNetwork.WHATSAPP) {
+                            val phone = BeeperAppLauncher.extractWhatsAppPhone(
+                                senderMxid = roomData?.realContactMxid ?: roomData?.botMxid,
+                                roomName = roomData?.overrideDisplayName
+                            )
+                            if (phone != null) {
+                                "$contactName (..${phone.takeLast(4)})"
+                            } else {
+                                contactName
+                            }
+                        } else {
+                            contactName
+                        }
                     } else when (network) {
                         BeeperNetwork.WHATSAPP -> {
                             val phone = BeeperAppLauncher.extractWhatsAppPhone(

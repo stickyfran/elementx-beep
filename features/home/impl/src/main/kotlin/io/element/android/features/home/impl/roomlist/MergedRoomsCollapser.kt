@@ -83,6 +83,21 @@ class MergedRoomsCollapser(
                         primaryRoom.avatarData
                     }
 
+                    val allAvatars = rooms.mapNotNull { r ->
+                        val url = r.beeperData?.overrideAvatarUrl ?: r.avatarData.url
+                        if (url != null) {
+                            r.avatarData.copy(url = url, name = r.name ?: contact.displayName)
+                        } else {
+                            null
+                        }
+                    }.let { list ->
+                        if (contact.avatarMxc != null && !list.any { it.url == contact.avatarMxc }) {
+                            listOf(primaryRoom.avatarData.copy(url = contact.avatarMxc, name = contact.displayName)) + list
+                        } else {
+                            list
+                        }
+                    }.distinctBy { it.url }.toImmutableList()
+
                     val mergedSummary = primaryRoom.copy(
                         name = contact.displayName.ifEmpty { primaryRoom.name },
                         avatarData = avatarData,
@@ -92,6 +107,7 @@ class MergedRoomsCollapser(
                         isMarkedUnread = hasMarkedUnread,
                         mergedContact = contact,
                         siblingRoomIds = contact.roomIds.filter { it != primaryRoom.id }.toImmutableList(),
+                        siblingAvatars = allAvatars,
                         mergedNetworks = sortedAllNetworks,
                         activeNetwork = activeNet,
                         unreadNetworks = unreadNets,
