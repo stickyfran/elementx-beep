@@ -82,6 +82,7 @@ class DefaultRoomGroupMessageCreator(
                 customSound = events.last().soundName,
                 isUpdated = events.last().let { it.isUpdated || it.outGoingMessage },
                 showSessionId = roomSharedWithOtherAccountChecker.isJoinedByOtherAccount(sessionId, roomId),
+                canSendMessage = events.last().canSendMessage,
             ),
             threadId = threadId,
             largeIcon = largeBitmap,

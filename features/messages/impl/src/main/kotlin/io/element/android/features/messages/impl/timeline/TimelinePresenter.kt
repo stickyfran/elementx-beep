@@ -75,6 +75,8 @@ import io.element.android.libraries.matrix.api.timeline.ReceiptType
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.event.LocalEventSendState
 import io.element.android.libraries.matrix.api.timeline.item.event.TimelineItemEventOrigin
+import io.element.android.libraries.preferences.api.store.AppPreferencesStore
+import io.element.android.libraries.preferences.api.store.MessageTextSize
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.services.analytics.api.AnalyticsLongRunningTransaction.DisplayFirstTimelineItems
@@ -135,6 +137,7 @@ class TimelinePresenter(
     private val voiceTranscriptionService: VoiceTranscriptionService,
     private val clipboardHelper: ClipboardHelper,
     private val toastHelper: ToastHelper,
+    private val appPreferencesStore: AppPreferencesStore,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -184,6 +187,8 @@ class TimelinePresenter(
         val lastReadReceiptId = rememberSaveable { mutableStateOf<EventId?>(null) }
 
         val roomInfo by room.roomInfoFlow.collectAsState()
+        // The fully-read marker is room-wide, so read it from the live timeline whatever the main timeline mode is.
+        val roomFullyReadEventId by remember { room.liveTimeline.fullyReadEventIdFlow }.collectAsState(initial = null)
 
         val aiSummaryState by beeperAiSummaryService.getSummaryStateFlow(room.roomId.value).collectAsState()
 
@@ -337,10 +342,10 @@ class TimelinePresenter(
         val messageShieldDialogData: MutableState<MessageShieldData?> = remember { mutableStateOf(null) }
         var sendFailureDialogState by remember { mutableStateOf<SendFailureDialogState>(SendFailureDialogState.Hidden) }
 
-        // Forces [JumpToUnreadState.Hidden] until the next RoomInfo push. Set after a
+        // Forces [JumpToUnreadState.Hidden] until the SDK pushes a new fully-read marker. Set after a
         // [TimelineEvent.MarkAllAsRead] await completes so the FAB hides without waiting for
         // the SDK to push a refreshed fully-read marker; the after-await ordering means any
-        // RoomInfo update racing the mark-as-read call has already landed and can't undo this.
+        // fully-read marker update racing the mark-as-read call has already landed and can't undo this.
         val suppressJumpToUnread = remember { mutableStateOf(false) }
 
         val resolveVerifiedUserSendFailureState = resolveVerifiedUserSendFailurePresenter.present()
@@ -357,6 +362,11 @@ class TimelinePresenter(
         val useNewTimelineEventRenderer by produceState(false) {
             value = featureFlagService.isFeatureEnabled(FeatureFlags.NewTimelineEventRenderer)
         }
+        val timelineFontScale by remember {
+            appPreferencesStore.getMessageTextSizeFlow().map { MessageTextSize.scaleOf(it) }
+        }.collectAsState(initial = 1f)
+
+        val areTimelineAnimationsEnabled by remember { featureFlagService.isFeatureEnabledFlow(FeatureFlags.TimelineAnimations) }.collectAsState(false)
 
         val timelineProtectionState = timelineProtectionPresenter.present()
 
@@ -519,13 +529,13 @@ class TimelinePresenter(
                                 sendFailureType = SendFailureDialogState.SendFailureType.InvalidMimeType(sendStateFailure.mimeType),
                             )
                         }
-                        LocalEventSendState.Failed.MissingMediaContent -> {
+                        is LocalEventSendState.Failed.MissingMediaContent -> {
                             sendFailureDialogState = SendFailureDialogState.Show(
                                 event = event.event,
                                 sendFailureType = SendFailureDialogState.SendFailureType.MissingMediaContent,
                             )
                         }
-                        LocalEventSendState.Failed.SendingFromUnverifiedDevice -> {
+                        is LocalEventSendState.Failed.SendingFromUnverifiedDevice -> {
                             sendFailureDialogState = SendFailureDialogState.Show(
                                 event = event.event,
                                 sendFailureType = SendFailureDialogState.SendFailureType.SendingFromUnverifiedDevice,
@@ -659,7 +669,7 @@ class TimelinePresenter(
         //  - InWindow: the SDK has materialised a virtual ReadMarker item in the loaded window;
         //    tapping the FAB smoothly scrolls to its index.
         //  - OutOfWindow: the marker event is older than the loaded window, so the SDK gives us
-        //    only the event id via RoomInfo.fullyReadEventId; tapping triggers a focused-event
+        //    only the event id via Timeline.fullyReadEventIdFlow; tapping triggers a focused-event
         //    load via the existing TimelineEvent.FocusOnEvent path.
         //  - Hidden: feature flag off, no marker, caught-up (marker loaded but no virtual item),
         //    or initial load (no items yet).
@@ -671,11 +681,14 @@ class TimelinePresenter(
                 suppressJumpToUnread.value = false
             }
         }
+        LaunchedEffect(roomFullyReadEventId) {
+            suppressJumpToUnread.value = false
+        }
 
         LaunchedEffect(
             timelineItemsStructureVersion,
             displayJumpToUnread,
-            roomInfo.fullyReadEventId,
+            roomFullyReadEventId,
             roomInfo.numUnreadMessages,
             suppressJumpToUnread.value,
         ) {
@@ -684,7 +697,7 @@ class TimelinePresenter(
                 return@LaunchedEffect
             }
             val items = timelineItems
-            val fullyReadEventId = roomInfo.fullyReadEventId
+            val fullyReadEventId = roomFullyReadEventId
             val hasUnreadMessages = roomInfo.numUnreadMessages > 0
             val markerIndex = withContext(dispatchers.computation) {
                 items.indexOfFirst {
@@ -793,6 +806,7 @@ class TimelinePresenter(
             jumpToUnread = jumpToUnread.value,
             selectionState = selectionState.value,
             useNewTimelineEventRenderer = useNewTimelineEventRenderer,
+<<<<<<< HEAD
             hasUnreadMessages = hasUnreadMessages,
             isManualReadReceiptsEnabled = isManualReadReceiptsEnabled,
             isShowManualReadBannerEnabled = isShowManualReadBannerEnabled,
@@ -803,6 +817,8 @@ class TimelinePresenter(
             isFloatingAiButtonEnabled = isFloatingAiButtonEnabled,
             isAutoTranscribeVoiceNotesEnabled = isAutoTranscribeVoiceNotesEnabled,
             voiceTranscriptionService = voiceTranscriptionService,
+            timelineFontScale = timelineFontScale,
+            areTimelineAnimationsEnabled = areTimelineAnimationsEnabled,
             eventSink = ::handleEvent,
         )
     }
@@ -925,7 +941,10 @@ class TimelinePresenter(
 private fun FocusRequestState.onFocusEventRender(): FocusRequestState {
     return when (this) {
         is FocusRequestState.Success -> copy(rendered = true)
-        else -> this
+        FocusRequestState.None,
+        is FocusRequestState.Requested,
+        is FocusRequestState.Loading,
+        is FocusRequestState.Failure -> this
     }
 }
 

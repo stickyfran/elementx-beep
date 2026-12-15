@@ -177,6 +177,7 @@ enum class FeatureFlags(
         defaultValue = { false },
         isFinished = false,
     ),
+<<<<<<< HEAD
     QuickCameraGalleryButton(
         key = "feature.quick_camera_gallery_button",
         title = "Botón rápido de Cámara + Galería",
@@ -209,6 +210,13 @@ enum class FeatureFlags(
         isFinished = false,
         isInLabs = true,
     ),
+    TimelineAnimations(
+        key = "feature.timeline_animations",
+        title = "Timeline animations",
+        description = "Enable animations in the timeline for a smoother user experience.",
+        defaultValue = { false },
+        isFinished = false,
+    )
 }
 
 /**

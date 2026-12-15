@@ -82,6 +82,9 @@ import io.element.android.libraries.matrix.test.timeline.aRedactedContent
 import io.element.android.libraries.matrix.test.timeline.anEventTimelineItem
 import io.element.android.libraries.matrix.test.timeline.item.event.aRoomMembershipContent
 import io.element.android.libraries.matrix.ui.components.aMatrixUserList
+import io.element.android.libraries.preferences.api.store.AppPreferencesStore
+import io.element.android.libraries.preferences.api.store.MessageTextSize
+import io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore
 import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.services.analytics.test.FakeAnalyticsService
@@ -130,6 +133,28 @@ class TimelinePresenterTest {
             assertThat(initialState.newEventState).isEqualTo(NewEventState.None)
             assertThat(initialState.focusedEventId).isNull()
             assertThat(initialState.focusRequestState).isEqualTo(FocusRequestState.None)
+        }
+    }
+
+    @Test
+    fun `present - timeline font scale defaults to the regular app size`() = runTest {
+        val presenter = createTimelinePresenter()
+        presenter.test {
+            assertThat(awaitFirstItem().timelineFontScale).isEqualTo(1f)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - the stored message text size reaches the state as a scale`() = runTest {
+        val presenter = createTimelinePresenter(
+            appPreferencesStore = InMemoryAppPreferencesStore().apply {
+                setMessageTextSize(MessageTextSize.MAX)
+            }
+        )
+        presenter.test {
+            consumeItemsUntilPredicate { it.timelineFontScale == MessageTextSize.scaleOf(MessageTextSize.MAX) }
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -622,15 +647,15 @@ class TimelinePresenterTest {
     @Test
     fun `present - jumpToUnread is OutOfWindow when fullyReadEventId is set but not in the loaded window`() = runTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
-        val timeline = FakeTimeline(timelineItems = timelineItems)
         val fullyReadEventId = EventId("\$older-than-loaded-window")
+        val timeline = FakeTimeline(timelineItems = timelineItems, fullyReadEventIdFlow = MutableStateFlow(fullyReadEventId))
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
                 // There is genuinely unread *displayable* content, and the marker event isn't loaded
                 // (isEventLoaded defaults to false), so the FAB targets the out-of-window marker.
-                initialRoomInfo = aRoomInfo(fullyReadEventId = fullyReadEventId, numUnreadMessages = 1),
+                initialRoomInfo = aRoomInfo(numUnreadMessages = 1),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -660,14 +685,14 @@ class TimelinePresenterTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
         // The marker event is in the loaded window (e.g. a state/filtered event) but never rendered.
         val fullyReadEventId = EventId("\$loaded-but-not-displayed")
-        val timeline = FakeTimeline(timelineItems = timelineItems).apply {
+        val timeline = FakeTimeline(timelineItems = timelineItems, fullyReadEventIdFlow = MutableStateFlow(fullyReadEventId)).apply {
             isEventLoadedLambda = { it == fullyReadEventId }
         }
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
-                initialRoomInfo = aRoomInfo(fullyReadEventId = fullyReadEventId, numUnreadMessages = 1),
+                initialRoomInfo = aRoomInfo(numUnreadMessages = 1),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -699,12 +724,12 @@ class TimelinePresenterTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
         val fullyReadEventId = EventId("\$older-than-loaded-window")
         // isEventLoaded defaults to false (genuinely out of window), but numUnreadMessages is 0.
-        val timeline = FakeTimeline(timelineItems = timelineItems)
+        val timeline = FakeTimeline(timelineItems = timelineItems, fullyReadEventIdFlow = MutableStateFlow(fullyReadEventId))
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
-                initialRoomInfo = aRoomInfo(fullyReadEventId = fullyReadEventId, numUnreadMessages = 0),
+                initialRoomInfo = aRoomInfo(numUnreadMessages = 0),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -731,14 +756,14 @@ class TimelinePresenterTest {
     @Test
     fun `present - jumpToUnread is Hidden when fullyReadEventId IS in the loaded window`() = runTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
-        val timeline = FakeTimeline(timelineItems = timelineItems)
+        val timeline = FakeTimeline(timelineItems = timelineItems, fullyReadEventIdFlow = MutableStateFlow(AN_EVENT_ID))
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
                 // The user is caught up: the marker event is loaded, but the SDK didn't insert a
                 // virtual ReadMarker because there are no items newer than it.
-                initialRoomInfo = aRoomInfo(fullyReadEventId = AN_EVENT_ID),
+                initialRoomInfo = aRoomInfo(),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -765,12 +790,12 @@ class TimelinePresenterTest {
     @Test
     fun `present - jumpToUnread is Hidden when fullyReadEventId is set but the timeline is empty`() = runTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
-        val timeline = FakeTimeline(timelineItems = timelineItems)
+        val timeline = FakeTimeline(timelineItems = timelineItems, fullyReadEventIdFlow = MutableStateFlow(AN_EVENT_ID))
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
-                initialRoomInfo = aRoomInfo(fullyReadEventId = AN_EVENT_ID),
+                initialRoomInfo = aRoomInfo(),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -793,12 +818,12 @@ class TimelinePresenterTest {
     @Test
     fun `present - jumpToUnread is Hidden when fullyReadEventId is set but the feature flag is off`() = runTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
-        val timeline = FakeTimeline(timelineItems = timelineItems)
+        val timeline = FakeTimeline(timelineItems = timelineItems, fullyReadEventIdFlow = MutableStateFlow(AN_EVENT_ID))
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
-                initialRoomInfo = aRoomInfo(fullyReadEventId = AN_EVENT_ID),
+                initialRoomInfo = aRoomInfo(),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -824,12 +849,12 @@ class TimelinePresenterTest {
     @Test
     fun `present - jumpToUnread prefers InWindow when both a virtual marker and fullyReadEventId are present`() = runTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
-        val timeline = FakeTimeline(timelineItems = timelineItems)
+        val timeline = FakeTimeline(timelineItems = timelineItems, fullyReadEventIdFlow = MutableStateFlow(AN_EVENT_ID))
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
-                initialRoomInfo = aRoomInfo(fullyReadEventId = AN_EVENT_ID),
+                initialRoomInfo = aRoomInfo(),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -857,16 +882,17 @@ class TimelinePresenterTest {
     @Test
     fun `present - jumpToUnread hides eagerly after MarkAllAsRead even before a new RoomInfo arrives`() = runTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
+        val fullyReadEventId = EventId("\$older-than-loaded-window")
         val timeline = FakeTimeline(
+            fullyReadEventIdFlow = MutableStateFlow(fullyReadEventId),
             timelineItems = timelineItems,
             getLatestEventIdResult = { Result.success(AN_EVENT_ID_2) },
         )
-        val fullyReadEventId = EventId("\$older-than-loaded-window")
         val room = FakeJoinedRoom(
             liveTimeline = timeline,
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
-                initialRoomInfo = aRoomInfo(fullyReadEventId = fullyReadEventId, numUnreadMessages = 1),
+                initialRoomInfo = aRoomInfo(numUnreadMessages = 1),
             ),
             roomCoroutineScope = backgroundScope,
         )
@@ -1630,7 +1656,7 @@ class TimelinePresenterTest {
     @Test
     fun `present - show and hide send failure dialog`() = runTest {
         val presenter = createTimelinePresenter()
-        val event = aMessageEvent(sendState = LocalEventSendState.Failed.Unknown("An error"))
+        val event = aMessageEvent(sendState = LocalEventSendState.Failed.Unknown("An error", isRecoverable = false))
         presenter.test {
             val initialState = awaitFirstItem()
             assertThat(initialState.sendFailureDialogState).isEqualTo(SendFailureDialogState.Hidden)
@@ -1653,7 +1679,7 @@ class TimelinePresenterTest {
     @Test
     fun `present - show send failure dialog - unknown error with a blank reason`() {
         assertSendFailureType(
-            sendState = LocalEventSendState.Failed.Unknown(error = ""),
+            sendState = LocalEventSendState.Failed.Unknown(error = "", isRecoverable = false),
             expectedSendFailureType = SendFailureDialogState.SendFailureType.Unknown,
         )
     }
@@ -1661,7 +1687,7 @@ class TimelinePresenterTest {
     @Test
     fun `present - show send failure dialog - invalid mime type`() {
         assertSendFailureType(
-            sendState = LocalEventSendState.Failed.InvalidMimeType(mimeType = "invalid/mimeType"),
+            sendState = LocalEventSendState.Failed.InvalidMimeType(mimeType = "invalid/mimeType", isRecoverable = false),
             expectedSendFailureType = SendFailureDialogState.SendFailureType.InvalidMimeType("invalid/mimeType"),
         )
     }
@@ -1669,7 +1695,7 @@ class TimelinePresenterTest {
     @Test
     fun `present - show send failure dialog - missing media content`() {
         assertSendFailureType(
-            sendState = LocalEventSendState.Failed.MissingMediaContent,
+            sendState = LocalEventSendState.Failed.MissingMediaContent(isRecoverable = false),
             expectedSendFailureType = SendFailureDialogState.SendFailureType.MissingMediaContent,
         )
     }
@@ -1677,7 +1703,7 @@ class TimelinePresenterTest {
     @Test
     fun `present - show send failure dialog - sending from unverified device`() {
         assertSendFailureType(
-            sendState = LocalEventSendState.Failed.SendingFromUnverifiedDevice,
+            sendState = LocalEventSendState.Failed.SendingFromUnverifiedDevice(isRecoverable = false),
             expectedSendFailureType = SendFailureDialogState.SendFailureType.SendingFromUnverifiedDevice,
         )
     }
@@ -1707,7 +1733,7 @@ class TimelinePresenterTest {
             },
         )
         val event = aMessageEvent(
-            sendState = LocalEventSendState.Failed.VerifiedUserChangedIdentity(users = listOf(A_USER_ID)),
+            sendState = LocalEventSendState.Failed.VerifiedUserChangedIdentity(users = listOf(A_USER_ID), isRecoverable = false),
         )
         presenter.test {
             val initialState = awaitFirstItem()
@@ -2024,6 +2050,8 @@ class TimelinePresenterTest {
         this.paginateLambda = paginateLambda
     }
 
+    // Only the event types used by the test are expected, any other type is an error
+    @Suppress("ElseCaseInsteadOfExhaustiveWhen")
     private fun roomPermissions(
         canRedactOther: Boolean = false,
         canRedactOwn: Boolean = true,
@@ -2069,6 +2097,7 @@ class TimelinePresenterTest {
         voiceTranscriptionService: VoiceTranscriptionService = FakeVoiceTranscriptionService(),
         clipboardHelper: ClipboardHelper = FakeClipboardHelper(),
         toastHelper: ToastHelper = FakeToastHelper(),
+        appPreferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -2102,6 +2131,7 @@ class TimelinePresenterTest {
             voiceTranscriptionService = voiceTranscriptionService,
             clipboardHelper = clipboardHelper,
             toastHelper = toastHelper,
+            appPreferencesStore = appPreferencesStore,
         )
     }
 }

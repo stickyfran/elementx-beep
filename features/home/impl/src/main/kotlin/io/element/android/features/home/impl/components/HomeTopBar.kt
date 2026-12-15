@@ -373,7 +373,8 @@ private fun SpaceFilterButton(
         when (spaceFiltersState) {
             is SpaceFiltersState.Unselected -> spaceFiltersState.eventSink(SpaceFiltersEvent.Unselected.ShowFilters)
             is SpaceFiltersState.Selected -> spaceFiltersState.eventSink(SpaceFiltersEvent.Selected.ClearSelection)
-            else -> Unit
+            SpaceFiltersState.Disabled,
+            is SpaceFiltersState.Selecting -> Unit
         }
     }
 

@@ -61,7 +61,7 @@ class DefaultNotificationDrawerManager(
     sessionObserver: SessionObserver,
 ) : NotificationCleaner {
     // TODO EAx add a setting per user for this
-    private var useCompleteNotificationFormat = true
+    private val useCompleteNotificationFormat = true
 
     companion object {
         var current: DefaultNotificationDrawerManager? = null
