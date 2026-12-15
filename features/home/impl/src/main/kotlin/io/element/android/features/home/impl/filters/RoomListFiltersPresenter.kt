@@ -48,6 +48,10 @@ class RoomListFiltersPresenter(
                 is RoomListFiltersEvent.ToggleFilter -> {
                     filterSelectionStrategy.toggle(event.filter)
                 }
+                is RoomListFiltersEvent.SelectExclusiveFilter -> {
+                    filterSelectionStrategy.clear()
+                    filterSelectionStrategy.select(event.filter)
+                }
             }
         }
 

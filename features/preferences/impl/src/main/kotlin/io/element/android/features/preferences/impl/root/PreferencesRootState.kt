@@ -35,8 +35,88 @@ data class PreferencesRootState(
     val showLabsItem: Boolean,
     val showLocationSettings: Boolean,
     val snackbarMessage: SnackbarMessage?,
+    val chatListDensity: ChatListDensityOption = ChatListDensityOption.Compact,
+    val networkAvatarBorderStyle: AvatarBorderStyleOption = AvatarBorderStyleOption.Off,
+    val networkAvatarBorderUnderline: Boolean = false,
+    val unifiedAvatarsLayout: UnifiedAvatarsLayoutOption = UnifiedAvatarsLayoutOption.SideBySide,
+    val showNetworkBadgeDot: Boolean = true,
     val eventSink: (PreferencesRootEvent) -> Unit,
 )
+
+enum class AvatarBorderStyleOption(val key: String) : DropdownOption {
+    Off("off") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Desactivado"
+    },
+
+    Thin("thin") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Fino"
+    },
+
+    Medium("medium") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Medio"
+    },
+
+    Thick("thick") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Grueso"
+    };
+
+    companion object {
+        fun fromKey(key: String?): AvatarBorderStyleOption =
+            entries.find { it.key == key } ?: Off
+    }
+}
+
+enum class UnifiedAvatarsLayoutOption(val key: String) : DropdownOption {
+    SideBySide("side_by_side") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Uno al lado del otro"
+    },
+
+    Stacked("stacked") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Solapados"
+    };
+
+    companion object {
+        fun fromKey(key: String?): UnifiedAvatarsLayoutOption =
+            entries.find { it.key == key } ?: SideBySide
+    }
+}
+
+enum class ChatListDensityOption(val key: String) : DropdownOption {
+    Compact("compact") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Compacta (recomendada)"
+    },
+
+    UltraCompact("ultra_compact") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Ultra compacta"
+    },
+
+    Normal("normal") {
+        @Composable
+        @ReadOnlyComposable
+        override fun getText(): String = "Normal"
+    };
+
+    companion object {
+        fun fromKey(key: String?): ChatListDensityOption =
+            entries.find { it.key == key } ?: Compact
+    }
+}
 
 enum class ThemeOption : DropdownOption {
     System {

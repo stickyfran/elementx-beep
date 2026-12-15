@@ -32,6 +32,12 @@ interface BeeperAppLauncher {
 
     fun launchWhatsAppApp(wakeScreen: Boolean = true): Boolean
 
+    fun launchInstagramApp(wakeScreen: Boolean = true): Boolean = false
+
+    fun callWhatsAppVoice(phone: String): Boolean = openWhatsApp(phone = phone)
+
+    fun callWhatsAppVideo(phone: String): Boolean = openWhatsApp(phone = phone)
+
     fun dialPhoneNumber(phone: String): Boolean
 
     fun openSystemContact(contactId: Long): Boolean
@@ -61,20 +67,21 @@ interface BeeperAppLauncher {
         fun extractInstagramUserOrId(userOrId: String? = null, senderMxid: String? = null, roomName: String? = null): String? {
             // 1. Direct explicit user/handle
             userOrId?.trim()?.let { u ->
-                val handle = extractHandleFromText(u)
+                val handle = extractHandleFromText(u, allowBareHandle = true)
                 if (handle != null) return handle
             }
 
             // 2. Check roomName / displayName for (@handle) or @handle pattern
             roomName?.let { name ->
-                val handle = extractHandleFromText(name)
+                val handle = extractHandleFromText(name, allowBareHandle = false)
                 if (handle != null) return handle
             }
 
-            // 3. Check senderMxid: only accept if NOT pure digits (pure digits are Meta internal numeric IDs)
+            // 3. Check senderMxid (may be username OR numeric fbid from mautrix-meta)
             senderMxid?.let { mxid ->
-                val localPart = Regex("""instagram(?:go)?[^:]*?_([^:@]+)(?:@|:|$)""").find(mxid)?.groupValues?.get(1)?.trim()
-                if (localPart != null && !localPart.equals("bot", ignoreCase = true) && !localPart.all { it.isDigit() }) {
+                val localPart = Regex("""(?:instagram(?:go)?|meta)[^:]*?_([^:@]+)(?:@|:|$)""", RegexOption.IGNORE_CASE)
+                    .find(mxid)?.groupValues?.get(1)?.trim()
+                if (localPart != null && !localPart.equals("bot", ignoreCase = true)) {
                     return localPart.removePrefix("@")
                 }
             }
@@ -82,7 +89,39 @@ interface BeeperAppLauncher {
             return null
         }
 
-        private fun extractHandleFromText(text: String): String? {
+        fun extractInstagramUsernameOnly(
+            userOrId: String? = null,
+            senderMxid: String? = null,
+            roomName: String? = null,
+            topic: String? = null,
+        ): String? {
+            userOrId?.trim()?.let { u ->
+                val handle = extractHandleFromText(u, allowBareHandle = true)
+                if (handle != null && !handle.all { it.isDigit() }) return handle
+            }
+            roomName?.let { name ->
+                val handle = extractHandleFromText(name, allowBareHandle = false)
+                if (handle != null && !handle.all { it.isDigit() }) return handle
+            }
+            topic?.let { t ->
+                Regex("""instagram\.com/([a-zA-Z0-9._]{1,30})""", RegexOption.IGNORE_CASE)
+                    .find(t)?.groupValues?.get(1)
+                    ?.takeIf { !it.equals("p", ignoreCase = true) && !it.equals("reel", ignoreCase = true) && !it.all { ch -> ch.isDigit() } }
+                    ?.let { return it }
+                val handle = extractHandleFromText(t, allowBareHandle = false)
+                if (handle != null && !handle.all { it.isDigit() }) return handle
+            }
+            senderMxid?.let { mxid ->
+                val localPart = Regex("""(?:instagram(?:go)?|meta)[^:]*?_([^:@]+)(?:@|:|$)""", RegexOption.IGNORE_CASE)
+                    .find(mxid)?.groupValues?.get(1)?.trim()
+                if (localPart != null && !localPart.equals("bot", ignoreCase = true) && !localPart.all { it.isDigit() }) {
+                    return localPart.removePrefix("@")
+                }
+            }
+            return null
+        }
+
+        private fun extractHandleFromText(text: String, allowBareHandle: Boolean): String? {
             val trimmed = text.trim()
             if (trimmed.isEmpty()) return null
             // Match (@handle) e.g. "Lucas Merino (@lucas.merino)"
@@ -92,7 +131,7 @@ interface BeeperAppLauncher {
             val withAt = Regex("""@([a-zA-Z0-9._]{1,30})""").find(trimmed)?.groupValues?.get(1)
             if (withAt != null) return withAt
             // Match entire string if valid handle without spaces and not pure digits
-            if (trimmed.matches(Regex("""[a-zA-Z0-9._]{1,30}""")) && !trimmed.all { it.isDigit() }) {
+            if (allowBareHandle && trimmed.matches(Regex("""[a-zA-Z0-9._]{1,30}""")) && !trimmed.all { it.isDigit() }) {
                 return trimmed.removePrefix("@")
             }
             return null
@@ -173,9 +212,27 @@ interface BeeperAppLauncher {
             userOrId: String? = null,
             senderMxid: String? = null,
             roomName: String? = null,
+            wakeScreen: Boolean = false,
         ): Boolean {
-            current?.let {
-                return it.openInstagram(userOrId, senderMxid, null, roomName)
+            if (wakeScreen) {
+                try {
+                    val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    @Suppress("DEPRECATION")
+                    powerManager?.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                        "elementxbeep:instagram_wake"
+                    )?.acquire(10000L)
+                } catch (_: Exception) {
+                }
+            }
+            if (!wakeScreen) {
+                current?.let {
+                    return it.openInstagram(userOrId, senderMxid, null, roomName)
+                }
+            } else if (userOrId == null && senderMxid == null && roomName == null) {
+                current?.let {
+                    return it.launchInstagramApp(wakeScreen = true)
+                }
             }
 
             val target = userOrId?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
@@ -186,25 +243,14 @@ interface BeeperAppLauncher {
 
             if (!target.isNullOrEmpty()) {
                 try {
-                    val dmIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ig.me/m/$target")).apply {
-                        component = ComponentName("com.instagram.android.piko", "com.instagram.url.UrlHandlerLauncherActivity")
+                    val profileIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://instagram.com/_u/$target")).apply {
                         setPackage("com.instagram.android.piko")
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     }
-                    context.startActivity(dmIntent)
+                    context.startActivity(profileIntent)
                     return true
                 } catch (_: Exception) {
-                    }
-
-                try {
-                    val dmIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ig.me/m/$target")).apply {
-                        setPackage("com.instagram.android.piko")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    }
-                    context.startActivity(dmIntent)
-                    return true
-                } catch (_: Exception) {
-                    }
+                }
             }
 
             return try {

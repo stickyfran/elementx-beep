@@ -14,8 +14,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.Absolute.spacedBy
@@ -31,7 +34,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,24 +54,31 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.features.beeperbridge.api.components.BeeperNetworkBadge
 import io.element.android.features.beeperbridge.api.components.BeeperStackedNetworkBadges
 import io.element.android.features.home.impl.R
 import io.element.android.features.home.impl.model.LatestEvent
+import io.element.android.features.home.impl.model.MergedChannelPreview
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.model.RoomListRoomSummaryPreviewParam
 import io.element.android.features.home.impl.model.RoomSummaryDisplayType
+import io.element.android.features.home.impl.model.UnifiedAccountAvatar
 import io.element.android.features.home.impl.roomlist.RoomListEvent
 import io.element.android.libraries.core.extensions.orEmpty
 import io.element.android.libraries.core.extensions.toSafeLength
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
 import io.element.android.libraries.designsystem.atomic.molecules.InviteButtonsRowMolecule
 import io.element.android.libraries.designsystem.components.avatar.Avatar
+import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
+import io.element.android.libraries.designsystem.components.avatar.avatarShape
 import io.element.android.libraries.designsystem.modifiers.onKeyboardContextMenuAction
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
@@ -75,6 +87,7 @@ import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.roomListRoomMessage
 import io.element.android.libraries.designsystem.theme.roomListRoomMessageDate
 import io.element.android.libraries.designsystem.theme.roomListRoomName
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.notification.CallIntent
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.matrix.api.user.DisplayedStatus
@@ -82,9 +95,11 @@ import io.element.android.libraries.matrix.ui.components.DisplayNameWithStatus
 import io.element.android.libraries.matrix.ui.components.InviteSenderView
 import io.element.android.libraries.matrix.ui.model.InviteSender
 import io.element.android.libraries.ui.strings.CommonStrings
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import timber.log.Timber
 
-internal val minHeight = 84.dp
+internal val minHeight = 58.dp
 
 @Composable
 internal fun RoomSummaryRow(
@@ -95,6 +110,12 @@ internal fun RoomSummaryRow(
     modifier: Modifier = Modifier,
     showUnreadCount: Boolean = false,
     showAllActivity: Boolean = false,
+    chatListDensity: String = "compact",
+    networkAvatarBorderStyle: String = "off",
+    networkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    showNetworkBadgeDot: Boolean = true,
+    onAccountAvatarClick: ((RoomId) -> Unit)? = null,
     eventSink: (RoomListEvent) -> Unit,
 ) {
     Box(modifier = modifier) {
@@ -106,6 +127,11 @@ internal fun RoomSummaryRow(
                 RoomSummaryScaffoldRow(
                     room = room,
                     hideAvatarImage = hideInviteAvatars,
+                    chatListDensity = chatListDensity,
+                    networkAvatarBorderStyle = networkAvatarBorderStyle,
+                    networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                    unifiedAvatarsLayout = unifiedAvatarsLayout,
+                    showNetworkBadgeDot = showNetworkBadgeDot,
                     onClick = onClick,
                     onLongClick = {
                         Timber.d("Long click on invite room")
@@ -135,6 +161,12 @@ internal fun RoomSummaryRow(
             RoomSummaryDisplayType.ROOM -> {
                 RoomSummaryScaffoldRow(
                     room = room,
+                    chatListDensity = chatListDensity,
+                    networkAvatarBorderStyle = networkAvatarBorderStyle,
+                    networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                    unifiedAvatarsLayout = unifiedAvatarsLayout,
+                    showNetworkBadgeDot = showNetworkBadgeDot,
+                    onAccountAvatarClick = onAccountAvatarClick,
                     onClick = onClick,
                     onLongClick = {
                         eventSink(RoomListEvent.ShowContextMenu(room))
@@ -145,13 +177,25 @@ internal fun RoomSummaryRow(
                         timestamp = room.timestamp,
                         isHighlighted = room.isHighlighted,
                         dmUserStatus = room.dmUserStatus,
+                        chatListDensity = chatListDensity,
                     )
-                    MessagePreviewAndIndicatorRow(room = room, showUnreadCount = showUnreadCount, showAllActivity = showAllActivity, eventSink = eventSink)
+                    MessagePreviewAndIndicatorRow(
+                        room = room,
+                        showUnreadCount = showUnreadCount,
+                        showAllActivity = showAllActivity,
+                        chatListDensity = chatListDensity,
+                        eventSink = eventSink,
+                    )
                 }
             }
             RoomSummaryDisplayType.KNOCKED -> {
                 RoomSummaryScaffoldRow(
                     room = room,
+                    chatListDensity = chatListDensity,
+                    networkAvatarBorderStyle = networkAvatarBorderStyle,
+                    networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                    unifiedAvatarsLayout = unifiedAvatarsLayout,
+                    showNetworkBadgeDot = showNetworkBadgeDot,
                     onClick = onClick,
                     onLongClick = {
                         Timber.d("Long click on knocked room")
@@ -162,6 +206,7 @@ internal fun RoomSummaryRow(
                         timestamp = null,
                         isHighlighted = room.isHighlighted,
                         dmUserStatus = null,
+                        chatListDensity = chatListDensity,
                     )
                     if (room.canonicalAlias != null) {
                         Text(
@@ -186,6 +231,13 @@ internal fun RoomSummaryRow(
     }
 }
 
+private fun borderWidthForStyle(style: String): Dp = when (style) {
+    "thin" -> 1.5.dp
+    "medium" -> 2.dp
+    "thick" -> 3.dp
+    else -> 0.dp
+}
+
 @Composable
 private fun RoomSummaryScaffoldRow(
     room: RoomListRoomSummary,
@@ -193,14 +245,57 @@ private fun RoomSummaryScaffoldRow(
     onLongClick: (RoomListRoomSummary) -> Unit,
     modifier: Modifier = Modifier,
     hideAvatarImage: Boolean = false,
+    chatListDensity: String = "compact",
+    networkAvatarBorderStyle: String = "off",
+    networkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    showNetworkBadgeDot: Boolean = true,
+    onAccountAvatarClick: ((RoomId) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val rowMinHeight = when (chatListDensity) {
+        "ultra_compact" -> 52.dp
+        "normal" -> 72.dp
+        else -> 58.dp
+    }
+    val verticalPadding = when (chatListDensity) {
+        "ultra_compact" -> 4.dp
+        "normal" -> 10.dp
+        else -> 6.dp
+    }
+    val avatarSizeDp = when (chatListDensity) {
+        "ultra_compact" -> 40.dp
+        "normal" -> 52.dp
+        else -> 44.dp
+    }
+    val unifiedAvatarSizeDp = when (chatListDensity) {
+        "ultra_compact" -> 36.dp
+        "normal" -> 42.dp
+        else -> 38.dp
+    }
+    val horizontalGap = if (chatListDensity == "normal") 16.dp else 12.dp
     val onClickStable: () -> Unit = remember(room.id) { { onClick(room) } }
     val onLongClickStable: () -> Unit = remember(room.id) { { onLongClick(room) } }
+    val borderWidth = borderWidthForStyle(networkAvatarBorderStyle)
+    val mainNetwork = room.activeNetwork ?: room.beeperData?.network
+    val mainNetworkColor = remember(mainNetwork?.colorHex) {
+        mainNetwork?.takeIf { it != BeeperNetwork.UNKNOWN }?.let {
+            Color(android.graphics.Color.parseColor(it.colorHex))
+        }
+    }
+    val avatarType = if (room.isSpace) {
+        AvatarType.Space(isTombstoned = room.isTombstoned)
+    } else {
+        AvatarType.Room(
+            heroes = room.heroes,
+            isTombstoned = room.isTombstoned,
+        )
+    }
+    val avatarShape = avatarType.avatarShape(avatarSizeDp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = minHeight)
+            .heightIn(min = rowMinHeight)
             .combinedClickable(
                 onClick = onClickStable,
                 onLongClick = onLongClickStable,
@@ -209,44 +304,163 @@ private fun RoomSummaryScaffoldRow(
                 interactionSource = remember { MutableInteractionSource() }
             )
             .onKeyboardContextMenuAction { onLongClickStable() }
-            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .padding(horizontal = 16.dp, vertical = verticalPadding)
             .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            Avatar(
-                avatarData = room.avatarData,
-                avatarType = if (room.isSpace) {
-                    AvatarType.Space(isTombstoned = room.isTombstoned)
-                } else {
-                    AvatarType.Room(
-                        heroes = room.heroes,
-                        isTombstoned = room.isTombstoned,
-                    )
+        if (room.unifiedAccountAvatars.size > 1 && !hideAvatarImage) {
+            UnifiedPlatformAvatarsSlot(
+                accounts = room.unifiedAccountAvatars,
+                avatarSize = unifiedAvatarSizeDp,
+                isSpace = room.isSpace,
+                isTombstoned = room.isTombstoned,
+                borderWidth = borderWidth,
+                borderUnderline = networkAvatarBorderUnderline,
+                stacked = unifiedAvatarsLayout == "stacked",
+                showNetworkBadgeDot = showNetworkBadgeDot,
+                onAccountClick = { targetRoomId ->
+                    onAccountAvatarClick?.invoke(targetRoomId)
+                        ?: onClick(room.copy(id = targetRoomId.value, roomId = targetRoomId))
                 },
-                hideImage = hideAvatarImage,
             )
-            if (room.mergedNetworks.isNotEmpty()) {
-                BeeperStackedNetworkBadges(
-                    networks = room.mergedNetworks,
-                    activeNetwork = room.activeNetwork ?: room.beeperData?.network,
-                    unreadNetworks = room.unreadNetworks,
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                )
-            } else {
-                val network = room.beeperData?.network
-                if (network != null) {
-                    BeeperNetworkBadge(
-                        network = network,
-                        modifier = Modifier.align(Alignment.BottomEnd)
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box {
+                    Box(
+                        modifier = if (borderWidth > 0.dp && !networkAvatarBorderUnderline && mainNetworkColor != null) {
+                            Modifier
+                                .border(width = borderWidth, color = mainNetworkColor, shape = avatarShape)
+                                .clip(avatarShape)
+                        } else {
+                            Modifier
+                        }
+                    ) {
+                        Avatar(
+                            avatarData = room.avatarData,
+                            avatarType = avatarType,
+                            forcedAvatarSize = avatarSizeDp,
+                            hideImage = hideAvatarImage,
+                        )
+                    }
+                    if (showNetworkBadgeDot) {
+                        if (room.mergedNetworks.isNotEmpty()) {
+                            BeeperStackedNetworkBadges(
+                                networks = room.mergedNetworks,
+                                activeNetwork = room.activeNetwork ?: room.beeperData?.network,
+                                unreadNetworks = room.unreadNetworks,
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                            )
+                        } else {
+                            val network = room.beeperData?.network
+                            if (network != null) {
+                                BeeperNetworkBadge(
+                                    network = network,
+                                    modifier = Modifier.align(Alignment.BottomEnd)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (borderWidth > 0.dp && networkAvatarBorderUnderline && mainNetworkColor != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(avatarSizeDp * 0.65f)
+                            .height(borderWidth)
+                            .clip(CircleShape)
+                            .background(mainNetworkColor)
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(horizontalGap))
         Column(
             modifier = Modifier.fillMaxWidth(),
             content = content,
         )
+    }
+}
+
+@Composable
+private fun UnifiedPlatformAvatarsSlot(
+    accounts: ImmutableList<UnifiedAccountAvatar>,
+    avatarSize: Dp,
+    isSpace: Boolean,
+    isTombstoned: Boolean,
+    borderWidth: Dp,
+    borderUnderline: Boolean,
+    stacked: Boolean,
+    showNetworkBadgeDot: Boolean,
+    onAccountClick: (RoomId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val avatarType = if (isSpace) {
+        AvatarType.Space(isTombstoned = isTombstoned)
+    } else {
+        AvatarType.Room(isTombstoned = isTombstoned)
+    }
+    val avatarShape = avatarType.avatarShape(avatarSize)
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(if (stacked) (-12).dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        accounts.forEach { account ->
+            val network = account.network?.takeIf { it != BeeperNetwork.UNKNOWN }
+            val netColor = remember(network?.colorHex) {
+                network?.let { Color(android.graphics.Color.parseColor(it.colorHex)) }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box {
+                    val borderModifier = when {
+                        borderWidth > 0.dp && !borderUnderline && netColor != null ->
+                            Modifier.border(width = borderWidth, color = netColor, shape = avatarShape)
+                        stacked ->
+                            Modifier.border(width = 1.5.dp, color = ElementTheme.colors.bgCanvasDefault, shape = avatarShape)
+                        else -> Modifier
+                    }
+                    Box(
+                        modifier = borderModifier
+                            .clip(avatarShape)
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onAccountClick(account.roomId)
+                            },
+                    ) {
+                        Avatar(
+                            avatarData = account.avatarData,
+                            avatarType = avatarType,
+                            forcedAvatarSize = avatarSize,
+                        )
+                    }
+                    if (showNetworkBadgeDot && netColor != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .align(Alignment.BottomEnd)
+                                .border(width = 1.5.dp, color = ElementTheme.colors.bgCanvasDefault, shape = CircleShape)
+                                .clip(CircleShape)
+                                .background(netColor)
+                        )
+                    }
+                }
+                if (borderWidth > 0.dp && borderUnderline && netColor != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(avatarSize * 0.65f)
+                            .height(borderWidth)
+                            .clip(CircleShape)
+                            .background(netColor)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -256,18 +470,24 @@ private fun NameAndTimestampRow(
     timestamp: String?,
     isHighlighted: Boolean,
     dmUserStatus: DisplayedStatus?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    chatListDensity: String = "compact",
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = spacedBy(16.dp)
+        horizontalArrangement = spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         val displayName = name?.toSafeLength(ellipsize = true) ?: stringResource(id = CommonStrings.common_no_room_name)
         DisplayNameWithStatus(
             name = displayName,
             status = dmUserStatus,
             modifier = Modifier.weight(1f),
-            style = ElementTheme.typography.fontBodyLgMedium,
+            style = if (chatListDensity == "ultra_compact") {
+                ElementTheme.typography.fontBodyMdMedium
+            } else {
+                ElementTheme.typography.fontBodyLgMedium
+            },
             nameColor = ElementTheme.colors.roomListRoomName,
             nameFontStyle = FontStyle.Italic.takeIf { name == null },
         )
@@ -281,6 +501,100 @@ private fun NameAndTimestampRow(
                 ElementTheme.colors.roomListRoomMessageDate
             },
         )
+    }
+}
+
+@Composable
+private fun UnifiedAccountAvatarsRow(
+    accounts: ImmutableList<UnifiedAccountAvatar>,
+    showNetworkAvatarBorder: Boolean,
+    showNetworkBadgeDot: Boolean,
+    onAccountClick: (RoomId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        accounts.forEach { account ->
+            val network = account.network?.takeIf { it != BeeperNetwork.UNKNOWN }
+            val netColor = remember(network?.colorHex) {
+                network?.let { Color(android.graphics.Color.parseColor(it.colorHex)) }
+            }
+            val borderColor = if (showNetworkAvatarBorder && netColor != null) {
+                netColor
+            } else {
+                ElementTheme.colors.borderInteractiveSecondary
+            }
+            val borderWidth = if (showNetworkAvatarBorder && netColor != null) 2.dp else 1.dp
+            Box(
+                modifier = Modifier.size(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .border(width = borderWidth, color = borderColor, shape = CircleShape)
+                        .clip(CircleShape)
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onAccountClick(account.roomId)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Avatar(
+                        avatarData = account.avatarData,
+                        avatarType = AvatarType.Room(),
+                        forcedAvatarSize = 20.dp,
+                    )
+                }
+                if (showNetworkBadgeDot && netColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .align(Alignment.BottomEnd)
+                            .border(width = 1.dp, color = ElementTheme.colors.bgCanvasDefault, shape = CircleShape)
+                            .clip(CircleShape)
+                            .background(netColor)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedMiniAvatarsRow(
+    avatars: ImmutableList<AvatarData>,
+    showNetworkAvatarBorder: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        avatars.forEach { avatar ->
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .border(
+                        width = if (showNetworkAvatarBorder) 1.5.dp else 1.dp,
+                        color = ElementTheme.colors.borderInteractiveSecondary,
+                        shape = CircleShape,
+                    )
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Avatar(
+                    avatarData = avatar,
+                    avatarType = AvatarType.Room(),
+                    forcedAvatarSize = 18.dp,
+                )
+            }
+        }
     }
 }
 
@@ -314,20 +628,33 @@ private fun MessagePreviewAndIndicatorRow(
     showAllActivity: Boolean,
     eventSink: (RoomListEvent) -> Unit,
     modifier: Modifier = Modifier,
+    chatListDensity: String = "compact",
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        val unreadMultiChannelPreviews = remember(room.mergedChannelPreviews) {
+            room.mergedChannelPreviews.filter { !it.lastMessage.isNullOrBlank() && it.hasUnread }
+        }
         if (room.isTombstoned) {
             Text(
                 modifier = Modifier.weight(1f),
                 text = stringResource(R.string.screen_roomlist_tombstoned_room_description),
                 color = ElementTheme.colors.roomListRoomMessage,
                 style = ElementTheme.typography.fontBodyMdRegular,
-                minLines = 2,
-                maxLines = 2,
+                maxLines = if (chatListDensity == "ultra_compact") 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        } else if (unreadMultiChannelPreviews.size >= 2) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                unreadMultiChannelPreviews.take(2).forEach { preview ->
+                    MergedChannelPreviewLine(preview = preview)
+                }
+            }
         } else {
             if (room.latestEvent is LatestEvent.Error) {
                 Icon(
@@ -345,8 +672,7 @@ private fun MessagePreviewAndIndicatorRow(
                     text = stringResource(CommonStrings.common_message_failed_to_send),
                     color = ElementTheme.colors.textCriticalPrimary,
                     style = ElementTheme.typography.fontBodyMdRegular,
-                    minLines = 2,
-                    maxLines = 2,
+                    maxLines = if (chatListDensity == "ultra_compact") 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             } else {
@@ -370,8 +696,8 @@ private fun MessagePreviewAndIndicatorRow(
                     text = annotatedMessagePreview,
                     color = ElementTheme.colors.roomListRoomMessage,
                     style = ElementTheme.typography.fontBodyMdRegular,
-                    minLines = 2,
-                    maxLines = 2,
+                    minLines = if (chatListDensity == "normal") 2 else 1,
+                    maxLines = if (chatListDensity == "ultra_compact") 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -522,6 +848,61 @@ private fun MentionIndicatorAtom() {
         imageVector = CompoundIcons.Mention(),
         tint = ElementTheme.colors.iconAccentPrimary,
     )
+}
+
+@Composable
+private fun MergedChannelPreviewLine(
+    preview: MergedChannelPreview,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = spacedBy(6.dp),
+    ) {
+        val network = preview.network
+        if (network != null && network != BeeperNetwork.UNKNOWN) {
+            val tagColor = remember(network.colorHex) {
+                Color(android.graphics.Color.parseColor(network.colorHex))
+            }
+            val shortTag = when (network) {
+                BeeperNetwork.WHATSAPP -> "WA"
+                BeeperNetwork.INSTAGRAM -> "IG"
+                BeeperNetwork.TELEGRAM -> "TG"
+                BeeperNetwork.SIGNAL -> "SG"
+                BeeperNetwork.DISCORD -> "DC"
+                BeeperNetwork.FACEBOOK -> "FB"
+                BeeperNetwork.SLACK -> "SL"
+                BeeperNetwork.GOOGLECHAT -> "GC"
+                BeeperNetwork.UNKNOWN -> ""
+            }
+            Text(
+                text = shortTag,
+                style = ElementTheme.typography.fontBodyXsMedium.copy(fontSize = 10.sp),
+                color = tagColor,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(tagColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            )
+        }
+        val textContent = preview.lastMessage as? AnnotatedString
+            ?: AnnotatedString(text = preview.lastMessage.orEmpty().toString())
+        Text(
+            modifier = Modifier
+                .weight(1f)
+                .clipToBounds(),
+            text = textContent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = ElementTheme.typography.fontBodySmRegular,
+            color = if (preview.hasUnread) {
+                ElementTheme.colors.textPrimary
+            } else {
+                ElementTheme.colors.roomListRoomMessage
+            },
+        )
+    }
 }
 
 @PreviewsDayNight

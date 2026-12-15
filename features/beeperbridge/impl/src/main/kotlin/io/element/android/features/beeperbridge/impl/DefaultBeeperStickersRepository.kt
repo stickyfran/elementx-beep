@@ -155,12 +155,13 @@ class DefaultBeeperStickersRepository @Inject constructor(
     }
 
     private fun parseStickers(jsonStr: String): List<BeeperSticker> {
-        val result = mutableListOf<BeeperSticker>()
-        if (jsonStr.isBlank()) return result
+        val result = mutableListOf<Pair<Long, BeeperSticker>>()
+        if (jsonStr.isBlank()) return emptyList()
         try {
             val root = JSONObject(jsonStr.trim())
-            val images = root.optJSONObject("images") ?: return result
+            val images = root.optJSONObject("images") ?: return emptyList()
             val keys = images.keys()
+            var index = 0L
             while (keys.hasNext()) {
                 val key = keys.next()
                 val item = images.optJSONObject(key) ?: continue
@@ -171,9 +172,11 @@ class DefaultBeeperStickersRepository @Inject constructor(
                 val w = info?.optInt("w", 256) ?: 256
                 val h = info?.optInt("h", 256) ?: 256
                 val mime = info?.optString("mimetype", "image/webp") ?: "image/webp"
+                val sortKey = key.removePrefix("sticker_").toLongOrNull() ?: index
+                index++
 
                 result.add(
-                    BeeperSticker(
+                    sortKey to BeeperSticker(
                         id = key,
                         url = url,
                         body = body,
@@ -186,6 +189,6 @@ class DefaultBeeperStickersRepository @Inject constructor(
         } catch (e: Exception) {
             Timber.e(e, "BeeperStickersRepository: Failed to parse stickers JSON")
         }
-        return result
+        return result.sortedByDescending { it.first }.map { it.second }
     }
 }

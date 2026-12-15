@@ -118,8 +118,10 @@ class GlobalSearchPresenter(
 
             searchResults = if (queryState.text.isNotEmpty()) {
                 AsyncData.Loading(prevData = searchResults.dataOrNull())
-            } else {
+            } else if (currentTarget == GlobalSearchTarget.MESSAGES) {
                 AsyncData.Uninitialized
+            } else {
+                searchResults
             }
 
             // Apply the query to the room list search, looking only for joined rooms matching the query
@@ -128,6 +130,9 @@ class GlobalSearchPresenter(
                     searchQuery = queryState.text.toString(),
                     additionalFilters = RoomListFilter.Joined,
                 )
+                if (currentTarget == GlobalSearchTarget.CONTACTS && queryState.text.isBlank()) {
+                    roomListSearchDataSource.refreshContacts("", limit = 50)
+                }
             }
             // Apply the query to the message search too
             launch {
@@ -143,6 +148,7 @@ class GlobalSearchPresenter(
 
             when (currentTarget) {
                 GlobalSearchTarget.ROOMS -> {
+                    roomListSearchDataSource.updateVisibleRange(0..30)
                     combine(
                         roomListSearchDataSource.roomSummaries,
                         roomListSearchDataSource.contactResults,
@@ -150,16 +156,12 @@ class GlobalSearchPresenter(
                         Pair(results, contacts)
                     }.collectLatest { (results, contacts) ->
                         Timber.d("Room list search found ${results.size} rooms, ${contacts.size} contacts")
-                        searchResults = if (queryState.text.isNotEmpty()) {
-                            AsyncData.Success(
-                                GlobalSearchResults.RoomListResults(
-                                    results = results,
-                                    contacts = contacts.toImmutableList(),
-                                )
+                        searchResults = AsyncData.Success(
+                            GlobalSearchResults.RoomListResults(
+                                results = results,
+                                contacts = if (queryState.text.isNotBlank()) contacts.toImmutableList() else persistentListOf(),
                             )
-                        } else {
-                            AsyncData.Uninitialized
-                        }
+                        )
                     }
                 }
                 GlobalSearchTarget.MESSAGES -> {
@@ -216,6 +218,18 @@ class GlobalSearchPresenter(
                         }
                     }
                 }
+                GlobalSearchTarget.CONTACTS -> {
+                    if (queryState.text.isBlank()) {
+                        roomListSearchDataSource.refreshContacts("", limit = 50)
+                    }
+                    roomListSearchDataSource.contactResults.collectLatest { contacts ->
+                        searchResults = AsyncData.Success(
+                            GlobalSearchResults.ContactSearchResults(
+                                contacts = contacts.toImmutableList(),
+                            )
+                        )
+                    }
+                }
             }
         }
 
@@ -244,6 +258,7 @@ class GlobalSearchPresenter(
                                 currentMessageSearch.paginate()
                             }
                         }
+                        GlobalSearchTarget.CONTACTS -> Unit
                     }
                 }
                 is GlobalSearchEvent.UpdateTarget -> currentTarget = event.target

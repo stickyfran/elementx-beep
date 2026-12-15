@@ -223,6 +223,12 @@ class RoomDetailsPresenter(
 
             currentMerge?.customWhatsAppPhone?.let { whatsappPhones.add(it) }
             currentMerge?.customInstagramHandle?.let { instagramHandles.add(it) }
+            beeperBridgeService.getWhatsAppPhoneForRoom(room.roomId.value)?.let {
+                if (!whatsappPhones.contains(it)) whatsappPhones.add(it)
+            }
+            beeperBridgeService.getInstagramHandleForRoom(room.roomId.value)?.let {
+                if (!instagramHandles.contains(it)) instagramHandles.add(it)
+            }
 
             val isCurrentRoomWhatsApp = bridgeData?.network == BeeperNetwork.WHATSAPP ||
                 candidateMxid?.contains("whatsapp", ignoreCase = true) == true ||

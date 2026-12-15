@@ -56,6 +56,8 @@ data class RoomListRoomSummary(
     val mergedNetworks: ImmutableList<BeeperNetwork> = persistentListOf(),
     val activeNetwork: BeeperNetwork? = null,
     val unreadNetworks: ImmutableList<BeeperNetwork> = persistentListOf(),
+    val mergedChannelPreviews: ImmutableList<MergedChannelPreview> = persistentListOf(),
+    val unifiedAccountAvatars: ImmutableList<UnifiedAccountAvatar> = persistentListOf(),
 ) {
     val isHighlighted = userDefinedNotificationMode != RoomNotificationMode.MUTE &&
         (numberOfUnreadNotifications > 0 || numberOfUnreadMentions > 0) ||
@@ -72,3 +74,21 @@ data class RoomListRoomSummary(
         isDm = isDm,
     )
 }
+
+@Immutable
+data class MergedChannelPreview(
+    val roomId: RoomId,
+    val network: BeeperNetwork?,
+    val avatarData: AvatarData,
+    val lastMessage: CharSequence?,
+    val timestamp: String?,
+    val hasUnread: Boolean,
+)
+
+@Immutable
+data class UnifiedAccountAvatar(
+    val roomId: RoomId,
+    val network: BeeperNetwork?,
+    val avatarData: AvatarData,
+    val hasUnread: Boolean,
+)

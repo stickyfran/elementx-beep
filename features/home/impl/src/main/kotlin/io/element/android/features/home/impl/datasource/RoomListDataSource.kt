@@ -39,11 +39,13 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -70,6 +72,7 @@ class RoomListDataSource(
         source = RoomList.Source.All,
         coroutineScope = sessionCoroutineScope
     )
+    private val allRoomsList = roomListService.allRooms
     private val _roomSummariesFlow = MutableSharedFlow<ImmutableList<RoomListRoomSummary>>(replay = 1)
 
     init {
@@ -86,12 +89,29 @@ class RoomListDataSource(
 
     val roomSummariesFlow: Flow<ImmutableList<RoomListRoomSummary>> = _roomSummariesFlow
 
+    @OptIn(FlowPreview::class)
+    val allUnfilteredRoomsFlow: Flow<ImmutableList<RoomListRoomSummary>> = allRoomsList.summaries
+        .debounce(200.milliseconds)
+        .conflate()
+        .map { summaries ->
+            withContext(coroutineDispatchers.computation) {
+                summaries.map { roomListRoomSummaryFactory.create(it) }.toImmutableList()
+            }
+        }
+
     val loadingState = roomList.loadingState
 
     fun loadAllRooms() {
         sessionCoroutineScope.launch {
             timber.log.Timber.d("BeeperBridge: Force loading all rooms (0..500)")
             roomList.updateVisibleRange(0..500, PAGINATION_THRESHOLD)
+        }
+    }
+
+    fun loadAllUnfilteredRooms() {
+        sessionCoroutineScope.launch {
+            timber.log.Timber.d("BeeperBridge: Refreshing all unfiltered rooms")
+            allRoomsList.rebuildSummaries()
         }
     }
 
@@ -129,12 +149,12 @@ class RoomListDataSource(
 
             if (range.isEmpty()) return@launch
             val currentRoomList = roomSummariesFlow.first()
-            // Use extended range to 'prefetch' the next rooms info
+            // Keep a bounded prefetch window so Sliding Sync stays responsive without starving chat loads
             val midExtendedRangeSize = EXTENDED_VISIBILITY_RANGE_SIZE / 2
-            val extendedRange = range.first until range.last + midExtendedRangeSize
+            val extendedRange = (range.first - 5).coerceAtLeast(0)..(range.last + midExtendedRangeSize)
             val roomIds = extendedRange.mapNotNull { index ->
                 currentRoomList.getOrNull(index)?.roomId
-            }
+            }.take(30)
             roomListService.subscribeToVisibleRooms(roomIds)
         }
     }
@@ -160,26 +180,37 @@ class RoomListDataSource(
             .launchIn(sessionCoroutineScope)
     }
 
+    private val pendingCacheUpdateRoomIds = ConcurrentHashMap.newKeySet<String>()
+
     @OptIn(FlowPreview::class)
     private fun observeBeeperBridgeUpdates() {
         beeperBridgeService.cacheUpdates
-            .debounce(0.3.seconds)
             .onEach { updatedRoomId ->
-                rebuildRoomSummary(updatedRoomId)
+                pendingCacheUpdateRoomIds.add(updatedRoomId)
+            }
+            .debounce(0.3.seconds)
+            .onEach {
+                flushBeeperBridgeUpdates()
             }
             .launchIn(sessionCoroutineScope)
     }
 
-    private suspend fun rebuildRoomSummary(updatedRoomId: String) = withContext(coroutineDispatchers.computation) {
+    private suspend fun flushBeeperBridgeUpdates() = withContext(coroutineDispatchers.computation) {
+        val batch = pendingCacheUpdateRoomIds.toSet()
+        if (batch.isEmpty()) return@withContext
+        pendingCacheUpdateRoomIds.removeAll(batch)
+        if ("m.direct" in batch || "cache_loaded" in batch) {
+            rebuildAllRoomSummaries()
+            return@withContext
+        }
         lock.withLock {
             val roomSummaries = roomList.summaries.replayCache.firstOrNull() ?: return@withLock
-            val index = diffCache.indices().firstOrNull { idx ->
-                diffCache.get(idx)?.roomId?.value == updatedRoomId
+            for (idx in diffCache.indices()) {
+                if (diffCache.get(idx)?.roomId?.value in batch) {
+                    diffCache[idx] = null
+                }
             }
-            if (index != null) {
-                diffCache[index] = null
-                buildAndEmitAllRooms(roomSummaries, useCache = true)
-            }
+            buildAndEmitAllRooms(roomSummaries, useCache = true)
         }
     }
 

@@ -8,6 +8,9 @@
 
 package io.element.android.features.messages.impl.timeline.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -16,11 +19,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -83,6 +91,8 @@ internal fun TimelineItemRow(
     onSwipeToReply: (TimelineItem.Event) -> Unit,
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
+    isOptimisticallyRead: Boolean = false,
+    shouldAnimateMediaEntrance: Boolean = false,
     eventContentView: @Composable (TimelineItem.Event, Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit =
         { event, contentModifier, onContentLayoutChange ->
             TimelineItemEventContentView(
@@ -117,7 +127,31 @@ internal fun TimelineItemRow(
         }
     }
     val selectableEvent = (timelineItem as? TimelineItem.Event)?.takeIf { selectionData.canBeSelected }
-    Box(modifier = modifier.then(backgroundModifier)) {
+    val density = LocalDensity.current
+    val mediaEntranceModifier = if (shouldAnimateMediaEntrance) {
+        val progress = remember(timelineItem.identifier()) { Animatable(0f) }
+        LaunchedEffect(timelineItem.identifier()) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
+        val slideOffsetPx = with(density) { 28.dp.toPx() }
+        Modifier.graphicsLayer {
+            val p = progress.value
+            transformOrigin = TransformOrigin(0.92f, 1f)
+            scaleX = 0.84f + 0.16f * p
+            scaleY = 0.84f + 0.16f * p
+            translationY = (1f - p) * slideOffsetPx
+            alpha = (p * 1.4f).coerceAtMost(1f)
+        }
+    } else {
+        Modifier
+    }
+    Box(modifier = modifier.then(mediaEntranceModifier).then(backgroundModifier)) {
         TimelineItemRowContent(
             modifier = Modifier.fillMaxWidth(),
             selectionData = selectionData,
@@ -142,6 +176,7 @@ internal fun TimelineItemRow(
             onJoinCallClick = onJoinCallClick,
             onSwipeToReply = onSwipeToReply,
             eventSink = eventSink,
+            isOptimisticallyRead = isOptimisticallyRead,
             eventContentView = eventContentView,
         )
         if (isSelectionModeActive) {
@@ -188,6 +223,7 @@ private fun TimelineItemRowContent(
     onSwipeToReply: (TimelineItem.Event) -> Unit,
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
+    isOptimisticallyRead: Boolean = false,
     selectionData: TimelineItemSelectionData = TimelineItemSelectionData(),
     eventContentView: @Composable (TimelineItem.Event, Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit,
 ) {
@@ -198,6 +234,7 @@ private fun TimelineItemRowContent(
                     virtual = timelineItem,
                     timelineRoomInfo = timelineRoomInfo,
                     eventSink = eventSink,
+                    isOptimisticallyRead = isOptimisticallyRead,
                 )
             }
             is TimelineItem.Event -> {

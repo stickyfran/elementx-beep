@@ -92,21 +92,34 @@ class RoomListSearchDataSource(
         roomList.updateVisibleRange(visibleRange)
     }
 
+    suspend fun refreshContacts(searchQuery: String, limit: Int = 50) {
+        val matchedContacts = if (beeperContactResolver.hasContactsPermission()) {
+            beeperContactResolver.searchContacts(searchQuery, limit = limit)
+        } else {
+            emptyList()
+        }
+        _contactResults.value = matchedContacts
+    }
+
     suspend fun setSearchQuery(searchQuery: String, additionalFilters: RoomListFilter?) = coroutineScope {
         lastSearchQuery = searchQuery
         lastAdditionalFilters = additionalFilters
         val filter = if (searchQuery.isBlank()) {
             _contactResults.value = emptyList()
-            RoomListFilter.None
+            additionalFilters ?: RoomListFilter.None
         } else {
             val matchingMergedRoomIds = beeperMergeRepository.mergedContactsFlow.value.values
-                .filter { it.displayName.contains(searchQuery, ignoreCase = true) }
+                .filter { contact ->
+                    contact.displayName.contains(searchQuery, ignoreCase = true) ||
+                        contact.customInstagramHandle?.contains(searchQuery, ignoreCase = true) == true ||
+                        contact.customWhatsAppPhone?.contains(searchQuery, ignoreCase = true) == true
+                }
                 .flatMap { it.roomIds }
                 .map { RoomId(it) }
                 .toMutableSet()
 
             val matchedContacts = if (beeperContactResolver.hasContactsPermission()) {
-                beeperContactResolver.searchContacts(searchQuery, limit = 10)
+                beeperContactResolver.searchContacts(searchQuery, limit = 25)
             } else {
                 emptyList()
             }

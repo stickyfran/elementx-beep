@@ -74,12 +74,18 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import io.element.android.features.beeperbridge.api.AndroidContactInfo
 import io.element.android.features.beeperbridge.api.PhoneNormalizer
 import io.element.android.features.beeperbridge.api.components.BeeperNetworkBadge
 import io.element.android.features.beeperbridge.api.components.BeeperStackedNetworkBadges
 import io.element.android.features.home.impl.R
+import io.element.android.features.home.impl.components.RoomSummaryRow
+import io.element.android.features.home.impl.contentType
 import io.element.android.features.home.impl.model.RoomListRoomSummary
+import io.element.android.features.home.impl.model.RoomSummaryDisplayType
+import io.element.android.features.home.impl.roomlist.RoomListEvent
 import io.element.android.libraries.designsystem.atomic.molecules.IconTitleSubtitleMolecule
 import io.element.android.libraries.designsystem.components.BigIcon
 import io.element.android.libraries.designsystem.components.avatar.Avatar
@@ -129,6 +135,16 @@ fun GlobalSearchView(
     state: GlobalSearchState,
     onSelectSearchResult: (RoomId, EventId?) -> Unit,
     modifier: Modifier = Modifier,
+    hideInvitesAvatars: Boolean = false,
+    showUnreadCount: Boolean = false,
+    showAllActivity: Boolean = false,
+    chatListDensity: String = "compact",
+    networkAvatarBorderStyle: String = "off",
+    networkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    showNetworkBadgeDot: Boolean = true,
+    onAccountAvatarClick: (RoomId) -> Unit = {},
+    roomListEventSink: (RoomListEvent) -> Unit = {},
 ) {
     BackHandler(enabled = state.isSearchActive) {
         state.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
@@ -142,6 +158,16 @@ fun GlobalSearchView(
         Column(modifier = modifier) {
             GlobalSearchContent(
                 state = state,
+                hideInvitesAvatars = hideInvitesAvatars,
+                showUnreadCount = showUnreadCount,
+                showAllActivity = showAllActivity,
+                chatListDensity = chatListDensity,
+                networkAvatarBorderStyle = networkAvatarBorderStyle,
+                networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                unifiedAvatarsLayout = unifiedAvatarsLayout,
+                showNetworkBadgeDot = showNetworkBadgeDot,
+                onAccountAvatarClick = onAccountAvatarClick,
+                roomListEventSink = roomListEventSink,
                 onBackButtonClick = {
                     state.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
                 },
@@ -159,6 +185,16 @@ fun GlobalSearchView(
 @Composable
 private fun GlobalSearchContent(
     state: GlobalSearchState,
+    hideInvitesAvatars: Boolean,
+    showUnreadCount: Boolean,
+    showAllActivity: Boolean,
+    chatListDensity: String,
+    networkAvatarBorderStyle: String,
+    networkAvatarBorderUnderline: Boolean,
+    unifiedAvatarsLayout: String,
+    showNetworkBadgeDot: Boolean,
+    onAccountAvatarClick: (RoomId) -> Unit,
+    roomListEventSink: (RoomListEvent) -> Unit,
     onBackButtonClick: () -> Unit,
     onClickLearnMore: () -> Unit,
     onSelectSearchResult: (RoomId, EventId?) -> Unit,
@@ -179,73 +215,116 @@ private fun GlobalSearchContent(
 
             SearchTargetSelector(state = state)
 
-            val lazyListState = rememberLazyListState()
-            OnVisibleRangeChangeEffect(lazyListState) { visibleRange ->
-                state.eventSink(GlobalSearchEvent.UpdateVisibleRange(visibleRange))
+            val pagerState = rememberPagerState(
+                initialPage = state.currentTarget.ordinal,
+                pageCount = { GlobalSearchTarget.entries.size },
+            )
+
+            LaunchedEffect(state.currentTarget) {
+                if (pagerState.currentPage != state.currentTarget.ordinal) {
+                    pagerState.animateScrollToPage(state.currentTarget.ordinal)
+                }
+            }
+
+            LaunchedEffect(pagerState.settledPage) {
+                val target = GlobalSearchTarget.entries.getOrNull(pagerState.settledPage)
+                if (target != null && target != state.currentTarget) {
+                    state.eventSink(GlobalSearchEvent.UpdateTarget(target))
+                }
             }
 
             val isLoadingAlpha by animateFloatAsState(if (state.results.isLoading()) 1f else 0f)
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().alpha(isLoadingAlpha))
 
-            LazyColumn(
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = lazyColumnContentPadding,
-                state = lazyListState,
-            ) {
-                val results = state.results.dataOrNull()
-                val historyResults = state.history.dataOrNull()?.toImmutableList() ?: persistentListOf()
-
-                item {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().alpha(isLoadingAlpha))
+            ) { page ->
+                val pageTarget = GlobalSearchTarget.entries[page]
+                val lazyListState = rememberLazyListState()
+                if (pageTarget == state.currentTarget) {
+                    OnVisibleRangeChangeEffect(lazyListState) { visibleRange ->
+                        state.eventSink(GlobalSearchEvent.UpdateVisibleRange(visibleRange))
+                    }
                 }
 
-                when {
-                    state.queryState.text.isBlank() -> if (historyResults.isNotEmpty()) {
-                        searchHistory(
-                            historyResults = historyResults,
-                            onRemoveResult = { item -> state.eventSink(GlobalSearchEvent.RemoveSearchHistoryResult(item)) },
-                            onClearAllResults = { state.eventSink(GlobalSearchEvent.ClearSearchHistory) },
-                        ) { result ->
-                            when (result) {
-                                is SearchHistoryListItem.Query -> Unit
-                                is SearchHistoryListItem.Room -> onSelectSearchResult(result.roomInfo.id, null)
-                            }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = lazyColumnContentPadding,
+                    state = lazyListState,
+                ) {
+                    val results = state.results.dataOrNull()
+                    val historyResults = state.history.dataOrNull()?.toImmutableList() ?: persistentListOf()
 
-                            state.eventSink(GlobalSearchEvent.SearchHistoryResultSelected(result))
-                        }
-                    } else {
-                        startSearching()
-                    }
-                    results?.isEmpty() == true -> {
-                        val query = state.queryState.text.toString()
-                        when (state.currentTarget) {
-                            GlobalSearchTarget.ROOMS -> emptyRoomsSearchResults(query)
-                            GlobalSearchTarget.MESSAGES -> emptyMessagesSearchResults(
-                                query = query,
-                                onClickLearnMore = onClickLearnMore,
-                            )
-                        }
-                    }
-                    results is GlobalSearchResults.RoomListResults -> roomListResults(
-                        results = results.results,
-                        contacts = results.contacts,
-                        onRoomClick = { roomId -> onSelectSearchResult(roomId, null) },
-                        onContactClick = { contact ->
-                            val matchingRoom = results.results.firstOrNull { summary ->
-                                summary.name?.equals(contact.displayName, ignoreCase = true) == true
-                            }
-                            if (matchingRoom != null) {
-                                onSelectSearchResult(matchingRoom.roomId, null)
+                    when {
+                        pageTarget == GlobalSearchTarget.MESSAGES && state.queryState.text.isBlank() -> {
+                            if (historyResults.isNotEmpty()) {
+                                searchHistory(
+                                    historyResults = historyResults,
+                                    onRemoveResult = { item -> state.eventSink(GlobalSearchEvent.RemoveSearchHistoryResult(item)) },
+                                    onClearAllResults = { state.eventSink(GlobalSearchEvent.ClearSearchHistory) },
+                                ) { result ->
+                                    when (result) {
+                                        is SearchHistoryListItem.Query -> Unit
+                                        is SearchHistoryListItem.Room -> onSelectSearchResult(result.roomInfo.id, null)
+                                    }
+
+                                    state.eventSink(GlobalSearchEvent.SearchHistoryResultSelected(result))
+                                }
                             } else {
-                                state.eventSink(GlobalSearchEvent.ContactSelected(contact))
+                                startSearching()
                             }
-                        },
-                        onDialClick = { phone -> state.eventSink(GlobalSearchEvent.DialContactPhone(phone)) },
-                        onWhatsAppClick = { phone -> state.eventSink(GlobalSearchEvent.OpenContactWhatsApp(phone)) },
-                    )
-                    else -> searchResultItems(
-                        results = results,
-                        onSearchResultSelected = onSelectSearchResult,
-                    )
+                        }
+                        pageTarget == state.currentTarget && results?.isEmpty() == true && state.queryState.text.isNotBlank() -> {
+                            val query = state.queryState.text.toString()
+                            when (pageTarget) {
+                                GlobalSearchTarget.ROOMS -> emptyRoomsSearchResults(query)
+                                GlobalSearchTarget.MESSAGES -> emptyMessagesSearchResults(
+                                    query = query,
+                                    onClickLearnMore = onClickLearnMore,
+                                )
+                                GlobalSearchTarget.CONTACTS -> emptyRoomsSearchResults(query)
+                            }
+                        }
+                        pageTarget == GlobalSearchTarget.ROOMS && results is GlobalSearchResults.RoomListResults -> roomListResults(
+                            results = results.results,
+                            contacts = results.contacts,
+                            hideInvitesAvatars = hideInvitesAvatars,
+                            showUnreadCount = showUnreadCount,
+                            showAllActivity = showAllActivity,
+                            chatListDensity = chatListDensity,
+                            networkAvatarBorderStyle = networkAvatarBorderStyle,
+                            networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                            unifiedAvatarsLayout = unifiedAvatarsLayout,
+                            showNetworkBadgeDot = showNetworkBadgeDot,
+                            onAccountAvatarClick = onAccountAvatarClick,
+                            roomListEventSink = roomListEventSink,
+                            onRoomClick = { roomId -> onSelectSearchResult(roomId, null) },
+                            onContactClick = { contact ->
+                                val matchingRoom = results.results.firstOrNull { summary ->
+                                    summary.name?.equals(contact.displayName, ignoreCase = true) == true
+                                }
+                                if (matchingRoom != null) {
+                                    onSelectSearchResult(matchingRoom.roomId, null)
+                                } else {
+                                    state.eventSink(GlobalSearchEvent.ContactSelected(contact))
+                                }
+                            },
+                            onDialClick = { phone -> state.eventSink(GlobalSearchEvent.DialContactPhone(phone)) },
+                            onWhatsAppClick = { phone -> state.eventSink(GlobalSearchEvent.OpenContactWhatsApp(phone)) },
+                        )
+                        pageTarget == GlobalSearchTarget.CONTACTS && results is GlobalSearchResults.ContactSearchResults -> contactOnlyResults(
+                            contacts = results.contacts,
+                            onContactClick = { contact -> state.eventSink(GlobalSearchEvent.ContactSelected(contact)) },
+                            onDialClick = { phone -> state.eventSink(GlobalSearchEvent.DialContactPhone(phone)) },
+                            onWhatsAppClick = { phone -> state.eventSink(GlobalSearchEvent.OpenContactWhatsApp(phone)) },
+                        )
+                        pageTarget == GlobalSearchTarget.MESSAGES && results is GlobalSearchResults.MessageSearchResults -> messageSearchResults(
+                            results = results.results,
+                            onSearchResultSelected = onSelectSearchResult,
+                        )
+                        else -> Unit
+                    }
                 }
             }
         }
@@ -384,16 +463,14 @@ private fun SearchTopAppBarContent(state: GlobalSearchState) {
 
 @Composable
 private fun SearchTargetSelector(state: GlobalSearchState) {
-    if (state.queryState.text.isEmpty()) return
-
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
     ) {
         SegmentedButton(
             index = 0,
-            count = 2,
+            count = 3,
             selected = state.currentTarget == GlobalSearchTarget.ROOMS,
             onClick = { state.eventSink(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.ROOMS)) },
             text = stringResource(R.string.screen_search_tab_chats),
@@ -401,10 +478,18 @@ private fun SearchTargetSelector(state: GlobalSearchState) {
 
         SegmentedButton(
             index = 1,
-            count = 2,
+            count = 3,
             selected = state.currentTarget == GlobalSearchTarget.MESSAGES,
             onClick = { state.eventSink(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.MESSAGES)) },
             text = stringResource(R.string.screen_search_tab_messages),
+        )
+
+        SegmentedButton(
+            index = 2,
+            count = 3,
+            selected = state.currentTarget == GlobalSearchTarget.CONTACTS,
+            onClick = { state.eventSink(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.CONTACTS)) },
+            text = stringResource(CommonStrings.search_section_contacts),
         )
     }
 }
@@ -566,6 +651,7 @@ private fun LazyListScope.searchResultItems(
             results = results.results,
             onSearchResultSelected = onSearchResultSelected,
         )
+        is GlobalSearchResults.ContactSearchResults -> Unit
     }
 }
 
@@ -610,129 +696,25 @@ private fun LazyListScope.emptyMessagesSearchResults(
 private fun LazyListScope.roomListResults(
     results: ImmutableList<RoomListRoomSummary>,
     contacts: ImmutableList<AndroidContactInfo> = persistentListOf(),
+    hideInvitesAvatars: Boolean = false,
+    showUnreadCount: Boolean = false,
+    showAllActivity: Boolean = false,
+    chatListDensity: String = "compact",
+    networkAvatarBorderStyle: String = "off",
+    networkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    showNetworkBadgeDot: Boolean = true,
+    onAccountAvatarClick: (RoomId) -> Unit = {},
+    roomListEventSink: (RoomListEvent) -> Unit = {},
     onRoomClick: (RoomId) -> Unit,
     onContactClick: (AndroidContactInfo) -> Unit = {},
     onDialClick: (String) -> Unit = {},
     onWhatsAppClick: (String) -> Unit = {},
 ) {
-    if (contacts.isNotEmpty()) {
-        item {
-            Text(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-                text = stringResource(CommonStrings.search_section_contacts),
-                style = ElementTheme.typography.fontBodyLgMedium,
-                color = ElementTheme.colors.textPrimary,
-            )
-        }
-        itemsIndexed(
-            items = contacts,
-            key = { _, contact -> "contact_${contact.contactId}" },
-        ) { index, contact ->
-            Row(
-                modifier = Modifier
-                    .niceClickable(onClick = { onContactClick(contact) })
-                    .fillMaxWidth()
-                    .addSeparatorLine(
-                        color = ElementTheme.colors.separatorSecondary,
-                        isLastItem = index == contacts.lastIndex && results.isEmpty(),
-                    )
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val matchingRoom = results.find { it.name?.equals(contact.displayName, ignoreCase = true) == true }
-                val contactAvatars = matchingRoom?.siblingAvatars?.takeIf { it.size > 1 }
-
-                if (contactAvatars != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy((-10).dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        contactAvatars.take(3).forEach { avatar ->
-                            Avatar(
-                                avatarData = avatar.copy(size = AvatarSize.SearchRoomListItem),
-                                avatarType = AvatarType.Room(),
-                                forcedAvatarSize = 36.dp,
-                                modifier = Modifier.border(1.5.dp, ElementTheme.colors.bgCanvasDefault, getAvatarShape(AvatarSize.SearchRoomListItem)),
-                            )
-                        }
-                    }
-                } else {
-                    Avatar(
-                        avatarData = AvatarData(
-                            id = contact.contactId.toString(),
-                            name = contact.displayName,
-                            url = contact.photoUri,
-                            size = AvatarSize.SearchRoomListItem,
-                        ),
-                        avatarType = AvatarType.User,
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = contact.displayName,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = ElementTheme.typography.fontBodyLgRegular,
-                        color = ElementTheme.colors.textPrimary,
-                    )
-
-                    val infoParts = buildList {
-                        contact.phoneNumber?.let { add(PhoneNormalizer.formatForDisplay(it) ?: it) }
-                        contact.birthday?.takeIf { it.isNotBlank() }?.let { add("🎂 $it") }
-                        contact.postalAddress?.takeIf { it.isNotBlank() }?.let { add("📍 $it") }
-                        contact.email?.takeIf { it.isNotBlank() }?.let { add("✉️ $it") }
-                    }
-                    if (infoParts.isNotEmpty()) {
-                        Text(
-                            text = infoParts.joinToString(" • "),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = ElementTheme.typography.fontBodyMdRegular,
-                            color = ElementTheme.colors.textSecondary,
-                        )
-                    }
-                }
-
-                val phone = contact.phoneNumber
-                if (!phone.isNullOrBlank()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(
-                            modifier = Modifier.size(36.dp),
-                            onClick = { onWhatsAppClick(phone) },
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(20.dp),
-                                imageVector = CompoundIcons.Chat(),
-                                contentDescription = stringResource(CommonStrings.screen_room_details_dossier_action_whatsapp),
-                                tint = Color(0xFF25D366),
-                            )
-                        }
-                        IconButton(
-                            modifier = Modifier.size(36.dp),
-                            onClick = { onDialClick(phone) },
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(20.dp),
-                                imageVector = CompoundIcons.VoiceCall(),
-                                contentDescription = stringResource(CommonStrings.screen_room_details_dossier_action_call),
-                                tint = Color(0xFF3A76F0),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     if (results.isNotEmpty() && contacts.isNotEmpty()) {
         item {
             Text(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                 text = stringResource(CommonStrings.search_section_chats),
                 style = ElementTheme.typography.fontBodyLgMedium,
                 color = ElementTheme.colors.textPrimary,
@@ -742,88 +724,167 @@ private fun LazyListScope.roomListResults(
 
     itemsIndexed(
         items = results,
-        key = { _, roomSummary -> roomSummary.roomId },
-    ) { index, result ->
+        key = { _, roomSummary -> roomSummary.id },
+        contentType = { _, room -> room.contentType() },
+    ) { index, room ->
+        RoomSummaryRow(
+            room = room,
+            hideInviteAvatars = hideInvitesAvatars,
+            isInviteSeen = room.displayType == RoomSummaryDisplayType.INVITE,
+            showUnreadCount = showUnreadCount,
+            showAllActivity = showAllActivity,
+            chatListDensity = chatListDensity,
+            networkAvatarBorderStyle = networkAvatarBorderStyle,
+            networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+            unifiedAvatarsLayout = unifiedAvatarsLayout,
+            showNetworkBadgeDot = showNetworkBadgeDot,
+            onAccountAvatarClick = onAccountAvatarClick,
+            onClick = { onRoomClick(it.roomId) },
+            eventSink = roomListEventSink,
+        )
+        if (index != results.lastIndex || contacts.isNotEmpty()) {
+            HorizontalDivider()
+        }
+    }
+
+    if (contacts.isNotEmpty()) {
+        item {
+            Text(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                text = stringResource(CommonStrings.search_section_contacts),
+                style = ElementTheme.typography.fontBodyLgMedium,
+                color = ElementTheme.colors.textPrimary,
+            )
+        }
+        contactResultItems(
+            contacts = contacts,
+            matchingRooms = results,
+            onContactClick = onContactClick,
+            onDialClick = onDialClick,
+            onWhatsAppClick = onWhatsAppClick,
+        )
+    }
+}
+
+private fun LazyListScope.contactOnlyResults(
+    contacts: ImmutableList<AndroidContactInfo>,
+    onContactClick: (AndroidContactInfo) -> Unit,
+    onDialClick: (String) -> Unit,
+    onWhatsAppClick: (String) -> Unit,
+) {
+    contactResultItems(
+        contacts = contacts,
+        matchingRooms = emptyList(),
+        onContactClick = onContactClick,
+        onDialClick = onDialClick,
+        onWhatsAppClick = onWhatsAppClick,
+    )
+}
+
+private fun LazyListScope.contactResultItems(
+    contacts: List<AndroidContactInfo>,
+    matchingRooms: List<RoomListRoomSummary>,
+    onContactClick: (AndroidContactInfo) -> Unit,
+    onDialClick: (String) -> Unit,
+    onWhatsAppClick: (String) -> Unit,
+) {
+    itemsIndexed(
+        items = contacts,
+        key = { _, contact -> "contact_${contact.contactId}" },
+    ) { index, contact ->
         Row(
             modifier = Modifier
-                .niceClickable(onClick = { onRoomClick(result.roomId) })
+                .niceClickable(onClick = { onContactClick(contact) })
                 .fillMaxWidth()
-                .addSeparatorLine(color = ElementTheme.colors.separatorSecondary, isLastItem = index == results.lastIndex)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .addSeparatorLine(
+                    color = ElementTheme.colors.separatorSecondary,
+                    isLastItem = index == contacts.lastIndex,
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box {
-                if (result.siblingAvatars.size > 1) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy((-10).dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        result.siblingAvatars.take(3).forEach { avatar ->
-                            Avatar(
-                                avatarData = avatar.copy(size = AvatarSize.SearchRoomListItem),
-                                avatarType = AvatarType.Room(),
-                                forcedAvatarSize = 36.dp,
-                                modifier = Modifier.border(1.5.dp, ElementTheme.colors.bgCanvasDefault, getAvatarShape(AvatarSize.SearchRoomListItem)),
-                            )
-                        }
-                    }
-                } else {
-                    Avatar(
-                        avatarData = result.avatarData.copy(size = AvatarSize.SearchRoomListItem),
-                        avatarType = AvatarType.Room(
-                            heroes = result.heroes.map { it.copy(size = AvatarSize.SearchRoomListItem) }.toImmutableList(),
-                            isTombstoned = result.isTombstoned,
-                        ),
-                    )
-                }
-                if (result.mergedNetworks.isNotEmpty()) {
-                    BeeperStackedNetworkBadges(
-                        networks = result.mergedNetworks,
-                        activeNetwork = result.activeNetwork ?: result.beeperData?.network,
-                        unreadNetworks = result.unreadNetworks,
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                    )
-                } else {
-                    val network = result.beeperData?.network
-                    if (network != null) {
-                        BeeperNetworkBadge(
-                            network = network,
-                            modifier = Modifier.align(Alignment.BottomEnd),
+            val matchingRoom = matchingRooms.find { it.name?.equals(contact.displayName, ignoreCase = true) == true }
+            val contactAvatars = matchingRoom?.siblingAvatars?.takeIf { it.size > 1 }
+
+            if (contactAvatars != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy((-10).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    contactAvatars.take(3).forEach { avatar ->
+                        Avatar(
+                            avatarData = avatar.copy(size = AvatarSize.SearchRoomListItem),
+                            avatarType = AvatarType.Room(),
+                            forcedAvatarSize = 36.dp,
+                            modifier = Modifier.border(1.5.dp, ElementTheme.colors.bgCanvasDefault, getAvatarShape(AvatarSize.SearchRoomListItem)),
                         )
                     }
                 }
+            } else {
+                Avatar(
+                    avatarData = AvatarData(
+                        id = contact.contactId.toString(),
+                        name = contact.displayName,
+                        url = contact.photoUri,
+                        size = AvatarSize.SearchRoomListItem,
+                    ),
+                    avatarType = AvatarType.User,
+                )
             }
 
             Column(
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = result.name ?: result.roomId.value,
+                    text = contact.displayName,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = ElementTheme.typography.fontBodyLgRegular,
+                    color = ElementTheme.colors.textPrimary,
                 )
 
-                if (result.isDm) {
-                    val userId = result.heroes.firstOrNull()?.id
-                    userId?.let {
-                        Text(
-                            text = it,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = ElementTheme.typography.fontBodyMdRegular,
-                            color = ElementTheme.colors.textSecondary,
+                val infoParts = buildList {
+                    contact.phoneNumber?.let { add(PhoneNormalizer.formatForDisplay(it) ?: it) }
+                    contact.birthday?.takeIf { it.isNotBlank() }?.let { add("🎂 $it") }
+                    contact.postalAddress?.takeIf { it.isNotBlank() }?.let { add("📍 $it") }
+                    contact.email?.takeIf { it.isNotBlank() }?.let { add("✉️ $it") }
+                }
+                if (infoParts.isNotEmpty()) {
+                    Text(
+                        text = infoParts.joinToString(" • "),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = ElementTheme.typography.fontBodyMdRegular,
+                        color = ElementTheme.colors.textSecondary,
+                    )
+                }
+            }
+
+            val phone = contact.phoneNumber
+            if (!phone.isNullOrBlank()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        modifier = Modifier.size(36.dp),
+                        onClick = { onWhatsAppClick(phone) },
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(20.dp),
+                            imageVector = CompoundIcons.Chat(),
+                            contentDescription = stringResource(CommonStrings.screen_room_details_dossier_action_whatsapp),
+                            tint = Color(0xFF25D366),
                         )
                     }
-                } else {
-                    result.canonicalAlias?.let {
-                        Text(
-                            text = it.value,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = ElementTheme.typography.fontBodyMdRegular,
-                            color = ElementTheme.colors.textSecondary,
+                    IconButton(
+                        modifier = Modifier.size(36.dp),
+                        onClick = { onDialClick(phone) },
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(20.dp),
+                            imageVector = CompoundIcons.VoiceCall(),
+                            contentDescription = stringResource(CommonStrings.screen_room_details_dossier_action_call),
+                            tint = Color(0xFF3A76F0),
                         )
                     }
                 }

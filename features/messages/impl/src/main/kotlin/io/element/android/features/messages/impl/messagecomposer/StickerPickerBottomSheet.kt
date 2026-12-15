@@ -7,9 +7,9 @@
  */
 package io.element.android.features.messages.impl.messagecomposer
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,10 +24,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,16 +33,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.beeperbridge.api.BeeperSticker
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.ModalBottomSheet
+import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrixmedia.api.MediaRequestData
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -62,10 +61,6 @@ fun StickerPickerBottomSheet(
 ) {
     ModalBottomSheet(
         modifier = modifier,
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        ),
         onDismissRequest = onDismiss,
         scrollable = false,
     ) {
@@ -77,8 +72,8 @@ fun StickerPickerBottomSheet(
         ) {
             Text(
                 text = stringResource(CommonStrings.stickers_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = ElementTheme.typography.fontHeadingSmMedium,
+                color = ElementTheme.colors.textPrimary,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
 
@@ -94,24 +89,25 @@ fun StickerPickerBottomSheet(
                         imageVector = CompoundIcons.Favourite(),
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        tint = ElementTheme.colors.iconSecondary
                     )
                     Text(
                         text = stringResource(CommonStrings.no_stickers_found),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = ElementTheme.typography.fontBodyLgMedium,
+                        color = ElementTheme.colors.textPrimary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 12.dp)
                     )
                     Text(
-                        text = "Mantén presionado cualquier sticker o imagen en una conversación y selecciona 'Agregar a Mis stickers'.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        text = "Mantén presionado cualquier sticker o imagen en una conversación y selecciona 'Agregar a Mis stickers'",
+                        style = ElementTheme.typography.fontBodySmRegular,
+                        color = ElementTheme.colors.textSecondary,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp)
+                        modifier = Modifier.padding(top = 8.dp, start = 24.dp, end = 24.dp)
                     )
                 }
             } else {
+                val hapticFeedback = LocalHapticFeedback.current
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 80.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -124,8 +120,8 @@ fun StickerPickerBottomSheet(
                     items(stickers, key = { it.id }) { sticker ->
                         var isPressed by remember { mutableStateOf(false) }
                         val scale by animateFloatAsState(
-                            targetValue = if (isPressed) 0.88f else 1f,
-                            animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                            targetValue = if (isPressed) 0.9f else 1f,
+                            animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
                             label = "stickerItemScale"
                         )
                         Box(
@@ -135,6 +131,7 @@ fun StickerPickerBottomSheet(
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     isPressed = true
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onStickerSelected(sticker)
                                     onDismiss()
                                 },

@@ -133,7 +133,7 @@ fun ContactDossierCard(
                                 .size(32.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = onAiRefreshClick)
-                                .padding(6.dp),
+                                .padding(4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -151,7 +151,7 @@ fun ContactDossierCard(
                             .size(32.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onEditClick)
-                            .padding(6.dp),
+                            .padding(4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -165,7 +165,7 @@ fun ContactDossierCard(
 
             // Fast Actions Bar
             if (fastActions != null && fastActions.hasAnyAction) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -210,7 +210,7 @@ fun ContactDossierCard(
                         FastActionChip(
                             label = label,
                             icon = CompoundIcons.VoiceCall(),
-                            badgeColor = Color(0xFF3A76F0),
+                            badgeColor = ElementTheme.colors.iconAccentPrimary,
                             onClick = { onCallClick(phone) },
                         )
                     }

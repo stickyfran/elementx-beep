@@ -21,6 +21,8 @@ class FakeBeeperBridgeService : BeeperBridgeService {
     var isFakeDmToReturn = false
     var labelsToReturn = emptyList<BeeperLabel>()
     var hiddenNetworksToReturn = emptySet<String>()
+    var instagramHandlesByRoom = mutableMapOf<String, String>()
+    var whatsappPhonesByRoom = mutableMapOf<String, String>()
 
     override fun isEnabled() = isEnabledToReturn
     override fun getRoomData(roomId: String) = roomDataToReturn
@@ -35,4 +37,6 @@ class FakeBeeperBridgeService : BeeperBridgeService {
     override suspend fun invalidateCache() {}
     override suspend fun refreshRoomData(roomId: String) {}
     override suspend fun syncDirectChats(): Result<Unit> = Result.success(Unit)
+    override fun getInstagramHandleForRoom(roomId: String): String? = instagramHandlesByRoom[roomId]
+    override fun getWhatsAppPhoneForRoom(roomId: String): String? = whatsappPhonesByRoom[roomId]
 }

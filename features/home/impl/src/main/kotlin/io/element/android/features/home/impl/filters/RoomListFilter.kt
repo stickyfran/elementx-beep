@@ -36,7 +36,10 @@ fun RoomListFilter.into(): MatrixRoomListFilter {
     return when (this) {
         RoomListFilter.Rooms -> MatrixRoomListFilter.Category.Group
         RoomListFilter.People -> MatrixRoomListFilter.Category.People
-        RoomListFilter.Unread -> MatrixRoomListFilter.Unread
+        RoomListFilter.Unread -> MatrixRoomListFilter.all(
+            MatrixRoomListFilter.Unread,
+            MatrixRoomListFilter.Category.People,
+        )
         RoomListFilter.Favourites -> MatrixRoomListFilter.Favorite
         RoomListFilter.Invites -> MatrixRoomListFilter.Invite
     }

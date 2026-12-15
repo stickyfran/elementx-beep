@@ -24,6 +24,10 @@ sealed interface MessagesEvent {
     data object ShowLiveLocationShare : MessagesEvent
     data object MarkAsFullyReadAndExit : MessagesEvent
     data object ConfirmSelectionAction : MessagesEvent
+    data class DialPhone(val phone: String) : MessagesEvent
+    data class CallWhatsAppVoice(val phone: String) : MessagesEvent
+    data class CallWhatsAppVideo(val phone: String) : MessagesEvent
+    data class OpenInstagram(val target: String) : MessagesEvent
 }
 
 enum class InviteDialogAction {

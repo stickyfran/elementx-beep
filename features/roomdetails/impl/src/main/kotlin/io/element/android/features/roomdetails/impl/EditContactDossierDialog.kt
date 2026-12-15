@@ -99,7 +99,7 @@ fun EditContactDossierDialog(
                 )
 
                 Text(
-                    text = "Los cambios se sincronizan con la libreta de Android, Beeper y Matrix.",
+                    text = "Los cambios se sincronizan con la libreta de Android, Beeper y Matrix",
                     style = ElementTheme.typography.fontBodyXsRegular,
                     color = ElementTheme.colors.textSecondary,
                     modifier = Modifier.padding(top = 4.dp),

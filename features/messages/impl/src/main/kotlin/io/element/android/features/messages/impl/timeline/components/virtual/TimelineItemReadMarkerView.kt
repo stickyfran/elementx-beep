@@ -8,6 +8,11 @@
 
 package io.element.android.features.messages.impl.timeline.components.virtual
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +43,7 @@ internal fun TimelineItemReadMarkerView(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(250))
             .padding(vertical = 8.dp, horizontal = 18.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -53,7 +59,10 @@ internal fun TimelineItemReadMarkerView(
                 .padding(horizontal = 2.dp),
             color = ElementTheme.colors.textActionAccent,
         )
-        if (onMarkAsReadClick != null) {
+        AnimatedVisibility(
+            visible = onMarkAsReadClick != null,
+            exit = fadeOut(tween(220)) + shrinkVertically(tween(220)),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -65,7 +74,7 @@ internal fun TimelineItemReadMarkerView(
                     text = stringResource(id = CommonStrings.action_mark_as_read),
                     leadingIcon = IconSource.Vector(CompoundIcons.MarkAsRead()),
                     size = ButtonSize.Small,
-                    onClick = onMarkAsReadClick,
+                    onClick = { onMarkAsReadClick?.invoke() },
                 )
             }
         }

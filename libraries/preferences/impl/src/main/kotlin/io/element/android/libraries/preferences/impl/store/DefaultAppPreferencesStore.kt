@@ -50,6 +50,12 @@ private val callRingtoneDisplayNameKey = stringPreferencesKey("notificationCallR
 private val groupNotificationCooldownMinutesKey = intPreferencesKey("groupNotificationCooldownMinutes")
 private val roomCooldownExemptionsKey = stringSetPreferencesKey("roomCooldownExemptions")
 private val roomPreferredLabelChannelsKey = stringPreferencesKey("roomPreferredLabelChannels")
+private val chatListDensityKey = stringPreferencesKey("chatListDensity")
+private val networkAvatarBorderEnabledKey = booleanPreferencesKey("networkAvatarBorderEnabled")
+private val networkAvatarBorderStyleKey = stringPreferencesKey("networkAvatarBorderStyle")
+private val networkAvatarBorderUnderlineKey = booleanPreferencesKey("networkAvatarBorderUnderline")
+private val unifiedAvatarsLayoutKey = stringPreferencesKey("unifiedAvatarsLayout")
+private val networkBadgeDotEnabledKey = booleanPreferencesKey("networkBadgeDotEnabled")
 
 // URLs never contain a newline, so it is a safe delimiter to persist an ordered list in a single String.
 private const val HOMESERVER_HISTORY_DELIMITER = "\n"
@@ -328,6 +334,60 @@ class DefaultAppPreferencesStore(
             current[roomId] = labelId
             prefs[roomPreferredLabelChannelsKey] = current.entries.joinToString("\n") { "${it.key}=${it.value}" }
         }
+    }
+
+    override fun getChatListDensityFlow(): Flow<String> {
+        return store.data.map { prefs -> prefs[chatListDensityKey] ?: "compact" }.distinctUntilChanged()
+    }
+
+    override suspend fun setChatListDensity(density: String) {
+        store.edit { prefs -> prefs[chatListDensityKey] = density }
+    }
+
+    override fun isNetworkAvatarBorderEnabledFlow(): Flow<Boolean> {
+        return store.data.map { prefs -> prefs[networkAvatarBorderEnabledKey] ?: false }.distinctUntilChanged()
+    }
+
+    override suspend fun setNetworkAvatarBorderEnabled(enabled: Boolean) {
+        store.edit { prefs -> prefs[networkAvatarBorderEnabledKey] = enabled }
+    }
+
+    override fun getNetworkAvatarBorderStyleFlow(): Flow<String> {
+        return store.data.map { prefs ->
+            prefs[networkAvatarBorderStyleKey]
+                ?: if (prefs[networkAvatarBorderEnabledKey] == true) "medium" else "off"
+        }.distinctUntilChanged()
+    }
+
+    override suspend fun setNetworkAvatarBorderStyle(style: String) {
+        store.edit { prefs ->
+            prefs[networkAvatarBorderStyleKey] = style
+            prefs[networkAvatarBorderEnabledKey] = style != "off"
+        }
+    }
+
+    override fun isNetworkAvatarBorderUnderlineFlow(): Flow<Boolean> {
+        return store.data.map { prefs -> prefs[networkAvatarBorderUnderlineKey] ?: false }.distinctUntilChanged()
+    }
+
+    override suspend fun setNetworkAvatarBorderUnderline(underline: Boolean) {
+        store.edit { prefs -> prefs[networkAvatarBorderUnderlineKey] = underline }
+    }
+
+    override fun getUnifiedAvatarsLayoutFlow(): Flow<String> {
+        return store.data.map { prefs -> prefs[unifiedAvatarsLayoutKey] ?: "side_by_side" }.distinctUntilChanged()
+    }
+
+    override suspend fun setUnifiedAvatarsLayout(layout: String) {
+        store.edit { prefs -> prefs[unifiedAvatarsLayoutKey] = layout }
+    }
+
+    override fun isNetworkBadgeDotEnabledFlow(): Flow<Boolean> {
+        return store.data.map { prefs -> prefs[networkBadgeDotEnabledKey] ?: true }.distinctUntilChanged()
+    }
+
+    override suspend fun setNetworkBadgeDotEnabled(enabled: Boolean) {
+        store.edit { prefs -> prefs[networkBadgeDotEnabledKey] = enabled }
     }
 
     override suspend fun reset() {

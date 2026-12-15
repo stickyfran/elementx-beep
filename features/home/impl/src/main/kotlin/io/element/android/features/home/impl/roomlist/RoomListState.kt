@@ -36,6 +36,11 @@ data class RoomListState(
     val hideInvitesAvatars: Boolean,
     val canReportRoom: Boolean,
     val mergePickerMenu: MergePickerMenu,
+    val chatListDensity: String = "compact",
+    val networkAvatarBorderStyle: String = "off",
+    val networkAvatarBorderUnderline: Boolean = false,
+    val unifiedAvatarsLayout: String = "side_by_side",
+    val showNetworkBadgeDot: Boolean = true,
     val eventSink: (RoomListEvent) -> Unit,
 ) {
     val displayFilters = contentState is RoomListContentState.Rooms

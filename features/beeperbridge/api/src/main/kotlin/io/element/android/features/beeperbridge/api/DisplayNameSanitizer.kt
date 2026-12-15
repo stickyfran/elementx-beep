@@ -54,4 +54,20 @@ object DisplayNameSanitizer {
         if (current.isEmpty()) return ""
         return current.replace("++", "+")
     }
+
+    /**
+     * Combines an edited/address-book contact name with the original WhatsApp/Instagram name in parentheses
+     * when they meaningfully differ (e.g. "Bruno Musco" + "Bruno WA" -> "Bruno Musco (Bruno WA)").
+     */
+    fun formatWithNetworkAlias(primaryName: String?, networkOriginalName: String?): String {
+        val primary = primaryName?.trim().orEmpty()
+        val alias = sanitize(networkOriginalName).trim()
+        if (primary.isEmpty()) return alias.ifEmpty { networkOriginalName?.trim().orEmpty() }
+        if (alias.isEmpty()) return primary
+        if (isNetworkIndicator(alias)) return primary
+        if (!hasLettersRegex.containsMatchIn(alias)) return primary
+        if (primary.equals(alias, ignoreCase = true)) return primary
+        if (primary.contains("($alias)", ignoreCase = true)) return primary
+        return "$primary ($alias)"
+    }
 }

@@ -190,6 +190,7 @@ class GlobalSearchViewTest : RobolectricTest() {
             state = aGlobalSearchState(
                 isSearchActive = true,
                 queryState = TextFieldState(),
+                currentTarget = GlobalSearchTarget.MESSAGES,
                 results = AsyncData.Uninitialized,
                 history = AsyncData.Success(persistentListOf(queryResult)),
                 eventSink = eventsRecorder,
@@ -211,6 +212,7 @@ class GlobalSearchViewTest : RobolectricTest() {
             state = aGlobalSearchState(
                 isSearchActive = true,
                 queryState = TextFieldState(),
+                currentTarget = GlobalSearchTarget.MESSAGES,
                 results = AsyncData.Uninitialized,
                 history = AsyncData.Success(persistentListOf(queryResult)),
                 eventSink = eventsRecorder,
@@ -229,6 +231,7 @@ class GlobalSearchViewTest : RobolectricTest() {
             state = aGlobalSearchState(
                 isSearchActive = true,
                 queryState = TextFieldState(),
+                currentTarget = GlobalSearchTarget.MESSAGES,
                 results = AsyncData.Uninitialized,
                 history = AsyncData.Success(persistentListOf(SearchHistoryListItem.Query("Recent term"))),
                 eventSink = eventsRecorder,
@@ -253,6 +256,7 @@ class GlobalSearchViewTest : RobolectricTest() {
             state = aGlobalSearchState(
                 isSearchActive = true,
                 queryState = TextFieldState(),
+                currentTarget = GlobalSearchTarget.MESSAGES,
                 results = AsyncData.Uninitialized,
                 history = AsyncData.Success(persistentListOf(roomResult)),
                 eventSink = eventsRecorder,

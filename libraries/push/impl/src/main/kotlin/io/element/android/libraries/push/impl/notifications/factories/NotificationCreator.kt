@@ -174,8 +174,22 @@ class DefaultNotificationCreator(
                 (body.contains("Llamada entrante", ignoreCase = true) && body.contains("WhatsApp", ignoreCase = true))
             } == true
         }
+        val isInstagramCall = events.any { event ->
+            val isIg = event.senderId.value.contains("instagram", ignoreCase = true) ||
+                roomInfo.roomId.value.contains("instagram", ignoreCase = true)
+            isIg && event.body?.let { body ->
+                body.contains("started a video chat", ignoreCase = true) ||
+                body.contains("started an audio call", ignoreCase = true) ||
+                body.contains("calling you on Instagram", ignoreCase = true) ||
+                body.contains("inició un chat de video", ignoreCase = true) ||
+                body.contains("inició una videollamada", ignoreCase = true) ||
+                body.contains("inició una llamada", ignoreCase = true) ||
+                body.contains("Llamada entrante", ignoreCase = true)
+            } == true
+        }
+        val isBridgedIncomingCall = isWhatsAppCall || isInstagramCall
         val channelId = when {
-            isWhatsAppCall -> notificationChannels.getChannelForIncomingCall(true)
+            isBridgedIncomingCall -> notificationChannels.getChannelForIncomingCall(true)
             containsMissedCall -> notificationChannels.getChannelForIncomingCall(false)
             else -> notificationChannels.getChannelIdForRoom(
                 sessionId = roomInfo.sessionId,
@@ -189,7 +203,7 @@ class DefaultNotificationCreator(
         // that can be displayed in not disturb mode if white listed (the later will need compat28.x)
         // If any of the events are of rtc notification type it means a missed call, set the category to the right value
         val category = when {
-            isWhatsAppCall -> NotificationCompat.CATEGORY_CALL
+            isBridgedIncomingCall -> NotificationCompat.CATEGORY_CALL
             containsMissedCall -> NotificationCompat.CATEGORY_MISSED_CALL
             else -> NotificationCompat.CATEGORY_MESSAGE
         }
@@ -265,9 +279,9 @@ class DefaultNotificationCreator(
                     addAction(quickReplyActionFactory.create(roomInfo, latestEventId, threadId))
                 }
                 if (isWhatsAppCall) {
-                    val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send?phone=")).apply {
+                    val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://")).apply {
                         setPackage("com.whatsapp")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     }
                     val waPendingIntent = PendingIntent.getActivity(
                         context,
@@ -276,6 +290,21 @@ class DefaultNotificationCreator(
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                     addAction(CommonDrawables.ic_notification, "Abrir WhatsApp", waPendingIntent)
+                    setFullScreenIntent(waPendingIntent, true)
+                } else if (isInstagramCall) {
+                    val igIntent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_LAUNCHER)
+                        setPackage("com.instagram.android.piko")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                    }
+                    val igPendingIntent = PendingIntent.getActivity(
+                        context,
+                        roomInfo.roomId.hashCode(),
+                        igIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    addAction(CommonDrawables.ic_notification, "Abrir Instagram", igPendingIntent)
+                    setFullScreenIntent(igPendingIntent, true)
                 }
             }
             .setTicker(tickerText)

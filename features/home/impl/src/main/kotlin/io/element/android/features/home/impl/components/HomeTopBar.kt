@@ -210,6 +210,21 @@ fun HomeTopBar(
             },
             actions = {
                 if (selectedNavigationItem == HomeNavigationBarItem.Chats) {
+                    val activeLabel = if (selectedVirtualSpaceId is VirtualSpaceId.LabelSpace) {
+                        beeperLabels.find { it.id == selectedVirtualSpaceId.labelId }
+                    } else {
+                        null
+                    }
+                    if (activeLabel != null && onLabelEditClick != null) {
+                        IconButton(
+                            onClick = { onLabelEditClick(activeLabel) }
+                        ) {
+                            Icon(
+                                imageVector = CompoundIcons.UserAdd(),
+                                contentDescription = "Agregar chats a ${activeLabel.title}",
+                            )
+                        }
+                    }
                     RoomListMenuItems(
                         onStartChatClick = onStartChatClick,
                         onToggleSearch = onToggleSearch,

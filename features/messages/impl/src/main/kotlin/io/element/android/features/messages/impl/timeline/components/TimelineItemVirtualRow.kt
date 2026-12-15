@@ -36,13 +36,14 @@ fun TimelineItemVirtualRow(
     virtual: TimelineItem.Virtual,
     timelineRoomInfo: TimelineRoomInfo,
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOptimisticallyRead: Boolean = false,
 ) {
     Box(modifier = modifier) {
         when (virtual.model) {
             is TimelineItemDaySeparatorModel -> TimelineItemDaySeparatorView(virtual.model)
             TimelineItemReadMarkerModel -> TimelineItemReadMarkerView(
-                onMarkAsReadClick = if (timelineRoomInfo.isManualReadReceiptsEnabled && timelineRoomInfo.isShowManualReadBannerEnabled) {
+                onMarkAsReadClick = if (!isOptimisticallyRead && timelineRoomInfo.isManualReadReceiptsEnabled && timelineRoomInfo.isShowManualReadBannerEnabled) {
                     { eventSink(TimelineEvent.MarkAllAsRead) }
                 } else {
                     null

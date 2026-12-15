@@ -160,6 +160,30 @@ interface AppPreferencesStore {
     fun getRoomPreferredLabelChannelsFlow(): Flow<Map<String, String>>
     suspend fun setRoomPreferredLabelChannel(roomId: String, labelId: String)
 
+    /** Density mode for the main chat list rows: `"compact"`, `"ultra_compact"`, or `"normal"`. */
+    fun getChatListDensityFlow(): Flow<String>
+    suspend fun setChatListDensity(density: String)
+
+    /** Whether unified/bridged chat avatars show a colored ring matching their network brand color. */
+    fun isNetworkAvatarBorderEnabledFlow(): Flow<Boolean>
+    suspend fun setNetworkAvatarBorderEnabled(enabled: Boolean)
+
+    /** Thickness style for the avatar network color border: `"off"`, `"thin"`, `"medium"`, `"thick"`. */
+    fun getNetworkAvatarBorderStyleFlow(): Flow<String>
+    suspend fun setNetworkAvatarBorderStyle(style: String)
+
+    /** Whether the avatar network color border renders as a bottom underline instead of a full perimeter. */
+    fun isNetworkAvatarBorderUnderlineFlow(): Flow<Boolean>
+    suspend fun setNetworkAvatarBorderUnderline(underline: Boolean)
+
+    /** Layout for unified contact platform avatars in chat list: `"side_by_side"` or `"stacked"`. */
+    fun getUnifiedAvatarsLayoutFlow(): Flow<String>
+    suspend fun setUnifiedAvatarsLayout(layout: String)
+
+    /** Whether chat avatars show the small corner network color dot badge. */
+    fun isNetworkBadgeDotEnabledFlow(): Flow<Boolean>
+    suspend fun setNetworkBadgeDotEnabled(enabled: Boolean)
+
     /** Erases every app preference, so they all fall back to their defaults. */
     suspend fun reset()
 }

@@ -38,6 +38,7 @@ import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
 import io.element.android.libraries.designsystem.components.preferences.PreferenceDropdown
 import io.element.android.libraries.designsystem.components.preferences.PreferencePage
+import io.element.android.libraries.designsystem.components.preferences.PreferenceSwitch
 import io.element.android.libraries.designsystem.preview.ElementPreviewDark
 import io.element.android.libraries.designsystem.preview.ElementPreviewLight
 import io.element.android.libraries.designsystem.preview.PreviewWithLargeHeight
@@ -56,6 +57,7 @@ import io.element.android.libraries.matrix.ui.components.switchaccount.AccountSw
 import io.element.android.libraries.testtags.TestTags
 import io.element.android.libraries.testtags.testTag
 import io.element.android.libraries.ui.strings.CommonStrings
+import kotlinx.collections.immutable.toImmutableList
 
 @Composable
 fun PreferencesRootView(
@@ -244,6 +246,56 @@ private fun AppSettingsSection(
             options = state.availableThemeOptions,
             onSelectOption = { themeOption ->
                 state.eventSink(PreferencesRootEvent.SetTheme(themeOption))
+            }
+        )
+        PreferenceDropdown(
+            icon = CompoundIcons.Chat(),
+            dropDownIcon = CompoundIcons.ChevronUpDown(),
+            title = "Densidad de lista de chats",
+            selectedOption = state.chatListDensity,
+            options = ChatListDensityOption.entries.toImmutableList(),
+            onSelectOption = { densityOption ->
+                state.eventSink(PreferencesRootEvent.SetChatListDensity(densityOption))
+            }
+        )
+        PreferenceDropdown(
+            icon = CompoundIcons.UserProfile(),
+            dropDownIcon = CompoundIcons.ChevronUpDown(),
+            title = "Borde de color de red en avatares",
+            selectedOption = state.networkAvatarBorderStyle,
+            options = AvatarBorderStyleOption.entries.toImmutableList(),
+            onSelectOption = { styleOption ->
+                state.eventSink(PreferencesRootEvent.SetNetworkAvatarBorderStyle(styleOption))
+            }
+        )
+        if (state.networkAvatarBorderStyle != AvatarBorderStyleOption.Off) {
+            PreferenceSwitch(
+                icon = CompoundIcons.UserProfile(),
+                title = "Línea bajo el avatar",
+                subtitle = "Muestra una línea de color debajo del avatar en lugar de todo el perímetro",
+                isChecked = state.networkAvatarBorderUnderline,
+                onCheckedChange = { underline ->
+                    state.eventSink(PreferencesRootEvent.SetNetworkAvatarBorderUnderline(underline))
+                }
+            )
+        }
+        PreferenceDropdown(
+            icon = CompoundIcons.UserProfile(),
+            dropDownIcon = CompoundIcons.ChevronUpDown(),
+            title = "Avatares de contactos unificados",
+            selectedOption = state.unifiedAvatarsLayout,
+            options = UnifiedAvatarsLayoutOption.entries.toImmutableList(),
+            onSelectOption = { layoutOption ->
+                state.eventSink(PreferencesRootEvent.SetUnifiedAvatarsLayout(layoutOption))
+            }
+        )
+        PreferenceSwitch(
+            icon = CompoundIcons.Notifications(),
+            title = "Puntito de color de red",
+            subtitle = "Muestra el indicador circular de red en la esquina del avatar",
+            isChecked = state.showNetworkBadgeDot,
+            onCheckedChange = { enabled ->
+                state.eventSink(PreferencesRootEvent.SetNetworkBadgeDot(enabled))
             }
         )
         ListItem(

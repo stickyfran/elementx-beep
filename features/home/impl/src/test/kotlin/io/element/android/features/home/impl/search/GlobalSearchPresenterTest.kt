@@ -180,7 +180,7 @@ class GlobalSearchPresenterTest {
     }
 
     @Test
-    fun `present - room search displays the uninitialized state when removing the query`() = runTest {
+    fun `present - room search displays the full room list when removing the query`() = runTest {
         val roomList = FakeDynamicRoomList()
         val roomListService = FakeRoomListService(createRoomListLambda = { roomList })
         val presenter = createGlobalSearchPresenter(roomListService = roomListService)
@@ -202,11 +202,9 @@ class GlobalSearchPresenterTest {
 
             // Remove the query
             successState.queryState.edit { replace(0, length, "") }
-            // Skip the intermediate state where the query is empty but results are still present
-            skipItems(1)
-            // It's back to the uninitialized state
-            assertThat(awaitItem().results).isInstanceOf(AsyncData.Uninitialized::class.java)
-            // This happens even if for some reason the room results still contained any items
+            testScheduler.advanceUntilIdle()
+            val clearedState = expectMostRecentItem()
+            assertThat(clearedState.results).isInstanceOf(AsyncData.Success::class.java)
             assertThat(roomList.summaries.value).isNotEmpty()
         }
     }
@@ -460,9 +458,10 @@ class GlobalSearchPresenterTest {
         val presenter = createGlobalSearchPresenter(searchHistoryStore = searchHistoryStore)
         presenter.test {
             val initialState = awaitItem()
-            skipItems(1)
+            testScheduler.advanceUntilIdle()
+            val settledState = expectMostRecentItem()
 
-            initialState.eventSink(GlobalSearchEvent.SearchHistoryResultSelected(SearchHistoryListItem.Room(A_ROOM_ID, aRoomInfo())))
+            settledState.eventSink(GlobalSearchEvent.SearchHistoryResultSelected(SearchHistoryListItem.Room(A_ROOM_ID, aRoomInfo())))
             testScheduler.advanceUntilIdle()
 
             ensureAllEventsConsumed()
@@ -475,10 +474,10 @@ class GlobalSearchPresenterTest {
         val presenter = createGlobalSearchPresenter(searchHistoryStore = searchHistoryStore)
         presenter.test {
             val initialState = awaitItem()
-            // Skip loading search results state
-            skipItems(1)
+            testScheduler.advanceUntilIdle()
+            val settledState = expectMostRecentItem()
 
-            initialState.eventSink(GlobalSearchEvent.SearchHistoryResultSelected(SearchHistoryListItem.Query("Test")))
+            settledState.eventSink(GlobalSearchEvent.SearchHistoryResultSelected(SearchHistoryListItem.Query("Test")))
 
             assertThat(awaitItem().queryState.text.toString()).isEqualTo("Test")
             assertThat(awaitItem().results.isLoading()).isTrue()

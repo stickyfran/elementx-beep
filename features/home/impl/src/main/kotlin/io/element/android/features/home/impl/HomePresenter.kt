@@ -14,6 +14,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
 import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.api.AnnouncementService
+import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.roomlist.RoomListState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
 import io.element.android.features.rageshake.api.RageshakeFeatureAvailability
@@ -35,14 +38,18 @@ import io.element.android.libraries.indicator.api.IndicatorService
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.sync.SyncService
 import io.element.android.libraries.sessionstorage.api.SessionStore
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Inject
 class HomePresenter(
@@ -57,7 +64,10 @@ class HomePresenter(
     private val virtualSpacesProvider: io.element.android.features.beeperbridge.api.spaces.VirtualSpacesProvider,
     private val beeperLabelsRepository: io.element.android.features.beeperbridge.api.BeeperLabelsRepository,
     private val beeperSyncService: io.element.android.features.beeperbridge.api.BeeperSyncService,
+    private val beeperMergeRepository: io.element.android.features.beeperbridge.api.BeeperMergeRepository,
+    private val mergedRoomsCollapser: io.element.android.features.home.impl.roomlist.MergedRoomsCollapser,
     private val roomListDataSource: io.element.android.features.home.impl.datasource.RoomListDataSource? = null,
+    private val roomListSearchDataSourceFactory: io.element.android.features.home.impl.search.RoomListSearchDataSource.Factory,
     private val announcementService: AnnouncementService,
     private val featureFlagService: FeatureFlagService,
     @AppCoroutineScope
@@ -125,6 +135,8 @@ class HomePresenter(
         // Avatar indicator
         val showAvatarIndicator by indicatorService.showRoomListTopBarIndicator()
 
+        var isManagingLabelContacts by remember { mutableStateOf(false) }
+
         fun handleEvent(event: HomeEvent) {
             when (event) {
                 is HomeEvent.SelectHomeNavigationBarItem -> {
@@ -163,28 +175,43 @@ class HomePresenter(
                         )
                     }
                 }
+                HomeEvent.PrepareManageLabelContacts -> {
+                    isManagingLabelContacts = true
+                }
+                HomeEvent.CloseManageLabelContacts -> {
+                    isManagingLabelContacts = false
+                }
                 is HomeEvent.UpdateLabelContacts -> coroutineScope.launch {
+                    isManagingLabelContacts = false
                     val labels = beeperLabelsRepository.getLabels()
                     val label = labels.find { it.id == event.labelId } ?: return@launch
                     beeperLabelsRepository.saveLabel(label.copy(roomIds = event.roomIds))
                 }
                 is HomeEvent.DeleteLabel -> coroutineScope.launch {
+                    isManagingLabelContacts = false
                     beeperLabelsRepository.deleteLabel(event.labelId)
                     virtualSpacesProvider.selectSpace(io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.AllChats)
                 }
             }
         }
 
-        val allRoomsFromDataSource by (roomListDataSource?.roomSummariesFlow ?: emptyFlow())
-            .collectAsState(initial = persistentListOf())
-        val roomSummaries = (roomListState.contentState as? io.element.android.features.home.impl.roomlist.RoomListContentState.Rooms)?.summaries
-        val allRooms = remember(allRoomsFromDataSource, roomSummaries) {
-            if (allRoomsFromDataSource.isNotEmpty()) {
-                allRoomsFromDataSource
-            } else if (roomSummaries != null) {
-                roomSummaries
-            } else {
-                persistentListOf()
+        val allRooms by produceState<ImmutableList<RoomListRoomSummary>>(
+            initialValue = persistentListOf(),
+            key1 = isManagingLabelContacts,
+        ) {
+            if (!isManagingLabelContacts) {
+                value = persistentListOf()
+                return@produceState
+            }
+            val searchDataSource = roomListSearchDataSourceFactory.create(this)
+            searchDataSource.setSearchQuery(
+                searchQuery = "",
+                additionalFilters = io.element.android.libraries.matrix.api.roomlist.RoomListFilter.Joined,
+            )
+            searchDataSource.updateVisibleRange(0..500)
+            searchDataSource.roomSummaries.collect { summaries ->
+                timber.log.Timber.d("BeeperBridge: ManageLabelContacts loaded ${summaries.size} rooms")
+                value = summaries
             }
         }
         val beeperSyncState by beeperSyncService.syncState.collectAsState()

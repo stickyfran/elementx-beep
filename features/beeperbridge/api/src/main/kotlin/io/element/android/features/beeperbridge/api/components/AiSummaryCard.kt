@@ -59,7 +59,7 @@ fun AiSummaryCard(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(ElementTheme.colors.bgSubtleSecondary)
-            .border(1.dp, ElementTheme.colors.borderDisabled, RoundedCornerShape(16.dp))
+            .border(0.5.dp, ElementTheme.colors.borderDisabled.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             .padding(16.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

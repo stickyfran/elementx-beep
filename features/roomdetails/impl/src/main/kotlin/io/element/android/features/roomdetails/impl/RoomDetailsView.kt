@@ -21,10 +21,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +65,8 @@ import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.components.button.MainActionButton
+import io.element.android.libraries.designsystem.theme.components.Button
+import io.element.android.libraries.designsystem.theme.components.TextButton
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
 import io.element.android.libraries.designsystem.components.preferences.PreferenceSwitch
@@ -189,7 +195,7 @@ fun RoomDetailsView(
                 roomBadge = state.roomBadges,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(12.dp))
             MainActionsSection(
                 state = state,
                 onShareRoom = onShareRoom,
@@ -204,7 +210,7 @@ fun RoomDetailsView(
                     }
                 },
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             if (state.mergeSuggestion != null) {
                 MergeSuggestionCard(
@@ -212,13 +218,36 @@ fun RoomDetailsView(
                     onAccept = { state.eventSink(RoomDetailsEvent.AcceptMergeSuggestion) },
                     onDismiss = { state.eventSink(RoomDetailsEvent.DismissMergeSuggestion) },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             val isDirectOrBridged = state.roomType is RoomDetailsType.Dm ||
-                state.memberCount <= 3 ||
+                state.memberCount <= 4 ||
                 state.dossierFastActions?.hasAnyAction == true
             if (isDirectOrBridged || state.contactDossier != null) {
+                QuickContactEditCard(
+                    roomId = state.roomId.value,
+                    currentDisplayName = state.roomName,
+                    currentPhone = state.dossierFastActions?.whatsAppPhones?.firstOrNull()
+                        ?: state.dossierFastActions?.dialablePhones?.firstOrNull(),
+                    currentInstagram = state.dossierFastActions?.instagramHandles?.firstOrNull()
+                        ?: state.dossierFastActions?.instagramHandle,
+                    onSave = { newName, newPhone, newIg ->
+                        state.eventSink(
+                            RoomDetailsEvent.SaveContactDetails(
+                                newDisplayName = newName,
+                                newPhone = newPhone,
+                                newInstagramHandle = newIg,
+                                removedSiblingRoomIds = emptyList(),
+                                dossier = state.contactDossier,
+                            )
+                        )
+                    },
+                    onOpenFullEditor = {
+                        state.eventSink(RoomDetailsEvent.SetEditingDossier(true))
+                    },
+                )
+                Spacer(Modifier.height(4.dp))
                 ContactDossierCard(
                     dossier = state.contactDossier,
                     fastActions = state.dossierFastActions,
@@ -238,7 +267,7 @@ fun RoomDetailsView(
                     onSystemContactClick = { id -> state.eventSink(RoomDetailsEvent.OpenSystemContact(id)) },
                     onPostalAddressClick = { address -> state.eventSink(RoomDetailsEvent.OpenMap(address)) },
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             if (state.roomTopic !is RoomTopicState.Hidden) {
@@ -601,6 +630,11 @@ private fun MainActionsSection(
                 onClick = onShareRoom
             )
         }
+        MainActionButton(
+            title = "Editar",
+            imageVector = CompoundIcons.Edit(),
+            onClick = { state.eventSink(RoomDetailsEvent.SetEditingDossier(true)) },
+        )
     }
 }
 
@@ -643,7 +677,7 @@ private fun RoomHeaderSection(
                 }
                 .testTag(TestTags.roomDetailAvatar)
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = roomName,
             style = ElementTheme.typography.fontHeadingLgBold,
@@ -660,16 +694,16 @@ private fun RoomHeaderSection(
             }
         }
         if (friendlySubtitle != null) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 modifier = Modifier.niceClickable { onSubtitleClick(friendlySubtitle) },
                 text = friendlySubtitle,
-                style = ElementTheme.typography.fontBodyLgRegular,
+                style = ElementTheme.typography.fontBodyMdRegular,
                 color = ElementTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -710,7 +744,7 @@ private fun DmHeaderSection(
                 }
                 .testTag(TestTags.roomDetailAvatar)
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = roomName,
             style = ElementTheme.typography.fontHeadingLgBold,
@@ -718,10 +752,10 @@ private fun DmHeaderSection(
         )
         val userStatus = otherMember.displayedStatus?.toText()
         if (userStatus != null) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = userStatus,
-                style = ElementTheme.typography.fontBodyLgMedium,
+                style = ElementTheme.typography.fontBodyMdMedium,
                 maxLines = 1,
                 color = ElementTheme.colors.textSecondary,
                 overflow = TextOverflow.Ellipsis,
@@ -754,15 +788,15 @@ private fun DmHeaderSection(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             modifier = Modifier.niceClickable { onSubtitleClick(friendlySubtitle) },
             text = friendlySubtitle,
-            style = ElementTheme.typography.fontBodyLgRegular,
+            style = ElementTheme.typography.fontBodyMdRegular,
             color = ElementTheme.colors.textSecondary,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
@@ -1080,6 +1114,92 @@ private fun DebugInfoSection(
             },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Info())),
         )
+    }
+}
+
+@Composable
+private fun QuickContactEditCard(
+    roomId: String,
+    currentDisplayName: String,
+    currentPhone: String?,
+    currentInstagram: String?,
+    onSave: (newName: String, newPhone: String?, newIg: String?) -> Unit,
+    onOpenFullEditor: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var name by remember(roomId, currentDisplayName) { mutableStateOf(currentDisplayName) }
+    var phone by remember(roomId, currentPhone) { mutableStateOf(currentPhone.orEmpty()) }
+    var instagram by remember(roomId, currentInstagram) { mutableStateOf(currentInstagram.orEmpty()) }
+
+    val isDirty = name.trim() != currentDisplayName.trim() ||
+        phone.trim() != currentPhone.orEmpty().trim() ||
+        instagram.trim().removePrefix("@") != currentInstagram.orEmpty().trim().removePrefix("@")
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = ElementTheme.colors.bgSubtleSecondary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Nombre", style = ElementTheme.typography.fontBodySmRegular) },
+                singleLine = true,
+                textStyle = ElementTheme.typography.fontBodyMdRegular,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("WhatsApp / Tel", style = ElementTheme.typography.fontBodySmRegular) },
+                    singleLine = true,
+                    textStyle = ElementTheme.typography.fontBodySmRegular,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = instagram,
+                    onValueChange = { instagram = it },
+                    label = { Text("Instagram", style = ElementTheme.typography.fontBodySmRegular) },
+                    placeholder = { Text("@usuario", style = ElementTheme.typography.fontBodySmRegular) },
+                    singleLine = true,
+                    textStyle = ElementTheme.typography.fontBodySmRegular,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    text = "Más campos",
+                    onClick = onOpenFullEditor,
+                )
+                Button(
+                    text = "Guardar",
+                    enabled = isDirty,
+                    onClick = {
+                        onSave(
+                            name.trim(),
+                            phone.trim().ifBlank { null },
+                            instagram.trim().removePrefix("@").ifBlank { null },
+                        )
+                    },
+                )
+            }
+        }
     }
 }
 

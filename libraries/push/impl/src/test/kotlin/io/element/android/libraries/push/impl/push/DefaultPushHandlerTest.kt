@@ -21,6 +21,7 @@ import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_SECRET
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.core.aBuildMeta
+import io.element.android.libraries.push.api.notifications.NotificationCleaner
 import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.history.FakePushHistoryService
 import io.element.android.libraries.push.impl.history.PushHistoryService
@@ -29,6 +30,7 @@ import io.element.android.libraries.push.impl.test.DefaultTestPush
 import io.element.android.libraries.push.impl.troubleshoot.DiagnosticPushHandler
 import io.element.android.libraries.push.impl.workmanager.FakeSyncPendingNotificationsRequestBuilder
 import io.element.android.libraries.push.impl.workmanager.SyncPendingNotificationsRequestBuilder
+import io.element.android.libraries.push.test.notifications.FakeNotificationCleaner
 import io.element.android.libraries.pushproviders.api.PushData
 import io.element.android.libraries.pushstore.api.clientsecret.PushClientSecret
 import io.element.android.libraries.pushstore.test.userpushstore.FakeUserPushStore
@@ -214,6 +216,33 @@ class DefaultPushHandlerTest {
             .isCalledOnce()
     }
 
+    @Test
+    fun `when clear room push is received, clears room notifications without scheduling work`() = runTest {
+        val cleared = mutableListOf<Pair<SessionId, RoomId>>()
+        val notificationCleaner = FakeNotificationCleaner(
+            clearMessagesForRoomLambda = { sessionId, roomId ->
+                cleared.add(sessionId to roomId)
+            }
+        )
+        val workManagerScheduler = FakeWorkManagerScheduler()
+        val defaultPushHandler = createDefaultPushHandler(
+            pushClientSecret = FakePushClientSecret(getUserIdFromSecretResult = { A_USER_ID }),
+            workManagerScheduler = workManagerScheduler,
+            notificationCleaner = notificationCleaner,
+        )
+        val clearPushData = PushData(
+            eventId = EventId(DefaultPushHandler.CLEAR_ROOM_EVENT_ID),
+            roomId = A_ROOM_ID,
+            unread = 0,
+            clientSecret = A_SECRET,
+        )
+
+        val handled = defaultPushHandler.handle(clearPushData, A_PUSHER_INFO)
+
+        assert(handled.not())
+        assert(cleared == listOf(A_USER_ID to A_ROOM_ID))
+    }
+
     private fun TestScope.createDefaultPushHandler(
         incrementPushCounterResult: () -> Unit = { lambdaError() },
         userPushStore: FakeUserPushStore = FakeUserPushStore(),
@@ -231,6 +260,7 @@ class DefaultPushHandlerTest {
         ),
         dispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
         sessionStore: io.element.android.libraries.sessionstorage.api.SessionStore = io.element.android.libraries.sessionstorage.test.InMemorySessionStore(),
+        notificationCleaner: NotificationCleaner = FakeNotificationCleaner(),
     ): DefaultPushHandler {
         return DefaultPushHandler(
             incrementPushDataStore = object : IncrementPushDataStore {
@@ -253,6 +283,7 @@ class DefaultPushHandlerTest {
             },
             dispatchers = dispatchers,
             sessionStore = sessionStore,
+            notificationCleaner = notificationCleaner,
         )
     }
 }

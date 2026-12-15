@@ -86,6 +86,7 @@ import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.RoomMembersState
 import io.element.android.libraries.matrix.api.room.history.RoomHistoryVisibility
 import io.element.android.libraries.matrix.api.room.powerlevels.permissionsAsState
+import io.element.android.libraries.matrix.api.room.roomMembers
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.SendTarget
 import io.element.android.libraries.matrix.api.timeline.item.event.EventOrTransactionId
@@ -145,6 +146,10 @@ class MessagesPresenter(
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     private val beeperStickersRepository: io.element.android.features.beeperbridge.api.BeeperStickersRepository =
         io.element.android.features.beeperbridge.api.FakeBeeperStickersRepository(),
+    private val beeperBridgeService: io.element.android.features.beeperbridge.api.BeeperBridgeService,
+    private val beeperMergeRepository: io.element.android.features.beeperbridge.api.BeeperMergeRepository,
+    private val beeperContactResolver: io.element.android.features.beeperbridge.api.BeeperContactResolver,
+    private val beeperAppLauncher: io.element.android.features.beeperbridge.api.BeeperAppLauncher,
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
@@ -347,12 +352,312 @@ class MessagesPresenter(
                         markingAsReadAndExiting.set(false)
                     }
                 }
+                is MessagesEvent.DialPhone -> {
+                    beeperAppLauncher.dialPhoneNumber(event.phone)
+                }
+                is MessagesEvent.CallWhatsAppVoice -> {
+                    beeperAppLauncher.callWhatsAppVoice(event.phone)
+                }
+                is MessagesEvent.CallWhatsAppVideo -> {
+                    beeperAppLauncher.callWhatsAppVideo(event.phone)
+                }
+                is MessagesEvent.OpenInstagram -> {
+                    beeperAppLauncher.openInstagram(
+                        userOrId = event.target.ifBlank { null },
+                        roomId = room.roomId.value,
+                        roomName = roomInfo.name,
+                    )
+                }
+            }
+        }
+
+        val mergedContactsMap by beeperMergeRepository.mergedContactsFlow.collectAsState()
+        val currentMerge = remember(mergedContactsMap, room.roomId.value) {
+            mergedContactsMap.values.find { it.roomIds.contains(room.roomId.value) }
+        }
+        var bridgeCacheTick by remember(room.roomId.value) { mutableStateOf(0) }
+        LaunchedEffect(room.roomId.value, currentMerge) {
+            beeperBridgeService.refreshRoomData(room.roomId.value)
+            currentMerge?.roomIds?.forEach { siblingId ->
+                if (siblingId != room.roomId.value) {
+                    val existing = beeperBridgeService.getRoomData(siblingId)
+                    if (existing == null || existing.fromCache || existing.realContactMxid == null) {
+                        beeperBridgeService.refreshRoomData(siblingId)
+                    }
+                }
+            }
+            bridgeCacheTick++
+            beeperBridgeService.cacheUpdates.collect { updatedRoomId ->
+                if (updatedRoomId == room.roomId.value || currentMerge?.roomIds?.contains(updatedRoomId) == true) {
+                    bridgeCacheTick++
+                }
+            }
+        }
+        val currentRoomData = remember(room.roomId.value, timelineState.mergedChannels, bridgeCacheTick) {
+            beeperBridgeService.getRoomData(room.roomId.value)
+        }
+        val currentNetwork = remember(currentRoomData, room.roomId.value, bridgeCacheTick) {
+            currentRoomData?.network ?: beeperBridgeService.getNetworkForRoom(room.roomId.value)
+        }
+        val heroWhatsApp = remember(heroes, dmRoomMember, membersState) {
+            val dmMxid = dmRoomMember?.userId?.value.orEmpty()
+            dmMxid.contains("whatsapp", ignoreCase = true) ||
+                dmMxid.contains("w4b", ignoreCase = true) ||
+                membersState.roomMembers().orEmpty().any { member ->
+                    val mxid = member.userId.value
+                    mxid.contains("whatsapp", ignoreCase = true) || mxid.contains("w4b", ignoreCase = true)
+                } ||
+                heroes.any {
+                    it.id.contains("whatsapp", ignoreCase = true) ||
+                        it.id.contains("w4b", ignoreCase = true)
+                }
+        }
+        val isBridgedRoom = currentNetwork != null || currentRoomData != null || heroWhatsApp ||
+            timelineState.mergedChannels.any { it.network != io.element.android.features.beeperbridge.api.BeeperNetwork.UNKNOWN }
+        val sanitizedCandidateName = remember(currentMerge, roomInfo.name) {
+            io.element.android.features.beeperbridge.api.DisplayNameSanitizer.sanitize(
+                currentMerge?.displayName ?: roomInfo.name
+            ).takeIf { it.isNotBlank() }
+        }
+        val directOrCachedPhone = remember(currentMerge, currentRoomData, roomInfo.name, heroes, dmRoomMember, membersState, sanitizedCandidateName, timelineState.mergedChannels, bridgeCacheTick) {
+            currentMerge?.customWhatsAppPhone?.takeIf { it.isNotBlank() }
+                ?: beeperBridgeService.getWhatsAppPhoneForRoom(room.roomId.value)
+                ?: currentMerge?.roomIds?.firstNotNullOfOrNull { siblingId ->
+                    beeperBridgeService.getWhatsAppPhoneForRoom(siblingId)
+                }
+                ?: io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractWhatsAppPhone(
+                    senderMxid = currentRoomData?.realContactMxid ?: currentRoomData?.botMxid,
+                    roomName = currentRoomData?.overrideDisplayName ?: roomInfo.name,
+                )
+                ?: dmRoomMember?.let { member ->
+                    io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractWhatsAppPhone(
+                        senderMxid = member.userId.value,
+                        roomName = member.displayName,
+                    )
+                }
+                ?: membersState.roomMembers().orEmpty().firstNotNullOfOrNull { member ->
+                    io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractWhatsAppPhone(
+                        senderMxid = member.userId.value,
+                        roomName = member.displayName,
+                    )
+                }
+                ?: heroes.firstNotNullOfOrNull { hero ->
+                    io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractWhatsAppPhone(
+                        senderMxid = hero.id,
+                        roomName = hero.name,
+                    )
+                }
+                ?: currentMerge?.roomIds?.firstNotNullOfOrNull { siblingId ->
+                    val sData = beeperBridgeService.getRoomData(siblingId)
+                    io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractWhatsAppPhone(
+                        senderMxid = sData?.realContactMxid ?: sData?.botMxid,
+                        roomName = sData?.overrideDisplayName,
+                    )
+                }
+                ?: sanitizedCandidateName?.let { beeperContactResolver.resolveContactCached(name = it)?.phoneNumber }
+        }
+        var asyncResolvedPhone by remember(room.roomId.value) { mutableStateOf<String?>(null) }
+        LaunchedEffect(sanitizedCandidateName, directOrCachedPhone) {
+            asyncResolvedPhone = beeperContactResolver.resolveContact(
+                name = sanitizedCandidateName,
+                phone = directOrCachedPhone,
+            )?.phoneNumber
+        }
+        val bridgedCallPhone = directOrCachedPhone ?: asyncResolvedPhone
+        val hasWhatsAppCallOption = currentNetwork == io.element.android.features.beeperbridge.api.BeeperNetwork.WHATSAPP ||
+            heroWhatsApp ||
+            timelineState.mergedChannels.any { it.network == io.element.android.features.beeperbridge.api.BeeperNetwork.WHATSAPP } ||
+            !bridgedCallPhone.isNullOrBlank()
+        val instagramAccounts = remember(
+            currentMerge,
+            currentRoomData,
+            currentNetwork,
+            roomInfo.name,
+            roomInfo.topic,
+            heroes,
+            dmRoomMember,
+            membersState,
+            timelineState.mergedChannels,
+            bridgeCacheTick,
+        ) {
+            val resolved = LinkedHashMap<String, InstagramAccountOption>()
+
+            fun isInstagramMxid(mxid: String?): Boolean {
+                if (mxid.isNullOrBlank()) return false
+                val lower = mxid.lowercase()
+                val isBot = lower.contains("instagrambot") || lower.contains("meta_bot") || lower.contains("metabot")
+                return !isBot && (lower.contains("instagram") || lower.contains("meta_"))
+            }
+
+            fun registerInstagramSource(
+                sourceKey: String,
+                userOrId: String?,
+                usernameOnly: String?,
+                label: String?,
+            ) {
+                val cleanTarget = userOrId?.trim()?.removePrefix("@")?.takeIf {
+                    it.isNotBlank() && !it.equals("bot", ignoreCase = true)
+                }.orEmpty()
+                val cleanUsername = usernameOnly?.trim()?.removePrefix("@")?.takeIf {
+                    it.isNotBlank() && !it.equals("bot", ignoreCase = true) && !it.all { ch -> ch.isDigit() }
+                }
+                val cleanLabel = label?.let {
+                    io.element.android.features.beeperbridge.api.DisplayNameSanitizer.sanitize(it)
+                }?.takeIf {
+                    it.isNotBlank() && (cleanUsername == null || !it.removePrefix("@").equals(cleanUsername, ignoreCase = true))
+                }.orEmpty()
+                val dedupKey = cleanUsername?.lowercase()
+                    ?: cleanTarget.takeIf { it.isNotBlank() }?.lowercase()
+                    ?: sourceKey
+                val finalTarget = cleanUsername ?: cleanTarget
+                val existing = resolved[dedupKey]
+                if (existing == null) {
+                    resolved[dedupKey] = InstagramAccountOption(
+                        target = finalTarget,
+                        username = cleanUsername,
+                        displayLabel = cleanLabel,
+                    )
+                } else {
+                    resolved[dedupKey] = InstagramAccountOption(
+                        target = existing.username ?: cleanUsername ?: existing.target.ifBlank { finalTarget },
+                        username = existing.username ?: cleanUsername,
+                        displayLabel = existing.displayLabel.ifBlank { cleanLabel },
+                    )
+                }
+            }
+
+            currentMerge?.customInstagramHandle?.takeIf { it.isNotBlank() }?.let { customIg ->
+                val cleanCustom = customIg.trim().removePrefix("@")
+                registerInstagramSource(
+                    sourceKey = "custom:$cleanCustom",
+                    userOrId = cleanCustom,
+                    usernameOnly = cleanCustom,
+                    label = currentMerge.displayName,
+                )
+            }
+
+            val roomSyncedIg = beeperBridgeService.getInstagramHandleForRoom(room.roomId.value)
+            val isCurrentIg = currentNetwork == io.element.android.features.beeperbridge.api.BeeperNetwork.INSTAGRAM ||
+                roomSyncedIg != null ||
+                isInstagramMxid(currentRoomData?.realContactMxid) ||
+                isInstagramMxid(dmRoomMember?.userId?.value) ||
+                membersState.roomMembers().orEmpty().any { isInstagramMxid(it.userId.value) } ||
+                heroes.any { isInstagramMxid(it.id) }
+            if (isCurrentIg) {
+                val bestMxid = currentRoomData?.realContactMxid
+                    ?: dmRoomMember?.userId?.value?.takeIf { isInstagramMxid(it) }
+                    ?: membersState.roomMembers().orEmpty().firstOrNull { isInstagramMxid(it.userId.value) }?.userId?.value
+                    ?: heroes.firstOrNull { isInstagramMxid(it.id) }?.id
+                    ?: currentRoomData?.botMxid
+                val rawLabel = currentRoomData?.overrideDisplayName ?: dmRoomMember?.displayName ?: roomInfo.name
+                val userOrId = roomSyncedIg ?: io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUserOrId(
+                    senderMxid = bestMxid,
+                    roomName = rawLabel,
+                )
+                val username = roomSyncedIg ?: io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUsernameOnly(
+                    senderMxid = bestMxid,
+                    roomName = rawLabel,
+                    topic = roomInfo.topic,
+                )
+                registerInstagramSource(
+                    sourceKey = "room:${room.roomId.value}",
+                    userOrId = userOrId,
+                    usernameOnly = username,
+                    label = rawLabel,
+                )
+            }
+
+            if (roomSyncedIg == null) {
+                dmRoomMember?.let { member ->
+                    if (isInstagramMxid(member.userId.value)) {
+                        val userOrId = io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUserOrId(
+                            senderMxid = member.userId.value,
+                            roomName = member.displayName ?: roomInfo.name,
+                        )
+                        val username = io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUsernameOnly(
+                            senderMxid = member.userId.value,
+                            roomName = member.displayName ?: roomInfo.name,
+                            topic = roomInfo.topic,
+                        )
+                        registerInstagramSource(
+                            sourceKey = "room:${room.roomId.value}",
+                            userOrId = userOrId,
+                            usernameOnly = username,
+                            label = member.displayName ?: roomInfo.name,
+                        )
+                    }
+                }
+
+                membersState.roomMembers().orEmpty().forEach { member ->
+                    val mxid = member.userId.value
+                    if (isInstagramMxid(mxid)) {
+                        val userOrId = io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUserOrId(
+                            senderMxid = mxid,
+                            roomName = member.displayName,
+                        )
+                        val username = io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUsernameOnly(
+                            senderMxid = mxid,
+                            roomName = member.displayName,
+                            topic = roomInfo.topic,
+                        )
+                        registerInstagramSource(
+                            sourceKey = "member:$mxid",
+                            userOrId = userOrId,
+                            usernameOnly = username,
+                            label = member.displayName,
+                        )
+                    }
+                }
+            }
+
+            currentMerge?.roomIds?.forEach { siblingId ->
+                val sData = beeperBridgeService.getRoomData(siblingId)
+                val channel = timelineState.mergedChannels.find { it.roomId == siblingId }
+                val siblingSyncedIg = beeperBridgeService.getInstagramHandleForRoom(siblingId)
+                val isSiblingIg = sData?.network == io.element.android.features.beeperbridge.api.BeeperNetwork.INSTAGRAM ||
+                    channel?.network == io.element.android.features.beeperbridge.api.BeeperNetwork.INSTAGRAM ||
+                    siblingSyncedIg != null ||
+                    isInstagramMxid(sData?.realContactMxid)
+                if (isSiblingIg) {
+                    val label = sData?.overrideDisplayName ?: channel?.displayName
+                    val userOrId = siblingSyncedIg ?: io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUserOrId(
+                        senderMxid = sData?.realContactMxid ?: sData?.botMxid,
+                        roomName = label,
+                    )
+                    val username = siblingSyncedIg ?: io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUsernameOnly(
+                        senderMxid = sData?.realContactMxid ?: sData?.botMxid,
+                        roomName = label,
+                    )
+                    registerInstagramSource(
+                        sourceKey = "sibling:$siblingId",
+                        userOrId = userOrId,
+                        usernameOnly = username,
+                        label = label,
+                    )
+                }
+            }
+
+            // If we have at least one option with a concrete @username and another entry for the same chat with only empty/numeric target, keep the @username option clean
+            val values = resolved.values.toList()
+            val hasNamedAccount = values.any { !it.username.isNullOrBlank() }
+            if (hasNamedAccount) {
+                values.filter { !it.username.isNullOrBlank() || it.target.isNotBlank() }.toImmutableList()
+            } else {
+                values.toImmutableList()
+            }
+        }
+        val displayRoomName = remember(currentMerge, roomInfo.name) {
+            val mergeName = currentMerge?.displayName?.takeIf { it.isNotBlank() }
+            if (mergeName != null) {
+                io.element.android.features.beeperbridge.api.DisplayNameSanitizer.formatWithNetworkAlias(mergeName, roomInfo.name)
+            } else {
+                roomInfo.name
             }
         }
 
         return MessagesState(
             roomId = room.roomId,
-            roomName = roomInfo.name,
+            roomName = displayRoomName,
             roomAvatar = roomAvatar,
             heroes = heroes,
             userEventPermissions = userEventPermissions,
@@ -387,6 +692,10 @@ class MessagesPresenter(
                 timelineState.timelineMode !is Timeline.Mode.Thread &&
                 !timelineState.isSelectionModeActive,
             areAnimationsEnabled = areAnimationsEnabled,
+            isBridgedRoom = isBridgedRoom,
+            bridgedCallPhone = bridgedCallPhone,
+            hasWhatsAppCallOption = hasWhatsAppCallOption,
+            instagramAccounts = instagramAccounts,
             redactEventAction = redactEventAction.value,
             eventSink = ::handleEvent,
         )

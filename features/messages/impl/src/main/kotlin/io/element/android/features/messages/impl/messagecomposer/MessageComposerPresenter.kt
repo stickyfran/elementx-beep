@@ -119,6 +119,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -333,6 +334,18 @@ class MessageComposerPresenter(
                         richTextEditorState = richTextEditorState,
                         slashCommandAction = slashCommandAction,
                     )
+                    sessionCoroutineScope.launch {
+                        if (sessionPreferencesStore.isManualReadReceiptsEnabled().first()) {
+                            val sendPublic = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
+                            val receiptType = if (sendPublic) {
+                                io.element.android.libraries.matrix.api.timeline.ReceiptType.READ
+                            } else {
+                                io.element.android.libraries.matrix.api.timeline.ReceiptType.READ_PRIVATE
+                            }
+                            room.markAsRead(receiptType)
+                            room.setUnreadFlag(isUnread = false)
+                        }
+                    }
                 }
                 is MessageComposerEvent.SendUri -> {
                     val inReplyToEventId = (messageComposerContext.composerMode as? MessageComposerMode.Reply)?.eventId
@@ -348,6 +361,9 @@ class MessageComposerPresenter(
                     }
 
                     resetComposerModeAfterAttaching()
+                }
+                is MessageComposerEvent.SendCapturedMedia -> {
+                    localCoroutineScope.handlePickedMedia(event.uri, event.mimeType)
                 }
                 is MessageComposerEvent.SetMode -> {
                     localCoroutineScope.setMode(event.composerMode, markdownTextEditorState, richTextEditorState)

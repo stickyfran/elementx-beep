@@ -226,18 +226,42 @@ class DefaultNotifiableEventResolver(
                     messageBody.contains("Use the WhatsApp app to answer", ignoreCase = true) ||
                     (messageBody.contains("Llamada entrante", ignoreCase = true) && messageBody.contains("WhatsApp", ignoreCase = true))
                 )
-                if (isWhatsAppCall) {
+                val isInstagramContext = content.senderId.value.contains("instagram", ignoreCase = true) ||
+                    roomId.value.contains("instagram", ignoreCase = true) ||
+                    roomDisplayName?.contains("Instagram", ignoreCase = true) == true
+                val isInstagramCall = isInstagramContext && messageBody != null && (
+                    messageBody.contains("started a video chat", ignoreCase = true) ||
+                    messageBody.contains("started an audio call", ignoreCase = true) ||
+                    messageBody.contains("calling you on Instagram", ignoreCase = true) ||
+                    messageBody.contains("inició un chat de video", ignoreCase = true) ||
+                    messageBody.contains("inició una videollamada", ignoreCase = true) ||
+                    messageBody.contains("inició una llamada", ignoreCase = true) ||
+                    messageBody.contains("Llamada entrante", ignoreCase = true)
+                )
+                if (isWhatsAppCall || isInstagramCall) {
                     val eventAge = kotlin.math.abs(System.currentTimeMillis() - this.timestamp)
                     if (eventAge < 45_000L) {
-                        Timber.tag(
-                            loggerTag.value
-                        ).i("DefaultNotifiableEventResolver: Incoming WhatsApp call detected. Waking screen and launching WhatsApp...")
-                        io.element.android.features.beeperbridge.api.BeeperAppLauncher.launchWhatsApp(
-                            context = context,
-                            senderMxid = content.senderId.value,
-                            roomName = roomDisplayName,
-                            wakeScreen = true,
-                        )
+                        if (isInstagramCall) {
+                            Timber.tag(
+                                loggerTag.value
+                            ).i("DefaultNotifiableEventResolver: Incoming Instagram call detected. Waking screen and launching Piko...")
+                            io.element.android.features.beeperbridge.api.BeeperAppLauncher.launchInstagram(
+                                context = context,
+                                senderMxid = content.senderId.value,
+                                roomName = roomDisplayName,
+                                wakeScreen = true,
+                            )
+                        } else {
+                            Timber.tag(
+                                loggerTag.value
+                            ).i("DefaultNotifiableEventResolver: Incoming WhatsApp call detected. Waking screen and launching WhatsApp...")
+                            io.element.android.features.beeperbridge.api.BeeperAppLauncher.launchWhatsApp(
+                                context = context,
+                                senderMxid = content.senderId.value,
+                                roomName = roomDisplayName,
+                                wakeScreen = true,
+                            )
+                        }
                     }
                 }
                 val notifiableMessageEvent = buildNotifiableMessageEvent(

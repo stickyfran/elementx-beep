@@ -54,6 +54,22 @@ class DefaultBeeperAppLauncherTest {
     }
 
     @Test
+    fun `extractInstagramUserOrId extracts numeric ID from Meta sender MXID`() {
+        val result = io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUserOrId(null, "@meta_1784140123456:server.org")
+        assertThat(result).isEqualTo("1784140123456")
+    }
+
+    @Test
+    fun `extractInstagramUsernameOnly ignores numeric ID and extracts handle from topic`() {
+        val numericOnly = io.element.android.features.beeperbridge.api.BeeperAppLauncher.extractInstagramUsernameOnly(
+            senderMxid = "@instagram_110182807049198:server.org",
+            roomName = "Lucas",
+            topic = "Instagram DM (@lucas.ok)",
+        )
+        assertThat(numericOnly).isEqualTo("lucas.ok")
+    }
+
+    @Test
     fun `extractInstagramUserOrId returns null when inputs are empty`() {
         assertThat(DefaultBeeperAppLauncher.extractInstagramUserOrId(null, null)).isNull()
         assertThat(DefaultBeeperAppLauncher.extractInstagramUserOrId("", "")).isNull()

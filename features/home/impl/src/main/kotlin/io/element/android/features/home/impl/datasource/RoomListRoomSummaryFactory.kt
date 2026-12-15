@@ -75,6 +75,18 @@ class RoomListRoomSummaryFactory(
             avatarData = avatarData.copy(name = nameOverride)
         }
 
+        if (beeperData != null &&
+            ((beeperData.overrideAvatarUrl.isNullOrBlank() && !roomInfo.avatarUrl.isNullOrBlank()) ||
+                (beeperData.overrideDisplayName.isNullOrBlank() && !roomInfo.name.isNullOrBlank()))
+        ) {
+            val enriched = beeperData.copy(
+                overrideAvatarUrl = beeperData.overrideAvatarUrl ?: roomInfo.avatarUrl,
+                overrideDisplayName = beeperData.overrideDisplayName ?: nameOverride.takeIf { it != "Empty Room" },
+            )
+            beeperBridgeService.setRoomData(roomSummary.roomId.value, enriched)
+            beeperData = enriched
+        }
+
         return RoomListRoomSummary(
             id = roomSummary.roomId.value,
             roomId = roomSummary.roomId,

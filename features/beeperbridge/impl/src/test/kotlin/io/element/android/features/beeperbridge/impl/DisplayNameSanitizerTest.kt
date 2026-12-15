@@ -60,4 +60,21 @@ class DisplayNameSanitizerTest {
         assertThat(DisplayNameSanitizer.sanitize(null)).isEmpty()
         assertThat(DisplayNameSanitizer.sanitize("   ")).isEmpty()
     }
+
+    @Test
+    fun `formatWithNetworkAlias appends different network name in parentheses`() {
+        assertThat(DisplayNameSanitizer.formatWithNetworkAlias("Bruno Musco", "Brunito WA (WhatsApp)")).isEqualTo("Bruno Musco (Brunito WA)")
+        assertThat(DisplayNameSanitizer.formatWithNetworkAlias("Bruno Musco", "Bruno Musco (+5491112345678)")).isEqualTo("Bruno Musco")
+        assertThat(DisplayNameSanitizer.formatWithNetworkAlias("Bruno Musco", "(Instagram)")).isEqualTo("Bruno Musco")
+        assertThat(DisplayNameSanitizer.formatWithNetworkAlias("Bruno Musco", "+5491112345678")).isEqualTo("Bruno Musco")
+    }
+
+    @Test
+    fun `deduplicatePhones collapses multi-account formatted duplicates and keeps international`() {
+        val raw = listOf("11 2345-6789", "+54 9 11 2345-6789", "+5491123456789", "011 15-2345-6789", "+5491199998888")
+        val deduped = io.element.android.features.beeperbridge.api.PhoneNormalizer.deduplicatePhones(raw)
+        assertThat(deduped).hasSize(2)
+        assertThat(deduped[0]).startsWith("+54")
+        assertThat(deduped[1]).isEqualTo("+5491199998888")
+    }
 }

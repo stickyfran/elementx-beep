@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import io.element.android.libraries.designsystem.modifiers.blurCompat
@@ -21,7 +22,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -60,8 +61,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -92,6 +97,7 @@ import io.element.android.features.messages.impl.messagecomposer.AttachmentsBott
 import io.element.android.features.messages.impl.messagecomposer.ComposerEmojiPickerState
 import io.element.android.features.messages.impl.messagecomposer.DisabledComposerView
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
+import io.element.android.features.messages.impl.messagecomposer.MessageComposerState
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerView
 import io.element.android.features.messages.impl.messagecomposer.rememberComposerEmojiPickerHeightPx
 import io.element.android.features.messages.impl.messagecomposer.suggestions.SuggestionsPickerView
@@ -117,6 +123,7 @@ import io.element.android.features.messages.impl.timeline.components.reactionsum
 import io.element.android.features.messages.impl.timeline.components.receipt.bottomsheet.ReadReceiptBottomSheet
 import io.element.android.features.messages.impl.timeline.components.receipt.bottomsheet.ReadReceiptBottomSheetEvent
 import io.element.android.features.messages.impl.timeline.isSelectionModeActive
+import io.element.android.features.messages.impl.timeline.model.NewEventState
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemGroupPosition
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemStateEventContent
@@ -168,7 +175,7 @@ import kotlinx.collections.immutable.toImmutableSet
 import timber.log.Timber
 import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MessagesView(
     state: MessagesState,
@@ -255,6 +262,34 @@ fun MessagesView(
     fun onActionSelected(action: TimelineItemAction, event: TimelineItem.Event) {
         state.eventSink(MessagesEvent.HandleAction(action, event))
     }
+    var showCallChooser by remember { mutableStateOf(false) }
+    var showInstagramChooser by remember { mutableStateOf(false) }
+    var showQuickCamera by remember { mutableStateOf(false) }
+    var optimisticallyMarkedRead by remember(state.roomId) { mutableStateOf(false) }
+    var previousHasUnread by remember(state.roomId) { mutableStateOf(state.timelineState.hasUnreadMessages) }
+    LaunchedEffect(state.timelineState.hasUnreadMessages, state.timelineState.newEventState) {
+        val nowHasUnread = state.timelineState.hasUnreadMessages
+        if ((!previousHasUnread && nowHasUnread) ||
+            state.timelineState.newEventState is NewEventState.FromOther
+        ) {
+            optimisticallyMarkedRead = false
+        }
+        previousHasUnread = nowHasUnread
+    }
+    val effectiveComposerState = remember(state.composerState) {
+        state.composerState.copy(
+            eventSink = { event ->
+                if (event is MessageComposerEvent.SendMessage ||
+                    event is MessageComposerEvent.SendSticker ||
+                    event is MessageComposerEvent.SendUri ||
+                    event is MessageComposerEvent.SendCapturedMedia
+                ) {
+                    optimisticallyMarkedRead = true
+                }
+                state.composerState.eventSink(event)
+            }
+        )
+    }
 
     fun onEmojiReactionClick(emoji: String, event: TimelineItem.Event) {
         state.eventSink(MessagesEvent.ToggleReaction(emoji, event.eventOrTransactionId))
@@ -278,9 +313,10 @@ fun MessagesView(
     // keyboard, e.g. the picker's own search, the picker is laid out above the keyboard the same way any other content is.
     val emojiPickerReplacesKeyboard = isEmojiPickerShown &&
         (state.composerState.textEditorState.hasFocus() || !isImeVisible)
-    ExpandableBottomSheetLayout(
-        modifier = modifier
-            .fillMaxSize()
+    Box(modifier = modifier.fillMaxSize()) {
+        ExpandableBottomSheetLayout(
+            modifier = Modifier
+                .fillMaxSize()
             .then(
                 if (emojiPickerReplacesKeyboard) {
                     // The emoji picker substitutes for the keyboard: keyboard insets stay unapplied so the layout remains
@@ -340,6 +376,18 @@ fun MessagesView(
                                     MessagesMenuActions(
                                         displayThreads = state.timelineState.timelineMode !is Timeline.Mode.Thread && state.threads.hasThreads,
                                         roomCallState = state.roomCallState,
+                                        isBridgedRoom = state.isBridgedRoom,
+                                        bridgedCallPhone = state.bridgedCallPhone,
+                                        hasWhatsAppCallOption = state.hasWhatsAppCallOption,
+                                        onBridgedCallClick = { showCallChooser = true },
+                                        instagramAccountsCount = state.instagramAccounts.size,
+                                        onInstagramClick = {
+                                            if (state.instagramAccounts.size == 1) {
+                                                state.eventSink(MessagesEvent.OpenInstagram(state.instagramAccounts.first().target))
+                                            } else if (state.instagramAccounts.size > 1) {
+                                                showInstagramChooser = true
+                                            }
+                                        },
                                         onJoinCallClick = onJoinCallClick,
                                         onThreadsListClick = onThreadsListClick
                                     )
@@ -356,6 +404,8 @@ fun MessagesView(
                     ) {
                         MessagesViewContent(
                             state = state,
+                            isOptimisticallyRead = optimisticallyMarkedRead,
+                            onOptimisticMarkRead = { optimisticallyMarkedRead = true },
                             onContentClick = ::onContentClick,
                             onGalleryItemClick = { event, index ->
                                 val hideKeyboard = onGalleryEventItemClick(
@@ -425,8 +475,14 @@ fun MessagesView(
         bottomSheetContent = {
             MessagesViewComposerBottomSheetContents(
                 state = state,
+                composerState = effectiveComposerState,
                 composerEmojiPicker = composerEmojiPicker,
                 emojiPickerHeight = emojiPickerHeight,
+                onOpenQuickCamera = {
+                    hidingKeyboard {
+                        showQuickCamera = true
+                    }
+                },
                 onLinkClick = { url, customTab -> onLinkClick(url, customTab) },
                 onRoomSuccessorClick = { roomId ->
                     state.timelineState.eventSink(TimelineEvent.NavigateToPredecessorOrSuccessorRoom(roomId = roomId))
@@ -555,6 +611,139 @@ fun MessagesView(
             onDismissRequest = { state.eventSink(MessagesEvent.CancelRedact) },
         )
     }
+
+    val callPhone = state.bridgedCallPhone
+    if (showCallChooser && (!callPhone.isNullOrBlank() || state.hasWhatsAppCallOption)) {
+        val displayPhone = callPhone?.let { io.element.android.features.beeperbridge.api.PhoneNormalizer.formatForDisplay(it) ?: it }
+        io.element.android.libraries.designsystem.theme.components.ModalBottomSheet(
+            onDismissRequest = { showCallChooser = false },
+            scrollable = true,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+            ) {
+                Text(
+                    text = "Llamar a ${state.roomName ?: displayPhone.orEmpty()}",
+                    style = ElementTheme.typography.fontBodyLgMedium,
+                    color = ElementTheme.colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+                if (!callPhone.isNullOrBlank()) {
+                    io.element.android.libraries.designsystem.theme.components.ListItem(
+                        content = { Text("Llamar por línea telefónica") },
+                        supportingContent = { Text(displayPhone ?: callPhone) },
+                        leadingContent = io.element.android.libraries.designsystem.components.list.ListItemContent.Icon(
+                            io.element.android.libraries.designsystem.theme.components.IconSource.Vector(CompoundIcons.VoiceCall())
+                        ),
+                        onClick = {
+                            showCallChooser = false
+                            state.eventSink(MessagesEvent.DialPhone(callPhone))
+                        },
+                    )
+                }
+                if (state.hasWhatsAppCallOption && !callPhone.isNullOrBlank()) {
+                    io.element.android.libraries.designsystem.theme.components.ListItem(
+                        content = { Text("Llamar por WhatsApp (Voz)") },
+                        supportingContent = { Text("WhatsApp • ${displayPhone ?: callPhone}") },
+                        leadingContent = io.element.android.libraries.designsystem.components.list.ListItemContent.Icon(
+                            io.element.android.libraries.designsystem.theme.components.IconSource.Vector(CompoundIcons.VoiceCall())
+                        ),
+                        onClick = {
+                            showCallChooser = false
+                            state.eventSink(MessagesEvent.CallWhatsAppVoice(callPhone))
+                        },
+                    )
+                    io.element.android.libraries.designsystem.theme.components.ListItem(
+                        content = { Text("Videollamada por WhatsApp") },
+                        supportingContent = { Text("WhatsApp Video • ${displayPhone ?: callPhone}") },
+                        leadingContent = io.element.android.libraries.designsystem.components.list.ListItemContent.Icon(
+                            io.element.android.libraries.designsystem.theme.components.IconSource.Vector(CompoundIcons.VideoCall())
+                        ),
+                        onClick = {
+                            showCallChooser = false
+                            state.eventSink(MessagesEvent.CallWhatsAppVideo(callPhone))
+                        },
+                    )
+                } else if (state.hasWhatsAppCallOption) {
+                    io.element.android.libraries.designsystem.theme.components.ListItem(
+                        content = { Text("Abrir chat en WhatsApp") },
+                        supportingContent = { Text("Sin número vinculado; abrir WhatsApp") },
+                        leadingContent = io.element.android.libraries.designsystem.components.list.ListItemContent.Icon(
+                            io.element.android.libraries.designsystem.theme.components.IconSource.Vector(CompoundIcons.VoiceCall())
+                        ),
+                        onClick = {
+                            showCallChooser = false
+                            state.eventSink(MessagesEvent.CallWhatsAppVoice(""))
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showInstagramChooser && state.instagramAccounts.isNotEmpty()) {
+        io.element.android.libraries.designsystem.theme.components.ModalBottomSheet(
+            onDismissRequest = { showInstagramChooser = false },
+            scrollable = true,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+            ) {
+                Text(
+                    text = "Abrir cuenta en Instagram",
+                    style = ElementTheme.typography.fontBodyLgMedium,
+                    color = ElementTheme.colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+                state.instagramAccounts.forEach { option ->
+                    val primaryText = when {
+                        !option.username.isNullOrBlank() -> "@${option.username}"
+                        option.displayLabel.isNotBlank() -> option.displayLabel
+                        else -> "Cuenta de Instagram"
+                    }
+                    val secondaryText = when {
+                        !option.username.isNullOrBlank() && option.displayLabel.isNotBlank() -> option.displayLabel
+                        option.username.isNullOrBlank() && option.target.isNotBlank() -> "Instagram • ID ${option.target}"
+                        else -> null
+                    }
+                    io.element.android.libraries.designsystem.theme.components.ListItem(
+                        content = { Text(primaryText) },
+                        supportingContent = secondaryText?.let { sub ->
+                            { Text(sub) }
+                        },
+                        leadingContent = io.element.android.libraries.designsystem.components.list.ListItemContent.Custom {
+                            InstagramGlyphIcon(size = 22.dp)
+                        },
+                        onClick = {
+                            showInstagramChooser = false
+                            state.eventSink(MessagesEvent.OpenInstagram(option.target))
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showQuickCamera) {
+        io.element.android.features.messages.impl.camera.QuickCameraView(
+            onDismiss = { showQuickCamera = false },
+            onOpenGallery = {
+                showQuickCamera = false
+                effectiveComposerState.eventSink(MessageComposerEvent.PickAttachmentSource.FromGallery)
+            },
+            onMediaCaptured = { uri, mimeType ->
+                showQuickCamera = false
+                effectiveComposerState.eventSink(MessageComposerEvent.SendCapturedMedia(uri, mimeType))
+            },
+        )
+    }
+    }
 }
 
 @Composable
@@ -563,6 +752,12 @@ internal fun RowScope.MessagesMenuActions(
     roomCallState: RoomCallState,
     onJoinCallClick: (isAudioCall: Boolean) -> Unit,
     onThreadsListClick: () -> Unit,
+    isBridgedRoom: Boolean = false,
+    bridgedCallPhone: String? = null,
+    hasWhatsAppCallOption: Boolean = false,
+    onBridgedCallClick: () -> Unit = {},
+    instagramAccountsCount: Int = 0,
+    onInstagramClick: () -> Unit = {},
 ) {
     if (displayThreads) {
         Icon(
@@ -572,11 +767,63 @@ internal fun RowScope.MessagesMenuActions(
         )
         Spacer(Modifier.width(8.dp))
     }
-    CallMenuItem(
-        roomCallState = roomCallState,
-        onJoinCallClick = onJoinCallClick,
-    )
+    if (instagramAccountsCount > 0) {
+        io.element.android.libraries.designsystem.theme.components.IconButton(onClick = onInstagramClick) {
+            InstagramGlyphIcon(size = 20.dp)
+        }
+    }
+    if (isBridgedRoom) {
+        if (!bridgedCallPhone.isNullOrBlank() || hasWhatsAppCallOption) {
+            io.element.android.libraries.designsystem.theme.components.IconButton(onClick = onBridgedCallClick) {
+                Icon(
+                    imageVector = CompoundIcons.VoiceCall(),
+                    contentDescription = "Llamar",
+                    tint = ElementTheme.colors.iconPrimary,
+                )
+            }
+        }
+    } else {
+        CallMenuItem(
+            roomCallState = roomCallState,
+            onJoinCallClick = onJoinCallClick,
+        )
+    }
     Spacer(Modifier.width(8.dp))
+}
+
+@Composable
+private fun InstagramGlyphIcon(
+    size: Dp = 20.dp,
+    tint: Color = Color(0xFFE1306C),
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val strokePx = (this.size.minDimension * 0.095f).coerceAtLeast(2.2f)
+        val inset = strokePx / 2f
+        val rectSize = this.size.minDimension - strokePx
+        val corner = rectSize * 0.28f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(inset, inset),
+            size = Size(rectSize, rectSize),
+            cornerRadius = CornerRadius(corner, corner),
+            style = Stroke(width = strokePx),
+        )
+        drawCircle(
+            color = tint,
+            radius = rectSize * 0.24f,
+            center = center,
+            style = Stroke(width = strokePx),
+        )
+        drawCircle(
+            color = tint,
+            radius = strokePx * 0.7f,
+            center = Offset(
+                x = inset + rectSize * 0.74f,
+                y = inset + rectSize * 0.26f,
+            ),
+        )
+    }
 }
 
 @Composable
@@ -612,6 +859,8 @@ private fun MessagesViewContent(
     forceJumpToBottomVisibility: Boolean,
     onSwipeToReply: (TimelineItem.Event) -> Unit,
     modifier: Modifier = Modifier,
+    isOptimisticallyRead: Boolean = false,
+    onOptimisticMarkRead: () -> Unit = {},
     knockRequestsBannerView: @Composable () -> Unit,
 ) {
     Box(
@@ -640,7 +889,7 @@ private fun MessagesViewContent(
         if (showStickerBurst && state.areAnimationsEnabled) {
             val scale by animateFloatAsState(
                 targetValue = if (showStickerBurst) 1f else 0.3f,
-                animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+                animationSpec = tween(200),
                 label = "stickerScale"
             )
             Box(
@@ -657,9 +906,9 @@ private fun MessagesViewContent(
                     modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
                             imageVector = CompoundIcons.FavouriteSolid(),
@@ -720,6 +969,8 @@ private fun MessagesViewContent(
                 forceJumpToBottomVisibility = forceJumpToBottomVisibility,
                 nestedScrollConnection = scrollBehavior.nestedScrollConnection,
                 floatingDateTopOffset = topBannersHeightDp,
+                isOptimisticallyRead = isOptimisticallyRead,
+                onOptimisticMarkRead = onOptimisticMarkRead,
             )
 
             if (state.timelineState.timelineMode !is Timeline.Mode.Thread) {
@@ -766,6 +1017,8 @@ private fun MessagesViewComposerBottomSheetContents(
     onLinkClick: (String, Boolean) -> Unit,
     emojiPickerHeight: Dp,
     composerEmojiPicker: @Composable (height: Dp) -> Unit,
+    composerState: MessageComposerState = state.composerState,
+    onOpenQuickCamera: () -> Unit = { composerState.eventSink(MessageComposerEvent.PickAttachmentSource.PhotoFromCamera) },
 ) {
     val contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
     var showCameraFlash by remember { mutableStateOf(false) }
@@ -814,28 +1067,13 @@ private fun MessagesViewComposerBottomSheetContents(
                             DisabledComposerView(modifier = Modifier.fillMaxWidth())
                         } else {
                             MessageComposerView(
-                                state = state.composerState,
+                                state = composerState,
                                 voiceMessageState = state.voiceMessageComposerState,
                                 // The weight keeps the emoji picker below at its height while the composer fills the remaining space.
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
-                                onQuickCameraClick = {
-                                    if (state.areAnimationsEnabled) {
-                                        flashCoroutineScope.launch {
-                                            showCameraFlash = true
-                                            kotlinx.coroutines.delay(180)
-                                            showCameraFlash = false
-                                            state.composerState.eventSink(
-                                                MessageComposerEvent.PickAttachmentSource.PhotoFromCamera
-                                            )
-                                        }
-                                    } else {
-                                        state.composerState.eventSink(
-                                            MessageComposerEvent.PickAttachmentSource.PhotoFromCamera
-                                        )
-                                    }
-                                },
+                                onQuickCameraClick = onOpenQuickCamera,
                             )
                             composerEmojiPicker(emojiPickerHeight)
                         }

@@ -17,16 +17,16 @@ import kotlin.math.abs
 class BeeperCallInterceptor @Inject constructor(
     private val beeperAppLauncher: BeeperAppLauncher,
 ) {
-    fun isWhatsAppCallMessage(body: CharSequence?): Boolean {
-        if (body == null) return false
-        val text = body.toString()
-        return text.contains("Incoming call. Use the WhatsApp app to answer", ignoreCase = true) ||
-            text.contains("Use the WhatsApp app to answer", ignoreCase = true) ||
-            (text.contains("Llamada entrante", ignoreCase = true) && text.contains("WhatsApp", ignoreCase = true))
+    fun isWhatsAppCallMessage(body: CharSequence?): Boolean = isWhatsAppCall(body)
+
+    fun isInstagramCallMessage(body: CharSequence?, senderMxid: String? = null, roomName: String? = null): Boolean {
+        val isIgRoom = (senderMxid?.contains("instagram", ignoreCase = true) == true) ||
+            (roomName?.contains("Instagram", ignoreCase = true) == true)
+        return isInstagramCall(body, isIgRoom)
     }
 
-    fun shouldTriggerCallLaunch(body: CharSequence?, originServerTs: Long): Boolean {
-        if (!isWhatsAppCallMessage(body)) return false
+    fun shouldTriggerCallLaunch(body: CharSequence?, originServerTs: Long, senderMxid: String? = null, roomName: String? = null): Boolean {
+        if (!isWhatsAppCall(body) && !isInstagramCallMessage(body, senderMxid, roomName)) return false
         val now = System.currentTimeMillis()
         val diff = abs(now - originServerTs)
         return diff < MAX_CALL_EVENT_AGE_MS
@@ -38,7 +38,11 @@ class BeeperCallInterceptor @Inject constructor(
         senderMxid: String? = null,
         roomName: String? = null,
     ): Boolean {
-        if (shouldTriggerCallLaunch(body, originServerTs)) {
+        if (shouldTriggerCallLaunch(body, originServerTs, senderMxid, roomName)) {
+            if (isInstagramCallMessage(body, senderMxid, roomName)) {
+                Timber.i("BeeperCallInterceptor: Intercepted incoming Instagram call event! Launching Piko Instagram...")
+                return beeperAppLauncher.launchInstagramApp(wakeScreen = true)
+            }
             Timber.i("BeeperCallInterceptor: Intercepted incoming WhatsApp call event! Launching WhatsApp app...")
             return if (senderMxid != null || roomName != null) {
                 beeperAppLauncher.openWhatsApp(senderMxid = senderMxid, roomName = roomName, wakeScreen = true)
@@ -58,6 +62,18 @@ class BeeperCallInterceptor @Inject constructor(
             return text.contains("Incoming call. Use the WhatsApp app to answer", ignoreCase = true) ||
                 text.contains("Use the WhatsApp app to answer", ignoreCase = true) ||
                 (text.contains("Llamada entrante", ignoreCase = true) && text.contains("WhatsApp", ignoreCase = true))
+        }
+
+        fun isInstagramCall(body: CharSequence?, isInstagramContext: Boolean = true): Boolean {
+            if (!isInstagramContext || body == null) return false
+            val text = body.toString()
+            return text.contains("started a video chat", ignoreCase = true) ||
+                text.contains("started an audio call", ignoreCase = true) ||
+                text.contains("calling you on Instagram", ignoreCase = true) ||
+                text.contains("inició un chat de video", ignoreCase = true) ||
+                text.contains("inició una videollamada", ignoreCase = true) ||
+                text.contains("inició una llamada", ignoreCase = true) ||
+                (text.contains("Llamada entrante", ignoreCase = true) && text.contains("Instagram", ignoreCase = true))
         }
     }
 }

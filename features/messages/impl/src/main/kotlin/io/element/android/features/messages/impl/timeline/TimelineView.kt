@@ -10,8 +10,11 @@ package io.element.android.features.messages.impl.timeline
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -100,6 +103,10 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemSelectionData
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContentPreviewParam
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemGalleryContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemImageContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStickerContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVideoContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
@@ -158,6 +165,8 @@ fun TimelineView(
     forceJumpToReadMarkerVisibility: Boolean = false,
     nestedScrollConnection: NestedScrollConnection = rememberNestedScrollInteropConnection(),
     floatingDateTopOffset: Dp = 0.dp,
+    isOptimisticallyRead: Boolean = false,
+    onOptimisticMarkRead: () -> Unit = {},
 ) {
     fun clearFocusRequestState() {
         state.eventSink(TimelineEvent.ClearFocusRequestState)
@@ -176,6 +185,7 @@ fun TimelineView(
     }
 
     fun onMarkAllAsRead() {
+        onOptimisticMarkRead()
         state.eventSink(TimelineEvent.MarkAllAsRead)
     }
 
@@ -216,6 +226,14 @@ fun TimelineView(
     }
 
     // Animate alpha when timeline is first displayed, to avoid flashes or glitching when viewing rooms
+    val initialTimelineIds = remember(state.timelineRoomInfo.roomId) { mutableSetOf<Any>() }
+    var hasCapturedInitialTimeline by remember(state.timelineRoomInfo.roomId) { mutableStateOf(false) }
+    LaunchedEffect(state.timelineRoomInfo.roomId, state.timelineItems) {
+        if (!hasCapturedInitialTimeline && state.timelineItems.isNotEmpty()) {
+            state.timelineItems.forEach { initialTimelineIds.add(it.identifier()) }
+            hasCapturedInitialTimeline = true
+        }
+    }
     AnimatedVisibility(visible = true, enter = fadeIn()) {
         val composeLocalTimelineEventRendererConfig = remember(state.useNewTimelineEventRenderer, state.timelineRoomInfo.currentUserId) {
             ComposeLocalTimelineEventRendererConfig(
@@ -255,9 +273,11 @@ fun TimelineView(
                     }
                     if (state.canShowManualReadBottom) {
                         item(key = "manual_read_bottom_item") {
-                            ManualReadBottomButton(
-                                onClick = ::onMarkAllAsRead,
-                            )
+                            AnimatedVisibility(visible = !isOptimisticallyRead) {
+                                ManualReadBottomButton(
+                                    onClick = ::onMarkAllAsRead,
+                                )
+                            }
                         }
                     }
                     items(
@@ -265,7 +285,26 @@ fun TimelineView(
                         contentType = { timelineItem -> timelineItem.contentType() },
                         key = { timelineItem -> timelineItem.identifier() },
                     ) { timelineItem ->
+                        val itemId = timelineItem.identifier()
+                        val isNewOutgoingMedia = hasCapturedInitialTimeline &&
+                            itemId !in initialTimelineIds &&
+                            timelineItem is TimelineItem.Event &&
+                            timelineItem.isMine &&
+                            (
+                                timelineItem.content is TimelineItemStickerContent ||
+                                    timelineItem.content is TimelineItemImageContent ||
+                                    timelineItem.content is TimelineItemGalleryContent ||
+                                    timelineItem.content is TimelineItemVideoContent
+                            )
                         TimelineItemRow(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                placementSpec = spring(
+                                    dampingRatio = 0.88f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                fadeOutSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                            ),
                             timelineItem = timelineItem,
                             timelineMode = state.timelineMode,
                             timelineRoomInfo = state.timelineRoomInfo,
@@ -296,7 +335,14 @@ fun TimelineView(
                             onReadReceiptClick = onReadReceiptClick,
                             onSwipeToReply = onSwipeToReply,
                             onJoinCallClick = onJoinCallClick,
-                            eventSink = state.eventSink,
+                            eventSink = { event ->
+                                if (event is TimelineEvent.MarkAllAsRead) {
+                                    onOptimisticMarkRead()
+                                }
+                                state.eventSink(event)
+                            },
+                            isOptimisticallyRead = isOptimisticallyRead,
+                            shouldAnimateMediaEntrance = isNewOutgoingMedia,
                         )
                     }
                 }
@@ -325,6 +371,7 @@ fun TimelineView(
                     isManualReadReceiptsEnabled = state.isManualReadReceiptsEnabled,
                     isShowManualReadInputBarEnabled = state.isShowManualReadInputBarEnabled,
                     isFloatingAiButtonEnabled = state.isFloatingAiButtonEnabled,
+                    isOptimisticallyRead = isOptimisticallyRead,
                     onAiSummaryClick = { showAiChatBottomSheet = true },
                     onScrollFinishAt = ::onScrollFinishAt,
                     onJumpToLive = ::onJumpToLive,
@@ -439,6 +486,7 @@ private fun BoxScope.TimelineScrollHelper(
     isManualReadReceiptsEnabled: Boolean,
     isShowManualReadInputBarEnabled: Boolean,
     isFloatingAiButtonEnabled: Boolean,
+    isOptimisticallyRead: Boolean,
     onAiSummaryClick: () -> Unit,
     onScrollFinishAt: (Int) -> Unit,
     onJumpToLive: () -> Unit,
@@ -545,7 +593,8 @@ private fun BoxScope.TimelineScrollHelper(
             .padding(end = 24.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val isManualReadButtonVisible = isManualReadReceiptsEnabled &&
+        val isManualReadButtonVisible = !isOptimisticallyRead &&
+            isManualReadReceiptsEnabled &&
             isShowManualReadInputBarEnabled &&
             (hasUnreadMessages || jumpToUnread != JumpToUnreadState.Hidden)
 

@@ -62,6 +62,7 @@ import io.element.android.libraries.matrix.api.encryption.RecoveryState
 import io.element.android.libraries.matrix.api.roomlist.RoomList
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.ui.safety.rememberHideInvitesAvatar
+import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 import io.element.android.libraries.push.api.battery.BatteryOptimizationState
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.services.analytics.api.AnalyticsService
@@ -109,6 +110,7 @@ class RoomListPresenter(
     private val mergedRoomsCollapser: MergedRoomsCollapser,
     private val coroutineDispatchers: CoroutineDispatchers,
     private val sessionStore: SessionStore,
+    private val appPreferencesStore: AppPreferencesStore,
 ) : Presenter<RoomListState> {
     private val encryptionService = client.encryptionService
 
@@ -269,6 +271,11 @@ class RoomListPresenter(
         val showUnreadCount by produceState(false) {
             featureFlagService.isFeatureEnabledFlow(FeatureFlags.UnreadIndicatorCount).collect { value = it }
         }
+        val chatListDensity by appPreferencesStore.getChatListDensityFlow().collectAsState(initial = "compact")
+        val networkAvatarBorderStyle by appPreferencesStore.getNetworkAvatarBorderStyleFlow().collectAsState(initial = "off")
+        val networkAvatarBorderUnderline by appPreferencesStore.isNetworkAvatarBorderUnderlineFlow().collectAsState(initial = false)
+        val unifiedAvatarsLayout by appPreferencesStore.getUnifiedAvatarsLayoutFlow().collectAsState(initial = "side_by_side")
+        val showNetworkBadgeDot by appPreferencesStore.isNetworkBadgeDotEnabledFlow().collectAsState(initial = true)
 
         val contentState = roomListContentState(
             securityBannerDismissed,
@@ -291,6 +298,11 @@ class RoomListPresenter(
             hideInvitesAvatars = hideInvitesAvatar,
             canReportRoom = canReportRoom,
             mergePickerMenu = mergePickerMenu.value,
+            chatListDensity = chatListDensity,
+            networkAvatarBorderStyle = networkAvatarBorderStyle,
+            networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+            unifiedAvatarsLayout = unifiedAvatarsLayout,
+            showNetworkBadgeDot = showNetworkBadgeDot,
             eventSink = ::handleEvent,
         )
     }
@@ -357,6 +369,26 @@ class RoomListPresenter(
                     }
                     value = AsyncData.Success(merged)
                 }
+        }
+        val hydratedMissingSiblings = remember { mutableSetOf<String>() }
+        LaunchedEffect(roomSummaries) {
+            val summaries = roomSummaries.dataOrNull().orEmpty()
+            val missingRoomIds = summaries
+                .asSequence()
+                .flatMap { it.unifiedAccountAvatars.asSequence() }
+                .filter { it.avatarData.url.isNullOrBlank() }
+                .map { it.roomId.value }
+                .distinct()
+                .filter { hydratedMissingSiblings.add(it) }
+                .take(30)
+                .toList()
+            if (missingRoomIds.isNotEmpty()) {
+                withContext(coroutineDispatchers.io) {
+                    for (roomId in missingRoomIds) {
+                        beeperBridgeService.refreshRoomData(roomId)
+                    }
+                }
+            }
         }
         val loadingState by roomListDataSource.loadingState.collectAsState()
         val showEmpty by remember {
@@ -470,11 +502,16 @@ class RoomListPresenter(
                 val label = labels.find { it.id == spaceId.labelId }
                 if (label != null) {
                     val mergedContactsMap = beeperMergeRepository.getMergedContacts()
-                    rooms.filter { room ->
-                        if (label.roomIds.contains(room.id)) return@filter true
-                        val contact = mergedContactsMap.values.find { it.roomIds.contains(room.id) }
-                        contact != null && contact.roomIds.any { label.roomIds.contains(it) }
+                    val labelRoomIds = label.roomIds.toSet()
+                    val expandedRoomIds = buildSet {
+                        addAll(labelRoomIds)
+                        for (contact in mergedContactsMap.values) {
+                            if (contact.roomIds.any { it in labelRoomIds }) {
+                                addAll(contact.roomIds)
+                            }
+                        }
                     }
+                    rooms.filter { it.id in expandedRoomIds }
                 } else {
                     emptyList()
                 }

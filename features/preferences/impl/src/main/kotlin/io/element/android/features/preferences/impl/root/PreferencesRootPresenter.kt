@@ -136,6 +136,30 @@ class PreferencesRootPresenter(
         val showDeveloperSettings by showDeveloperSettingsProvider.showDeveloperSettings.collectAsState()
 
         val isLocationServiceAvailable by remember { locationService.isServiceAvailable() }.collectAsState()
+        val chatListDensityKey by remember {
+            appPreferencesStore.getChatListDensityFlow()
+        }.collectAsState(initial = ChatListDensityOption.Compact.key)
+        val chatListDensityOption = remember(chatListDensityKey) {
+            ChatListDensityOption.fromKey(chatListDensityKey)
+        }
+        val networkAvatarBorderStyleKey by remember {
+            appPreferencesStore.getNetworkAvatarBorderStyleFlow()
+        }.collectAsState(initial = AvatarBorderStyleOption.Off.key)
+        val networkAvatarBorderStyle = remember(networkAvatarBorderStyleKey) {
+            AvatarBorderStyleOption.fromKey(networkAvatarBorderStyleKey)
+        }
+        val networkAvatarBorderUnderline by remember {
+            appPreferencesStore.isNetworkAvatarBorderUnderlineFlow()
+        }.collectAsState(initial = false)
+        val unifiedAvatarsLayoutKey by remember {
+            appPreferencesStore.getUnifiedAvatarsLayoutFlow()
+        }.collectAsState(initial = UnifiedAvatarsLayoutOption.SideBySide.key)
+        val unifiedAvatarsLayout = remember(unifiedAvatarsLayoutKey) {
+            UnifiedAvatarsLayoutOption.fromKey(unifiedAvatarsLayoutKey)
+        }
+        val showNetworkBadgeDot by remember {
+            appPreferencesStore.isNetworkBadgeDotEnabledFlow()
+        }.collectAsState(initial = true)
 
         fun handleEvent(event: PreferencesRootEvent) {
             when (event) {
@@ -152,6 +176,21 @@ class PreferencesRootPresenter(
                         ThemeOption.Black -> appPreferencesStore.setTheme(Theme.Black.name)
                         ThemeOption.Light -> appPreferencesStore.setTheme(Theme.Light.name)
                     }
+                }
+                is PreferencesRootEvent.SetChatListDensity -> sessionCoroutineScope.launch {
+                    appPreferencesStore.setChatListDensity(event.density.key)
+                }
+                is PreferencesRootEvent.SetNetworkAvatarBorderStyle -> sessionCoroutineScope.launch {
+                    appPreferencesStore.setNetworkAvatarBorderStyle(event.style.key)
+                }
+                is PreferencesRootEvent.SetNetworkAvatarBorderUnderline -> sessionCoroutineScope.launch {
+                    appPreferencesStore.setNetworkAvatarBorderUnderline(event.underline)
+                }
+                is PreferencesRootEvent.SetUnifiedAvatarsLayout -> sessionCoroutineScope.launch {
+                    appPreferencesStore.setUnifiedAvatarsLayout(event.layout.key)
+                }
+                is PreferencesRootEvent.SetNetworkBadgeDot -> sessionCoroutineScope.launch {
+                    appPreferencesStore.setNetworkBadgeDotEnabled(event.enabled)
                 }
             }
         }
@@ -171,6 +210,11 @@ class PreferencesRootPresenter(
             showLabsItem = showLabsItem,
             showLocationSettings = isLocationServiceAvailable,
             snackbarMessage = snackbarMessage,
+            chatListDensity = chatListDensityOption,
+            networkAvatarBorderStyle = networkAvatarBorderStyle,
+            networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+            unifiedAvatarsLayout = unifiedAvatarsLayout,
+            showNetworkBadgeDot = showNetworkBadgeDot,
             eventSink = ::handleEvent,
         )
     }

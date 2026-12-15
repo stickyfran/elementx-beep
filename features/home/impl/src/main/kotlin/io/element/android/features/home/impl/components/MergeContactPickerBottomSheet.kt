@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.beeperbridge.api.components.BeeperNetworkBadge
 import io.element.android.features.home.impl.model.RoomListRoomSummary
@@ -81,13 +82,13 @@ fun MergeContactPickerBottomSheet(
         ) {
             Text(
                 text = "Fusionar contacto",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = ElementTheme.typography.fontHeadingSmMedium,
+                color = ElementTheme.colors.textPrimary,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
             Text(
-                text = "Une múltiples chats (WhatsApp, Instagram, etc.) de una misma persona en una sola conversación unificada.",
+                text = "Une múltiples chats (WhatsApp, Instagram, etc.) de una misma persona en una sola conversación unificada",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 12.dp)

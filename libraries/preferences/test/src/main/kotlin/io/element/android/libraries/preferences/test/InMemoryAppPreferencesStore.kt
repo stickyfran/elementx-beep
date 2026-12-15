@@ -36,6 +36,12 @@ class InMemoryAppPreferencesStore(
     callRingtone: NotificationSound = NotificationSound.SystemDefault,
     callRingtoneChannelVersion: Int = 0,
     callRingtoneDisplayName: String? = null,
+    chatListDensity: String = "compact",
+    isNetworkAvatarBorderEnabled: Boolean = false,
+    networkAvatarBorderStyle: String = "off",
+    isNetworkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    isNetworkBadgeDotEnabled: Boolean = true,
 ) : AppPreferencesStore {
     private val isDeveloperModeEnabled = MutableStateFlow(isDeveloperModeEnabled)
     private val isOtherAccountsExpanded = MutableStateFlow(isOtherAccountsExpanded)
@@ -184,6 +190,12 @@ class InMemoryAppPreferencesStore(
     val groupNotificationCooldownMinutes = MutableStateFlow(0)
     val roomCooldownExemptions = MutableStateFlow<Set<String>>(emptySet())
     val roomPreferredLabelChannels = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val chatListDensity = MutableStateFlow(chatListDensity)
+    private val isNetworkAvatarBorderEnabled = MutableStateFlow(isNetworkAvatarBorderEnabled)
+    private val networkAvatarBorderStyle = MutableStateFlow(networkAvatarBorderStyle)
+    private val isNetworkAvatarBorderUnderline = MutableStateFlow(isNetworkAvatarBorderUnderline)
+    private val unifiedAvatarsLayout = MutableStateFlow(unifiedAvatarsLayout)
+    private val isNetworkBadgeDotEnabled = MutableStateFlow(isNetworkBadgeDotEnabled)
 
     override fun getGroupNotificationCooldownMinutesFlow(): Flow<Int> = groupNotificationCooldownMinutes
 
@@ -205,6 +217,42 @@ class InMemoryAppPreferencesStore(
         val current = roomPreferredLabelChannels.value.toMutableMap()
         current[roomId] = labelId
         roomPreferredLabelChannels.value = current
+    }
+
+    override fun getChatListDensityFlow(): Flow<String> = chatListDensity
+
+    override suspend fun setChatListDensity(density: String) {
+        chatListDensity.value = density
+    }
+
+    override fun isNetworkAvatarBorderEnabledFlow(): Flow<Boolean> = isNetworkAvatarBorderEnabled
+
+    override suspend fun setNetworkAvatarBorderEnabled(enabled: Boolean) {
+        isNetworkAvatarBorderEnabled.value = enabled
+    }
+
+    override fun getNetworkAvatarBorderStyleFlow(): Flow<String> = networkAvatarBorderStyle
+
+    override suspend fun setNetworkAvatarBorderStyle(style: String) {
+        networkAvatarBorderStyle.value = style
+    }
+
+    override fun isNetworkAvatarBorderUnderlineFlow(): Flow<Boolean> = isNetworkAvatarBorderUnderline
+
+    override suspend fun setNetworkAvatarBorderUnderline(underline: Boolean) {
+        isNetworkAvatarBorderUnderline.value = underline
+    }
+
+    override fun getUnifiedAvatarsLayoutFlow(): Flow<String> = unifiedAvatarsLayout
+
+    override suspend fun setUnifiedAvatarsLayout(layout: String) {
+        unifiedAvatarsLayout.value = layout
+    }
+
+    override fun isNetworkBadgeDotEnabledFlow(): Flow<Boolean> = isNetworkBadgeDotEnabled
+
+    override suspend fun setNetworkBadgeDotEnabled(enabled: Boolean) {
+        isNetworkBadgeDotEnabled.value = enabled
     }
 
     override suspend fun reset() {

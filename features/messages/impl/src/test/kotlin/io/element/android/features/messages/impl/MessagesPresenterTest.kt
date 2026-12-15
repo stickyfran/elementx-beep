@@ -13,6 +13,10 @@ package io.element.android.features.messages.impl
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.PinUnpinAction
+import io.element.android.features.beeperbridge.test.FakeBeeperAppLauncher
+import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
+import io.element.android.features.beeperbridge.test.FakeBeeperContactResolver
+import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.actionlist.ActionListEvent
 import io.element.android.features.messages.impl.actionlist.ActionListState
@@ -1648,6 +1652,10 @@ class MessagesPresenterTest {
             liveLocationShareManager = liveLocationShareManager,
             sessionPreferencesStore = sessionPreferencesStore,
             sessionCoroutineScope = backgroundScope,
+            beeperBridgeService = FakeBeeperBridgeService(),
+            beeperMergeRepository = FakeBeeperMergeRepository(),
+            beeperContactResolver = FakeBeeperContactResolver(),
+            beeperAppLauncher = FakeBeeperAppLauncher(),
         )
     }
 }

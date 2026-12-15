@@ -63,6 +63,7 @@ import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.utils.OnVisibleRangeChangeEffect
 import io.element.android.libraries.fullscreenintent.api.FullScreenIntentPermissionsEvent
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.push.api.battery.BatteryOptimizationEvent
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.ImmutableList
@@ -81,6 +82,14 @@ fun RoomListContentView(
     onCreateRoomClick: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    chatListDensity: String = "compact",
+    networkAvatarBorderStyle: String = "off",
+    networkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    showNetworkBadgeDot: Boolean = true,
+    onAccountAvatarClick: ((RoomId) -> Unit)? = null,
+    activeLabelTitle: String? = null,
+    onManageCurrentLabelClick: (() -> Unit)? = null,
 ) {
     when (contentState) {
         is RoomListContentState.Skeleton -> {
@@ -105,6 +114,14 @@ fun RoomListContentView(
                 modifier = modifier,
                 state = contentState,
                 hideInvitesAvatars = hideInvitesAvatars,
+                chatListDensity = chatListDensity,
+                networkAvatarBorderStyle = networkAvatarBorderStyle,
+                networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                unifiedAvatarsLayout = unifiedAvatarsLayout,
+                showNetworkBadgeDot = showNetworkBadgeDot,
+                onAccountAvatarClick = onAccountAvatarClick,
+                activeLabelTitle = activeLabelTitle,
+                onManageCurrentLabelClick = onManageCurrentLabelClick,
                 filtersState = filtersState,
                 spaceFiltersState = spaceFiltersState,
                 eventSink = eventSink,
@@ -201,27 +218,59 @@ private fun RoomsView(
     contentPadding: PaddingValues,
     lazyListState: LazyListState,
     modifier: Modifier = Modifier,
+    chatListDensity: String = "compact",
+    networkAvatarBorderStyle: String = "off",
+    networkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    showNetworkBadgeDot: Boolean = true,
+    onAccountAvatarClick: ((RoomId) -> Unit)? = null,
+    activeLabelTitle: String? = null,
+    onManageCurrentLabelClick: (() -> Unit)? = null,
 ) {
     val isSpaceFilterSelected = spaceFiltersState is SpaceFiltersState.Selected
     val hasAnyFilterSelected = filtersState.hasAnyFilterSelected || isSpaceFilterSelected
-    if (state.summaries.isEmpty() && hasAnyFilterSelected) {
-        EmptyViewForFilterStates(
-            selectedFilters = filtersState.selectedFilters(),
-            isSpaceFilterSelected = isSpaceFilterSelected,
-            modifier = modifier.fillMaxSize()
-        )
-    } else {
-        RoomsViewList(
-            state = state,
-            hideInvitesAvatars = hideInvitesAvatars,
-            eventSink = eventSink,
-            onSetUpRecoveryClick = onSetUpRecoveryClick,
-            onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
-            onRoomClick = onRoomClick,
-            contentPadding = contentPadding,
-            lazyListState = lazyListState,
-            modifier = modifier.fillMaxSize(),
-        )
+    when {
+        state.summaries.isEmpty() && activeLabelTitle != null && onManageCurrentLabelClick != null -> {
+            EmptyScaffold(
+                title = "Sin chats en $activeLabelTitle",
+                subtitle = "Agrega conversaciones a este grupo para verlas aquí",
+                modifier = modifier.fillMaxSize(),
+                bottomPart = {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        text = "Agregar chats",
+                        leadingIcon = IconSource.Vector(CompoundIcons.UserAdd()),
+                        onClick = onManageCurrentLabelClick,
+                    )
+                },
+            )
+        }
+        state.summaries.isEmpty() && hasAnyFilterSelected -> {
+            EmptyViewForFilterStates(
+                selectedFilters = filtersState.selectedFilters(),
+                isSpaceFilterSelected = isSpaceFilterSelected,
+                modifier = modifier.fillMaxSize()
+            )
+        }
+        else -> {
+            RoomsViewList(
+                state = state,
+                hideInvitesAvatars = hideInvitesAvatars,
+                chatListDensity = chatListDensity,
+                networkAvatarBorderStyle = networkAvatarBorderStyle,
+                networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                unifiedAvatarsLayout = unifiedAvatarsLayout,
+                showNetworkBadgeDot = showNetworkBadgeDot,
+                onAccountAvatarClick = onAccountAvatarClick,
+                eventSink = eventSink,
+                onSetUpRecoveryClick = onSetUpRecoveryClick,
+                onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
+                onRoomClick = onRoomClick,
+                contentPadding = contentPadding,
+                lazyListState = lazyListState,
+                modifier = modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -236,6 +285,12 @@ private fun RoomsViewList(
     contentPadding: PaddingValues,
     lazyListState: LazyListState,
     modifier: Modifier = Modifier,
+    chatListDensity: String = "compact",
+    networkAvatarBorderStyle: String = "off",
+    networkAvatarBorderUnderline: Boolean = false,
+    unifiedAvatarsLayout: String = "side_by_side",
+    showNetworkBadgeDot: Boolean = true,
+    onAccountAvatarClick: ((RoomId) -> Unit)? = null,
 ) {
     val banner = state.toRoomListBanner()
     // The banner slot must never be 0px high, else the LazyColumn considers that it is not visible and it is
@@ -300,6 +355,12 @@ private fun RoomsViewList(
                     state.seenRoomInvites.contains(room.roomId),
                 showUnreadCount = state.showUnreadCount,
                 showAllActivity = state.showAllActivity,
+                chatListDensity = chatListDensity,
+                networkAvatarBorderStyle = networkAvatarBorderStyle,
+                networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                unifiedAvatarsLayout = unifiedAvatarsLayout,
+                showNetworkBadgeDot = showNetworkBadgeDot,
+                onAccountAvatarClick = onAccountAvatarClick,
                 onClick = onRoomClick,
                 eventSink = eventSink,
             )

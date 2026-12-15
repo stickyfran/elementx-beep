@@ -59,7 +59,7 @@ internal fun ManualReadButton(
         modifier = modifier,
         visible = isVisible,
         enter = scaleIn(animationSpec = tween(220), initialScale = 0.8f) + fadeIn(animationSpec = tween(220)),
-        exit = scaleOut(animationSpec = tween(180), targetScale = 0.8f) + fadeOut(animationSpec = tween(180)),
+        exit = scaleOut(animationSpec = tween(250), targetScale = 0.7f) + fadeOut(animationSpec = tween(250)),
     ) {
         val view = LocalView.current
         val coroutineScope = rememberCoroutineScope()
@@ -67,7 +67,7 @@ internal fun ManualReadButton(
 
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(36.dp)
                 .shadow(elevation = 2.dp, shape = CircleShape)
                 .background(color = ElementTheme.colors.bgCanvasDefault, shape = CircleShape)
                 .clip(CircleShape)
@@ -92,14 +92,14 @@ internal fun ManualReadButton(
             ) { marked ->
                 if (marked) {
                     Icon(
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                         imageVector = CompoundIcons.CheckCircle(),
                         contentDescription = stringResource(id = CommonStrings.action_mark_as_read),
                         tint = ElementTheme.colors.iconAccentPrimary,
                     )
                 } else {
                     Icon(
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                         imageVector = CompoundIcons.MarkAsRead(),
                         contentDescription = stringResource(id = CommonStrings.action_mark_as_read),
                         tint = ElementTheme.colors.iconAccentPrimary,

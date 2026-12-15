@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.impl
 
+import androidx.compose.runtime.Immutable
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerState
 import io.element.android.features.messages.impl.actionlist.ActionListState
 import io.element.android.features.messages.impl.crypto.identity.IdentityChangeState
@@ -32,6 +33,14 @@ import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
 import io.element.android.libraries.matrix.api.room.tombstone.SuccessorRoom
 import io.element.android.libraries.matrix.api.user.DisplayedStatus
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+
+@Immutable
+data class InstagramAccountOption(
+    val target: String,
+    val username: String? = null,
+    val displayLabel: String = "",
+)
 
 data class MessagesState(
     val roomId: RoomId,
@@ -65,6 +74,10 @@ data class MessagesState(
     val threads: Threads,
     val showLiveLocationShareBanner: Boolean,
     val areAnimationsEnabled: Boolean = true,
+    val isBridgedRoom: Boolean = false,
+    val bridgedCallPhone: String? = null,
+    val hasWhatsAppCallOption: Boolean = false,
+    val instagramAccounts: ImmutableList<InstagramAccountOption> = persistentListOf(),
     val redactEventAction: AsyncAction<Unit>,
     val eventSink: (MessagesEvent) -> Unit
 ) {

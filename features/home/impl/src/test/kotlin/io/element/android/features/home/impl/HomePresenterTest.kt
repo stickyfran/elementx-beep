@@ -15,11 +15,15 @@ import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.announcement.test.FakeAnnouncementService
 import io.element.android.features.beeperbridge.api.BeeperLabelsRepository
+import io.element.android.features.beeperbridge.api.BeeperMergeRepository
 import io.element.android.features.beeperbridge.api.BeeperSyncService
 import io.element.android.features.beeperbridge.api.spaces.VirtualSpacesProvider
+import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
 import io.element.android.features.beeperbridge.test.FakeBeeperLabelsRepository
+import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
 import io.element.android.features.beeperbridge.test.FakeBeeperSyncService
 import io.element.android.features.beeperbridge.test.FakeVirtualSpacesProvider
+import io.element.android.features.home.impl.roomlist.MergedRoomsCollapser
 import io.element.android.features.home.impl.roomlist.aRoomListState
 import io.element.android.features.home.impl.spaces.HomeSpacesState
 import io.element.android.features.home.impl.spaces.aHomeSpacesState
@@ -323,6 +327,8 @@ internal fun TestScope.createHomePresenter(
     virtualSpacesProvider: VirtualSpacesProvider = FakeVirtualSpacesProvider(),
     beeperLabelsRepository: BeeperLabelsRepository = FakeBeeperLabelsRepository(),
     beeperSyncService: BeeperSyncService = FakeBeeperSyncService(),
+    beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
+    mergedRoomsCollapser: MergedRoomsCollapser = MergedRoomsCollapser(FakeBeeperBridgeService()),
     announcementService: AnnouncementService = FakeAnnouncementService(),
     featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
     appCoroutineScope: CoroutineScope = backgroundScope,
@@ -338,6 +344,31 @@ internal fun TestScope.createHomePresenter(
     virtualSpacesProvider = virtualSpacesProvider,
     beeperLabelsRepository = beeperLabelsRepository,
     beeperSyncService = beeperSyncService,
+    beeperMergeRepository = beeperMergeRepository,
+    mergedRoomsCollapser = mergedRoomsCollapser,
+    roomListSearchDataSourceFactory = object : io.element.android.features.home.impl.search.RoomListSearchDataSource.Factory {
+        override fun create(coroutineScope: CoroutineScope): io.element.android.features.home.impl.search.RoomListSearchDataSource {
+            return io.element.android.features.home.impl.search.RoomListSearchDataSource(
+                coroutineScope = coroutineScope,
+                roomListService = client.roomListService,
+                coroutineDispatchers = io.element.android.libraries.core.coroutine.CoroutineDispatchers(
+                    io = kotlinx.coroutines.Dispatchers.Unconfined,
+                    computation = kotlinx.coroutines.Dispatchers.Unconfined,
+                    main = kotlinx.coroutines.Dispatchers.Unconfined,
+                ),
+                roomSummaryFactory = io.element.android.features.home.impl.datasource.RoomListRoomSummaryFactory(
+                    dateFormatter = io.element.android.libraries.dateformatter.test.FakeDateFormatter(),
+                    roomLatestEventFormatter = io.element.android.libraries.eventformatter.test.FakeRoomLatestEventFormatter(),
+                    sessionCoroutineScope = coroutineScope,
+                    beeperBridgeService = io.element.android.features.beeperbridge.test.FakeBeeperBridgeService(),
+                ),
+                beeperMergeRepository = beeperMergeRepository,
+                mergedRoomsCollapser = mergedRoomsCollapser,
+                beeperContactResolver = io.element.android.features.beeperbridge.test.FakeBeeperContactResolver(),
+                beeperBridgeService = io.element.android.features.beeperbridge.test.FakeBeeperBridgeService(),
+            )
+        }
+    },
     announcementService = announcementService,
     featureFlagService = featureFlagService,
     appCoroutineScope = appCoroutineScope,

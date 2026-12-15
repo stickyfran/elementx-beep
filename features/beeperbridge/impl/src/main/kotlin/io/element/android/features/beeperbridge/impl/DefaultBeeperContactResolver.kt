@@ -23,6 +23,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.element.android.features.beeperbridge.api.AndroidContactInfo
 import io.element.android.features.beeperbridge.api.BeeperContactResolver
+import io.element.android.features.beeperbridge.api.PhoneNormalizer
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
@@ -229,8 +230,21 @@ class DefaultBeeperContactResolver @Inject constructor(
 
                 when (mimeType) {
                     ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> {
-                        if (!data1.isNullOrBlank() && !details.phones.contains(data1)) {
-                            details.phones.add(data1)
+                        if (!data1.isNullOrBlank()) {
+                            val trimmed = data1.trim()
+                            val existingIdx = details.phones.indexOfFirst { PhoneNormalizer.areSamePhone(it, trimmed) }
+                            if (existingIdx == -1) {
+                                details.phones.add(trimmed)
+                            } else {
+                                val existing = details.phones[existingIdx]
+                                val existingDigits = PhoneNormalizer.extractDigits(existing).length
+                                val newDigits = PhoneNormalizer.extractDigits(trimmed).length
+                                if ((!existing.startsWith("+") && trimmed.startsWith("+")) ||
+                                    (existing.startsWith("+") == trimmed.startsWith("+") && newDigits > existingDigits)
+                                ) {
+                                    details.phones[existingIdx] = trimmed
+                                }
+                            }
                         }
                     }
                     ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE -> {

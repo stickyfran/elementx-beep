@@ -48,7 +48,10 @@ class DefaultActiveNotificationsProvider(
                 Timber.e(it, "Failed to get active notifications")
             }
             .getOrElse { emptyList() }
-            .filter { it.notification.group == sessionId.value }
+            .filter {
+                val group = it.notification.group
+                group == sessionId.value || group?.startsWith("${sessionId.value}:") == true
+            }
     }
 
     override fun getMembershipNotificationForSession(sessionId: SessionId): List<StatusBarNotification> {

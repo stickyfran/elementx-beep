@@ -9,9 +9,17 @@
 package io.element.android.features.home.impl
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,18 +48,24 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.toInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -67,6 +81,9 @@ import io.element.android.features.home.impl.components.ManageLabelContactsBotto
 import io.element.android.features.home.impl.components.MultiAccountAnnouncementBottomSheet
 import io.element.android.features.home.impl.components.RoomListContentView
 import io.element.android.features.home.impl.components.RoomListMenuAction
+import io.element.android.features.home.impl.filters.RoomListFilter
+import io.element.android.features.home.impl.filters.RoomListFiltersEvent
+import io.element.android.features.home.impl.filters.RoomListFiltersState
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.roomlist.RoomListContextMenu
 import io.element.android.features.home.impl.roomlist.RoomListDeclineInviteMenu
@@ -97,6 +114,7 @@ import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.ui.strings.CommonStrings
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 @Composable
@@ -182,6 +200,16 @@ fun HomeView(
         if (state.globalSearchState.isEnabled) {
             GlobalSearchView(
                 state = state.globalSearchState,
+                hideInvitesAvatars = state.hideInvitesAvatars,
+                showUnreadCount = (state.contentState as? io.element.android.features.home.impl.roomlist.RoomListContentState.Rooms)?.showUnreadCount ?: false,
+                showAllActivity = (state.contentState as? io.element.android.features.home.impl.roomlist.RoomListContentState.Rooms)?.showAllActivity ?: false,
+                chatListDensity = state.chatListDensity,
+                networkAvatarBorderStyle = state.networkAvatarBorderStyle,
+                networkAvatarBorderUnderline = state.networkAvatarBorderUnderline,
+                unifiedAvatarsLayout = state.unifiedAvatarsLayout,
+                showNetworkBadgeDot = state.showNetworkBadgeDot,
+                onAccountAvatarClick = { targetRoomId -> if (firstThrottler.canHandle()) onRoomClick(targetRoomId, null) },
+                roomListEventSink = state.eventSink,
                 onSelectSearchResult = { roomId, eventId -> if (firstThrottler.canHandle()) onRoomClick(roomId, eventId) },
                 modifier = Modifier
                     .fillMaxSize()
@@ -241,20 +269,30 @@ private fun HomeScaffold(
 
     val roomsLazyListState = rememberLazyListState()
     val spacesLazyListState = rememberLazyListState()
-    var activeManagingLabel by remember { mutableStateOf<BeeperLabel?>(null) }
+    var activeManagingLabelId by remember { mutableStateOf<String?>(null) }
+    val activeManagingLabel = state.beeperLabels.find { it.id == activeManagingLabelId }
+
+    LaunchedEffect(activeManagingLabelId) {
+        if (activeManagingLabelId != null) {
+            state.eventSink(HomeEvent.PrepareManageLabelContacts)
+        }
+    }
 
     activeManagingLabel?.let { label ->
         ManageLabelContactsBottomSheet(
             label = label,
             allRooms = state.allRooms,
-            onDismiss = { activeManagingLabel = null },
+            onDismiss = {
+                activeManagingLabelId = null
+                state.eventSink(HomeEvent.CloseManageLabelContacts)
+            },
             onSave = { roomIds ->
                 state.eventSink(HomeEvent.UpdateLabelContacts(label.id, roomIds))
-                activeManagingLabel = null
+                activeManagingLabelId = null
             },
             onDeleteLabel = {
                 state.eventSink(HomeEvent.DeleteLabel(label.id))
-                activeManagingLabel = null
+                activeManagingLabelId = null
             },
         )
     }
@@ -296,7 +334,7 @@ private fun HomeScaffold(
                 onSyncClick = { state.eventSink(HomeEvent.TriggerSmartSync) },
                 isSyncing = state.beeperSyncState is io.element.android.features.beeperbridge.api.BeeperSyncState.Syncing,
                 onLabelEditClick = { label ->
-                    activeManagingLabel = label
+                    activeManagingLabelId = label.id
                 },
                 modifier = Modifier
             )
@@ -311,7 +349,7 @@ private fun HomeScaffold(
                 selectedVirtualSpaceId = state.selectedVirtualSpaceId,
                 beeperLabels = state.beeperLabels,
                 onLabelLongClick = { label ->
-                    activeManagingLabel = label
+                    activeManagingLabelId = label.id
                 },
                 onItemClick = { item ->
                     // scroll to top if selecting the same item
@@ -385,22 +423,92 @@ private fun HomeScaffold(
             ) {
                 when (state.currentHomeNavigationBarItem) {
                     HomeNavigationBarItem.Chats -> {
-                        RoomListContentView(
-                            contentState = roomListState.contentState,
-                            filtersState = roomListState.filtersState,
-                            spaceFiltersState = roomListState.spaceFiltersState,
-                            lazyListState = roomsLazyListState,
-                            hideInvitesAvatars = roomListState.hideInvitesAvatars,
-                            eventSink = roomListState.eventSink,
-                            onSetUpRecoveryClick = onSetUpRecoveryClick,
-                            onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
-                            onRoomClick = ::onRoomClick,
-                            onCreateRoomClick = onStartChatClick,
-                            contentPadding = lazyColumnContentPadding + contentPadding,
+                        val currentFiltersState by rememberUpdatedState(roomListState.filtersState)
+                        val hapticFeedback = LocalHapticFeedback.current
+                        val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+                        val currentLabel = (state.selectedVirtualSpaceId as? io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace)
+                            ?.let { labelSpace -> state.beeperLabels.find { it.id == labelSpace.labelId } }
+                        val activeFilterStep = when (roomListState.filtersState.selectedFilters().singleOrNull()) {
+                            RoomListFilter.Favourites -> -1
+                            RoomListFilter.Unread -> 1
+                            RoomListFilter.Rooms -> 2
+                            else -> 0
+                        }
+                        Box(
                             modifier = Modifier
+                                .fillMaxSize()
                                 .padding(outerPadding)
                                 .consumeWindowInsets(outerPadding)
-                        )
+                                .pointerInput(Unit) {
+                                    var totalDragX = 0f
+                                    var hasTriggered = false
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            totalDragX = 0f
+                                            hasTriggered = false
+                                        },
+                                        onDragEnd = {
+                                            totalDragX = 0f
+                                            hasTriggered = false
+                                        },
+                                        onDragCancel = {
+                                            totalDragX = 0f
+                                            hasTriggered = false
+                                        },
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            if (hasTriggered) return@detectHorizontalDragGestures
+                                            totalDragX += dragAmount
+                                            if (abs(totalDragX) >= swipeThresholdPx) {
+                                                val swipedLeft = totalDragX > 0f
+                                                val changed = switchFilterOnSwipe(currentFiltersState, swipedLeft)
+                                                hasTriggered = true
+                                                if (changed) {
+                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
+                        ) {
+                            AnimatedContent(
+                                targetState = activeFilterStep,
+                                transitionSpec = {
+                                    val forward = targetState > initialState
+                                    val enter = slideInHorizontally(animationSpec = tween(220)) { width ->
+                                        if (forward) width / 3 else -width / 3
+                                    } + fadeIn(animationSpec = tween(220))
+                                    val exit = slideOutHorizontally(animationSpec = tween(220)) { width ->
+                                        if (forward) -width / 3 else width / 3
+                                    } + fadeOut(animationSpec = tween(180))
+                                    enter togetherWith exit
+                                },
+                                label = "RoomListFilterTransition",
+                            ) { _ ->
+                                RoomListContentView(
+                                    contentState = roomListState.contentState,
+                                    filtersState = roomListState.filtersState,
+                                    spaceFiltersState = roomListState.spaceFiltersState,
+                                    lazyListState = roomsLazyListState,
+                                    hideInvitesAvatars = roomListState.hideInvitesAvatars,
+                                    chatListDensity = roomListState.chatListDensity,
+                                    networkAvatarBorderStyle = roomListState.networkAvatarBorderStyle,
+                                    networkAvatarBorderUnderline = roomListState.networkAvatarBorderUnderline,
+                                    unifiedAvatarsLayout = roomListState.unifiedAvatarsLayout,
+                                    showNetworkBadgeDot = roomListState.showNetworkBadgeDot,
+                                    onAccountAvatarClick = { targetRoomId -> onRoomClick(targetRoomId) },
+                                    activeLabelTitle = currentLabel?.title,
+                                    onManageCurrentLabelClick = currentLabel?.let { label ->
+                                        { activeManagingLabelId = label.id }
+                                    },
+                                    eventSink = roomListState.eventSink,
+                                    onSetUpRecoveryClick = onSetUpRecoveryClick,
+                                    onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
+                                    onRoomClick = ::onRoomClick,
+                                    onCreateRoomClick = onStartChatClick,
+                                    contentPadding = lazyColumnContentPadding + contentPadding,
+                                )
+                            }
+                        }
                         SpaceFiltersView(roomListState.spaceFiltersState)
                     }
                     HomeNavigationBarItem.Spaces -> {
@@ -426,6 +534,48 @@ private fun HomeScaffold(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     )
+}
+
+private fun switchFilterOnSwipe(
+    filtersState: RoomListFiltersState,
+    swipedLeft: Boolean,
+): Boolean {
+    val selected = filtersState.selectedFilters()
+    return when {
+        selected.singleOrNull() == RoomListFilter.Unread -> {
+            if (swipedLeft) {
+                filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
+            } else {
+                filtersState.eventSink(RoomListFiltersEvent.SelectExclusiveFilter(RoomListFilter.Rooms))
+            }
+            true
+        }
+        selected.singleOrNull() == RoomListFilter.Rooms -> {
+            if (swipedLeft) {
+                filtersState.eventSink(RoomListFiltersEvent.SelectExclusiveFilter(RoomListFilter.Unread))
+                true
+            } else {
+                false
+            }
+        }
+        selected.isEmpty() -> {
+            val targetFilter = if (swipedLeft) RoomListFilter.Favourites else RoomListFilter.Unread
+            filtersState.eventSink(RoomListFiltersEvent.ToggleFilter(targetFilter))
+            true
+        }
+        selected.singleOrNull() == RoomListFilter.Favourites -> {
+            if (!swipedLeft) {
+                filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
+                true
+            } else {
+                false
+            }
+        }
+        else -> {
+            filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
+            true
+        }
+    }
 }
 
 @Composable
@@ -503,7 +653,7 @@ private fun HomeBottomBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BeeperLabelBottomBarItem(
     label: BeeperLabel,
@@ -514,42 +664,37 @@ private fun BeeperLabelBottomBarItem(
     modifier: Modifier = Modifier,
 ) {
     val emoji = label.emoji
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-        tooltip = { PlainTooltip { Text(label.title) } },
-        state = rememberTooltipState(),
-        modifier = modifier,
+    val hapticFeedback = LocalHapticFeedback.current
+    Box(
+        modifier = modifier
+            .widthIn(min = 56.dp)
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(if (isLabelSelected) ElementTheme.colors.bgCanvasDefault else Color.Transparent)
+            .combinedClickable(
+                onClick = {
+                    onSelectVirtualSpace(io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace(label.id))
+                    onItemClick(HomeNavigationBarItem.Chats)
+                },
+                onLongClick = {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLabelLongClick(label)
+                }
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(min = 56.dp)
-                .height(40.dp)
-                .clip(CircleShape)
-                .background(if (isLabelSelected) ElementTheme.colors.bgCanvasDefault else Color.Transparent)
-                .combinedClickable(
-                    onClick = {
-                        onSelectVirtualSpace(io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace(label.id))
-                        onItemClick(HomeNavigationBarItem.Chats)
-                    },
-                    onLongClick = {
-                        onLabelLongClick(label)
-                    }
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (emoji != null) {
-                Text(
-                    text = emoji,
-                    fontSize = 18.sp,
-                )
-            } else {
-                Icon(
-                    modifier = Modifier.size(24.dp),
-                    imageVector = CompoundIcons.Favourite(),
-                    contentDescription = label.title,
-                    tint = if (isLabelSelected) ElementTheme.colors.iconPrimary else ElementTheme.colors.iconSecondary,
-                )
-            }
+        if (emoji != null) {
+            Text(
+                text = emoji,
+                fontSize = 18.sp,
+            )
+        } else {
+            Icon(
+                modifier = Modifier.size(24.dp),
+                imageVector = CompoundIcons.Favourite(),
+                contentDescription = label.title,
+                tint = if (isLabelSelected) ElementTheme.colors.iconPrimary else ElementTheme.colors.iconSecondary,
+            )
         }
     }
 }

@@ -15,6 +15,7 @@ import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.log.logger.LoggerTag
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.push.api.notifications.NotificationCleaner
 import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.history.PushHistoryService
 import io.element.android.libraries.push.impl.history.onDiagnosticPush
@@ -58,7 +59,12 @@ class DefaultPushHandler(
     resultProcessor: NotificationResultProcessor,
     private val dispatchers: CoroutineDispatchers,
     private val sessionStore: io.element.android.libraries.sessionstorage.api.SessionStore,
+    private val notificationCleaner: NotificationCleaner,
 ) : PushHandler {
+    companion object {
+        const val CLEAR_ROOM_EVENT_ID = "\$beeper_clear_room"
+    }
+
     init {
         resultProcessor.start()
     }
@@ -70,6 +76,11 @@ class DefaultPushHandler(
      * @param providerInfo the provider info.
      */
     override suspend fun handle(pushData: PushData, providerInfo: String): Boolean = withContext(dispatchers.computation) {
+        if (pushData.eventId.value == CLEAR_ROOM_EVENT_ID) {
+            handleClearRoom(pushData)
+            return@withContext false
+        }
+
         // Start measuring how long it takes to display a notification from when the push is received
         Timber.d("Calculating push-to-notification for event ${pushData.eventId}")
         val parent = analyticsService.startLongRunningTransaction(AnalyticsLongRunningTransaction.PushToNotification(pushData.eventId.value))
@@ -93,6 +104,14 @@ class DefaultPushHandler(
         } else {
             handleInternal(pushData, providerInfo)
         }
+    }
+
+    private suspend fun handleClearRoom(pushData: PushData) {
+        val userId = pushClientSecret.getUserIdFromSecret(pushData.clientSecret)
+            ?: sessionStore.getAllSessions().firstOrNull()?.userId?.let(::UserId)
+            ?: return
+        Timber.tag(loggerTag.value).d("## clearing notifications for read room ${pushData.roomId} ($userId)")
+        notificationCleaner.clearMessagesForRoom(userId, pushData.roomId)
     }
 
     override suspend fun handleInvalid(providerInfo: String, data: String) = withContext(dispatchers.computation) {

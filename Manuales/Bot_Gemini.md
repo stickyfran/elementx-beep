@@ -46,7 +46,7 @@ El bot de Gemini funciona como un asistente conversacional multicanal e intelige
 El bot admite dos motores de ejecución con control manual estricto:
 
 ### A. Modo Cookies Web (Predeterminado - `web`)
-- Utiliza la sesión activa de **Google Gemini Web** mediante cookies de sesión (`__Secure-1PSID` y `__Secure-1PSIDTS`).
+- Utiliza la sesión activa de **Google Gemini Web** mediante el conjunto completo de cookies de sesión almacenadas en `/opt/matrix/gemini-bot/data/config.json` (`__Secure-1PSID`, `__Secure-1PSIDTS`, `__Secure-1PSIDCC`, `SID`, `HSID`, `SSID`, `APISID`, `SAPISID`, `OSID`, `__Secure-OSID`, etc.). `initWebClient()` en `/opt/matrix/gemini-bot/index.js` reenvía todas las cookies no vacías al `GeminiClient`, ya que enviar únicamente las 3 `__Secure-1PSID*` provoca redirección a `ServiceLogin` y pérdida del `qKIAYe` (`Push ID`) necesario para subir archivos.
 - **Ventajas:** Aprovecha las capacidades del modelo avanzado de Gemini, beneficios de cuenta personal y mayor privacidad.
 - **Regla de oro:** Si las cookies caducan, el bot **NO** cambia automáticamente a la API; notifica de inmediato al usuario para renovarlas.
 
@@ -474,3 +474,13 @@ La arquitectura de Element X Android integra una capa integral de inteligencia d
 3. **Corrección de Modelos en Google AI Studio (`askGeminiApi`):**
    - La lista `MODEL_CANDIDATES` contenía nombres inválidos en la API REST de AI Studio (`gemini-3.8-flash`, `gemini-3.5-flash`), provocando `Unexpected end of JSON input`.
    - Se actualizaron a los modelos oficiales: `models/gemini-2.5-flash`, `models/gemini-2.0-flash`, `models/gemini-1.5-flash`.
+
+## Timeout de Impit (actualizado 2026-11-26)
+- `/opt/matrix/gemini-bot/index.js` (líneas 41-66): el parche de `Impit` ahora fuerza timeout mínimo de **170000 ms** (antes 60000). Evita `Body, source: TimedOut` en respuestas largas (exámenes) a través del proxy residencial. Backup: `index.js.bak2`.
+
+## Galería de subidas (2026-11-26)
+- `POST /_api/gemini/chat` guarda cada imagen recibida en `/app/data/subidas/` (host: `/opt/matrix/gemini-bot/data/subidas/`) como `<timestamp>_<i>.<ext>` + `.txt` con el prompt.
+- `GET https://francomusco.duckdns.org/_api/gemini/subidas` muestra la galería; `.../subidas/<archivo>` sirve la imagen. Backup previo: `index.js.bak3`.
+
+## Texto de respuesta en subidas (2026-11-26)
+- Cada imagen en `data/subidas/` ahora tiene `<archivo>.reply.md` con el texto de respuesta del bot; la galería enlaza "ver texto". Backup: `index.js.bak4`.

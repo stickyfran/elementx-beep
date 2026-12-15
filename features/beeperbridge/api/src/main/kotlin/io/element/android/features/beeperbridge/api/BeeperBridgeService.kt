@@ -19,4 +19,6 @@ interface BeeperBridgeService {
     suspend fun invalidateCache()
     suspend fun refreshRoomData(roomId: String)
     suspend fun syncDirectChats(): Result<Unit>
+    fun getInstagramHandleForRoom(roomId: String): String? = null
+    fun getWhatsAppPhoneForRoom(roomId: String): String? = null
 }

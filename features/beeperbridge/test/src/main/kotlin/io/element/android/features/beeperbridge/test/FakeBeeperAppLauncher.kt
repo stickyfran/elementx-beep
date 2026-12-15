@@ -20,6 +20,7 @@ class FakeBeeperAppLauncher : BeeperAppLauncher {
     var lastOpenedInstagramRoomName: String? = null
 
     var launchedWhatsAppAppCalls = 0
+    var launchedInstagramAppCalls = 0
     var lastWakeScreen: Boolean? = null
 
     override fun openWhatsApp(
@@ -52,6 +53,12 @@ class FakeBeeperAppLauncher : BeeperAppLauncher {
 
     override fun launchWhatsAppApp(wakeScreen: Boolean): Boolean {
         launchedWhatsAppAppCalls++
+        lastWakeScreen = wakeScreen
+        return true
+    }
+
+    override fun launchInstagramApp(wakeScreen: Boolean): Boolean {
+        launchedInstagramAppCalls++
         lastWakeScreen = wakeScreen
         return true
     }

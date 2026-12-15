@@ -28,6 +28,27 @@ class DefaultActiveNotificationsProviderTest : RobolectricTest() {
     private val notificationIdProvider = NotificationIdProvider
 
     @Test
+    fun `getNotificationsForSession returns notifications with per-room group keys`() {
+        val activeNotifications = listOf(
+            aStatusBarNotification(
+                id = notificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID),
+                groupId = "${A_SESSION_ID.value}:${A_ROOM_ID.value}",
+                tag = A_ROOM_ID.value,
+            ),
+            aStatusBarNotification(
+                id = notificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID_2),
+                groupId = "${A_SESSION_ID_2.value}:${A_ROOM_ID_2.value}",
+                tag = A_ROOM_ID_2.value,
+            ),
+        )
+        val activeNotificationsProvider = createActiveNotificationsProvider(activeNotifications = activeNotifications)
+
+        assertThat(activeNotificationsProvider.getNotificationsForSession(A_SESSION_ID)).hasSize(1)
+        assertThat(activeNotificationsProvider.getMessageNotificationsForRoom(A_SESSION_ID, A_ROOM_ID, null)).hasSize(1)
+        assertThat(activeNotificationsProvider.getMessageNotificationsForRoom(A_SESSION_ID_2, A_ROOM_ID_2, null)).hasSize(1)
+    }
+
+    @Test
     fun `getNotificationsForSession returns only notifications for that session id`() {
         val activeNotifications = listOf(
             aStatusBarNotification(id = notificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID), groupId = A_SESSION_ID.value),

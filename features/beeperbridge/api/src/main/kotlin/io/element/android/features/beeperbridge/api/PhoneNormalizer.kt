@@ -26,10 +26,27 @@ object PhoneNormalizer {
     fun normalize(phone: String?): String {
         val digits = extractDigits(phone)
         val stripped = if (digits.startsWith("00")) digits.removePrefix("00") else digits
-        return if (stripped.startsWith("549") && stripped.length >= 12) {
-            "54" + stripped.substring(3)
+        val local = if (!digits.startsWith("00") && stripped.startsWith("0") && stripped.length >= 11) {
+            stripped.removePrefix("0")
         } else {
             stripped
+        }
+        if (local.length == 12 && !local.startsWith("54")) {
+            if (local.startsWith("1115")) {
+                return "11" + local.substring(4)
+            }
+            if (digits.startsWith("0")) {
+                for (areaLen in 3..4) {
+                    if (local.substring(areaLen, areaLen + 2) == "15") {
+                        return local.take(areaLen) + local.substring(areaLen + 2)
+                    }
+                }
+            }
+        }
+        return if (local.startsWith("549") && local.length >= 12) {
+            "54" + local.substring(3)
+        } else {
+            local
         }
     }
 
@@ -90,5 +107,30 @@ object PhoneNormalizer {
 
         // Generic international: prefix with + if not present
         return if (phone.trim().startsWith("+")) phone.trim() else "+$digits"
+    }
+
+    /**
+     * Deduplicates a list of raw phone numbers that represent the same number
+     * across multiple Android/WebDAV accounts, preferring '+' formatted numbers.
+     */
+    fun deduplicatePhones(phones: List<String>): List<String> {
+        val result = mutableListOf<String>()
+        for (raw in phones) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) continue
+            val existingIdx = result.indexOfFirst { areSamePhone(it, trimmed) }
+            if (existingIdx == -1) {
+                result.add(trimmed)
+            } else {
+                val existing = result[existingIdx]
+                val shouldReplace = (!existing.startsWith("+") && trimmed.startsWith("+")) ||
+                    (existing.startsWith("+") == trimmed.startsWith("+") &&
+                        extractDigits(trimmed).length > extractDigits(existing).length)
+                if (shouldReplace) {
+                    result[existingIdx] = trimmed
+                }
+            }
+        }
+        return result
     }
 }

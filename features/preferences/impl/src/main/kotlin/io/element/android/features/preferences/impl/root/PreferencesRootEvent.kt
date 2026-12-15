@@ -12,4 +12,9 @@ sealed interface PreferencesRootEvent {
     data object OnVersionInfoClick : PreferencesRootEvent
     data object ToggleOtherAccountsExpanded : PreferencesRootEvent
     data class SetTheme(val theme: ThemeOption) : PreferencesRootEvent
+    data class SetChatListDensity(val density: ChatListDensityOption) : PreferencesRootEvent
+    data class SetNetworkAvatarBorderStyle(val style: AvatarBorderStyleOption) : PreferencesRootEvent
+    data class SetNetworkAvatarBorderUnderline(val underline: Boolean) : PreferencesRootEvent
+    data class SetUnifiedAvatarsLayout(val layout: UnifiedAvatarsLayoutOption) : PreferencesRootEvent
+    data class SetNetworkBadgeDot(val enabled: Boolean) : PreferencesRootEvent
 }

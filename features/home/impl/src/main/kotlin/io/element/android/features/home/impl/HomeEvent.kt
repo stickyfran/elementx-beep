@@ -16,6 +16,8 @@ sealed interface HomeEvent {
     data class SetShowSpacesTab(val show: Boolean) : HomeEvent
     data class SwitchToAccount(val sessionId: SessionId) : HomeEvent
     data object TriggerSmartSync : HomeEvent
+    data object PrepareManageLabelContacts : HomeEvent
+    data object CloseManageLabelContacts : HomeEvent
     data class UpdateLabelContacts(val labelId: String, val roomIds: List<String>) : HomeEvent
     data class DeleteLabel(val labelId: String) : HomeEvent
     data object DismissMultiAccountAnnouncement : HomeEvent

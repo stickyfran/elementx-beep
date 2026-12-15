@@ -19,6 +19,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.element.android.features.beeperbridge.api.BeeperAppLauncher
 import io.element.android.features.beeperbridge.api.DisplayNameSanitizer
+import io.element.android.features.beeperbridge.api.PhoneNormalizer
 import io.element.android.libraries.di.annotations.ApplicationContext
 import timber.log.Timber
 
@@ -53,6 +54,23 @@ class DefaultBeeperAppLauncher @Inject constructor(
 
     override fun launchWhatsAppApp(wakeScreen: Boolean): Boolean {
         return Companion.launchWhatsAppApp(context, wakeScreen)
+    }
+
+    override fun launchInstagramApp(wakeScreen: Boolean): Boolean {
+        return Companion.launchInstagram(context, wakeScreen = wakeScreen)
+    }
+
+    override fun callWhatsAppVoice(phone: String): Boolean {
+        if (phone.isBlank()) return openWhatsApp(phone = null)
+        return Companion.callWhatsAppViaContacts(context, phone, video = false)
+            || openWhatsApp(phone = phone)
+            || dialPhoneNumber(phone)
+    }
+
+    override fun callWhatsAppVideo(phone: String): Boolean {
+        if (phone.isBlank()) return openWhatsApp(phone = null)
+        return Companion.callWhatsAppViaContacts(context, phone, video = true)
+            || openWhatsApp(phone = phone)
     }
 
     override fun dialPhoneNumber(phone: String): Boolean {
@@ -117,7 +135,7 @@ class DefaultBeeperAppLauncher @Inject constructor(
         )
 
         private val WHATSAPP_PHONE_REGEX = Regex("""(?:whatsapp|w4b)[^:]*?(\d{7,16})""", RegexOption.IGNORE_CASE)
-        private val INSTAGRAM_ID_REGEX = Regex("""instagram(?:go)?[^:]*?_([^:@]+)(?:@|:|$)""", RegexOption.IGNORE_CASE)
+        private val INSTAGRAM_ID_REGEX = Regex("""(?:instagram(?:go)?|meta)[^:]*?_([^:@]+)(?:@|:|$)""", RegexOption.IGNORE_CASE)
 
         private const val ACTIVITY_FLAGS = Intent.FLAG_ACTIVITY_NEW_TASK or
             Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -174,16 +192,12 @@ class DefaultBeeperAppLauncher @Inject constructor(
             }
             if (!roomName.isNullOrBlank()) {
                 val trimmed = roomName.trim()
+                val parenthesized = Regex("""\(@([a-zA-Z0-9._]{1,30})\)""").find(trimmed)?.groupValues?.get(1)
+                if (parenthesized != null && !DisplayNameSanitizer.isNetworkIndicator(parenthesized)) {
+                    return parenthesized
+                }
                 if (trimmed.startsWith("@")) {
                     val clean = trimmed.removePrefix("@")
-                    if (clean.matches(Regex("""[a-zA-Z0-9._]{1,30}""")) && !DisplayNameSanitizer.isNetworkIndicator(clean)) {
-                        return clean
-                    }
-                }
-                // Only consider roomName without @ if senderMxid or roomName explicitly indicates Instagram
-                if (senderMxid?.contains("instagram", ignoreCase = true) == true ||
-                    trimmed.contains("(Instagram)", ignoreCase = true)) {
-                    val clean = DisplayNameSanitizer.sanitize(trimmed).removePrefix("@").trim()
                     if (clean.matches(Regex("""[a-zA-Z0-9._]{1,30}""")) && !DisplayNameSanitizer.isNetworkIndicator(clean)) {
                         return clean
                     }
@@ -279,62 +293,38 @@ class DefaultBeeperAppLauncher @Inject constructor(
             if (!target.isNullOrEmpty()) {
                 val isNumeric = target.all { it.isDigit() }
 
-                // 1. Try explicit Direct Message deep link on com.instagram.android.piko
-                try {
-                    val directDmIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ig.me/m/$target")).apply {
-                        component = ComponentName("com.instagram.android.piko", "com.instagram.url.UrlHandlerLauncherActivity")
-                        setPackage("com.instagram.android.piko")
-                        addFlags(ACTIVITY_FLAGS)
-                    }
-                    context.startActivity(directDmIntent)
-                    Timber.d("BeeperAppLauncher: Opened Instagram Piko DM for $target via UrlHandlerLauncherActivity")
-                    return true
-                } catch (e: Exception) {
-                    Timber.d("BeeperAppLauncher: Instagram Piko UrlHandlerLauncherActivity failed: ${e.message}")
-                }
-
-                // 2. Try explicit Direct Message on standard com.instagram.android
-                try {
-                    val stdDmIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ig.me/m/$target")).apply {
-                        component = ComponentName("com.instagram.android", "com.instagram.url.UrlHandlerLauncherActivity")
-                        setPackage("com.instagram.android")
-                        addFlags(ACTIVITY_FLAGS)
-                    }
-                    context.startActivity(stdDmIntent)
-                    Timber.d("BeeperAppLauncher: Opened standard Instagram DM for $target")
-                    return true
-                } catch (_: Exception) {
-                }
-
-                // 3. User profile and direct deep links
+                // 1. Prioritize direct profile/user deep links (https://instagram.com/_u/$target)
+                // over ig.me/m/ which Instagram Piko's UrlHandlerLauncherActivity often drops back to MainTabActivity.
                 val uris = if (isNumeric) {
                     listOf(
                         Uri.parse("instagram://user?user_id=$target"),
-                        Uri.parse("https://ig.me/m/$target"),
                         Uri.parse("https://instagram.com/_u/$target"),
+                        Uri.parse("https://ig.me/m/$target"),
                     )
                 } else {
                     listOf(
-                        Uri.parse("https://ig.me/m/$target"),
-                        Uri.parse("instagram://user?username=$target"),
                         Uri.parse("https://instagram.com/_u/$target"),
+                        Uri.parse("instagram://user?username=$target"),
+                        Uri.parse("https://www.instagram.com/$target/"),
                     )
                 }
 
-                for (uri in uris) {
-                    for (pkg in INSTAGRAM_PACKAGES) {
+                for (pkg in INSTAGRAM_PACKAGES) {
+                    for (uri in uris) {
                         try {
                             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                                addFlags(ACTIVITY_FLAGS)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                                 setPackage(pkg)
                             }
                             context.startActivity(intent)
-                            Timber.d("BeeperAppLauncher: Opened Instagram target $target with package $pkg")
+                            Timber.d("BeeperAppLauncher: Opened Instagram target $target ($uri) with package $pkg")
                             return true
                         } catch (_: Exception) {
                         }
                     }
+                }
 
+                for (uri in uris) {
                     try {
                         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                             addFlags(ACTIVITY_FLAGS)
@@ -465,12 +455,73 @@ class DefaultBeeperAppLauncher @Inject constructor(
                     @Suppress("DEPRECATION")
                     val wakeLock = powerManager.newWakeLock(
                         PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
-                        "elementxbeep:whatsapp_wake"
+                        "elementxbeep:call_wake"
                     )
                     wakeLock.acquire(10000L)
                 }
             } catch (e: Exception) {
                 Timber.w(e, "BeeperAppLauncher: Failed to acquire screen wake lock")
+            }
+        }
+
+        fun launchInstagram(
+            context: Context,
+            userOrId: String? = null,
+            senderMxid: String? = null,
+            roomName: String? = null,
+            wakeScreen: Boolean = true,
+        ): Boolean {
+            if (wakeScreen) {
+                wakeDeviceScreen(context)
+            }
+            return openInstagram(context, userOrId, senderMxid, roomName)
+        }
+
+        fun callWhatsAppViaContacts(context: Context, phone: String, video: Boolean = false): Boolean {
+            val mimeType = if (video) {
+                "vnd.android.cursor.item/vnd.com.whatsapp.video.call"
+            } else {
+                "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
+            }
+            return try {
+                val projection = arrayOf(
+                    ContactsContract.Data._ID,
+                    ContactsContract.Data.DATA1,
+                    ContactsContract.Data.DATA3,
+                )
+                context.contentResolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    projection,
+                    "${ContactsContract.Data.MIMETYPE} = ?",
+                    arrayOf(mimeType),
+                    null,
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val dataId = cursor.getLong(0)
+                        val data1 = cursor.getString(1)
+                        val data3 = cursor.getString(2)
+                        if (PhoneNormalizer.areSamePhone(phone, data1) || PhoneNormalizer.areSamePhone(phone, data3)) {
+                            val dataUri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, dataId)
+                            for (pkg in WHATSAPP_PACKAGES) {
+                                try {
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(dataUri, mimeType)
+                                        setPackage(pkg)
+                                        addFlags(ACTIVITY_FLAGS)
+                                    }
+                                    context.startActivity(intent)
+                                    Timber.i("BeeperAppLauncher: Launched direct WhatsApp ${if (video) "video" else "voice"} call via ContactsContract")
+                                    return true
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
+                }
+                false
+            } catch (e: Exception) {
+                Timber.w(e, "BeeperAppLauncher: Failed direct WhatsApp call via ContactsContract")
+                false
             }
         }
     }

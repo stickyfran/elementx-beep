@@ -66,8 +66,10 @@ import io.element.android.libraries.sessionstorage.test.aSessionData
 import io.element.android.services.toolbox.impl.strings.AndroidStringProvider
 import io.element.android.services.toolbox.test.systemclock.A_FAKE_TIMESTAMP
 import io.element.android.services.toolbox.test.systemclock.FakeSystemClock
+import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.testCoroutineDispatchers
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -1059,7 +1061,7 @@ class DefaultNotifiableEventResolverTest : RobolectricTest() {
         return getOrNull()?.get(request)
     }
 
-    private fun createDefaultNotifiableEventResolver(
+    private fun TestScope.createDefaultNotifiableEventResolver(
         notificationService: FakeNotificationService? = FakeNotificationService(),
         notificationResult: Result<Map<EventId, Result<NotificationData>>> = Result.success(emptyMap()),
         callNotificationEventResolver: FakeCallNotificationEventResolver = FakeCallNotificationEventResolver(),
@@ -1090,7 +1092,7 @@ class DefaultNotifiableEventResolverTest : RobolectricTest() {
             featureFlagService = FakeFeatureFlagService(),
             sessionStore = sessionStore,
             sessionPreferencesStoreFactory = FakeSessionPreferencesStoreFactory(
-                getLambda = { _, _ -> InMemorySessionPreferencesStore() }
+                getLambda = lambdaRecorder { _, _ -> InMemorySessionPreferencesStore() }
             ),
             voiceTranscriptionServiceFactory = FakeVoiceTranscriptionServiceFactory(),
             dispatchers = testCoroutineDispatchers(),
