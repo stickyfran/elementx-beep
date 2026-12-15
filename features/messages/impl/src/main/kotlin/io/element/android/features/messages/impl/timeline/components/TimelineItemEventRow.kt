@@ -551,11 +551,6 @@ private fun TimelineItemEventRowContent(
     selectionIndicatorOffset: Density.() -> IntOffset = NoSelectionOffset,
     eventContentView: @Composable (Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit,
 ) {
-    fun ConstrainScope.linkStartOrEnd(event: TimelineItem.Event) = if (event.isMine) {
-        end.linkTo(parent.end)
-    } else {
-        start.linkTo(parent.start)
-    }
 
     val isEventPinned = timelineRoomInfo.pinnedEventIds.contains(event.eventId)
 

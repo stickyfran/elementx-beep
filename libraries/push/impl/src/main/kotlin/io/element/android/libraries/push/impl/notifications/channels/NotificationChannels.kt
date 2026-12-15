@@ -33,6 +33,7 @@ import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 import io.element.android.libraries.preferences.api.store.NotificationSound
+import io.element.android.libraries.push.api.notifications.NotificationChannelService
 import io.element.android.libraries.push.api.notifications.NotificationSoundUpdater
 import io.element.android.libraries.push.impl.R
 import io.element.android.services.toolbox.api.strings.StringProvider
@@ -70,6 +71,13 @@ interface NotificationChannels : NotificationSoundUpdater {
      */
     fun getChannelForIncomingCall(ring: Boolean): String
 
+    fun getChannelIdForRoom(
+        sessionId: SessionId,
+        roomId: io.element.android.libraries.matrix.api.core.RoomId,
+        isDm: Boolean,
+        noisy: Boolean,
+    ): String = getChannelIdForMessage(sessionId = sessionId, noisy = noisy)
+
     /**
      * Get the channel for messages.
      * @param sessionId the session the message belongs to.
@@ -90,6 +98,7 @@ private fun supportNotificationChannels() = Build.VERSION.SDK_INT >= Build.VERSI
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class, binding = binding<NotificationChannels>())
+@ContributesBinding(AppScope::class, binding = binding<NotificationChannelService>())
 @ContributesBinding(AppScope::class, binding = binding<NotificationSoundUpdater>())
 class DefaultNotificationChannels(
     private val notificationManager: NotificationManagerCompat,
@@ -99,12 +108,20 @@ class DefaultNotificationChannels(
     private val enterpriseService: EnterpriseService,
     private val appPreferencesStore: AppPreferencesStore,
     private val coroutineDispatchers: CoroutineDispatchers,
-) : NotificationChannels {
+) : NotificationChannels, NotificationChannelService {
     @Volatile private var currentNoisyChannelId: String = NOISY_NOTIFICATION_CHANNEL_ID_BASE
     @Volatile private var currentRingingCallChannelId: String = RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE
 
     // Serializes concurrent recreate* calls; readers stay lock-free via @Volatile on the id fields.
     private val recreateLock = Any()
+
+    override fun getDirectMessagesChannelId(): String = currentNoisyChannelId
+    override fun getGroupMessagesChannelId(): String = currentNoisyChannelId
+    override fun getChannelIdForLabel(labelId: String): String = currentNoisyChannelId
+    override fun openChannelSettings(context: Context, channelId: String) = Unit
+    override fun openDirectMessagesChannelSettings(context: Context) = Unit
+    override fun openGroupMessagesChannelSettings(context: Context) = Unit
+    override fun syncLabelDataChannels(labels: List<io.element.android.libraries.push.api.notifications.ChannelLabelData>) = Unit
 
     init {
         createNotificationChannels()

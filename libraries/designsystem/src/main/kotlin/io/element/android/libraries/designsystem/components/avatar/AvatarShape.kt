@@ -10,6 +10,7 @@ package io.element.android.libraries.designsystem.components.avatar
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 
@@ -19,7 +20,6 @@ fun AvatarType.User.avatarShape(): Shape = getAvatarShape(isSquircle = AvatarSha
 @Composable
 fun AvatarType.Room.avatarShape(): Shape = getAvatarShape(isSquircle = AvatarShapeConfig.isSquircle)
 
-@Composable
 fun AvatarType.Space.avatarShape(avatarSize: Dp): Shape = RoundedCornerShape(avatarSize * 0.25f)
 
 fun AvatarType.avatarShape(avatarSize: Dp): Shape {

@@ -806,7 +806,6 @@ class TimelinePresenter(
             jumpToUnread = jumpToUnread.value,
             selectionState = selectionState.value,
             useNewTimelineEventRenderer = useNewTimelineEventRenderer,
-<<<<<<< HEAD
             hasUnreadMessages = hasUnreadMessages,
             isManualReadReceiptsEnabled = isManualReadReceiptsEnabled,
             isShowManualReadBannerEnabled = isShowManualReadBannerEnabled,

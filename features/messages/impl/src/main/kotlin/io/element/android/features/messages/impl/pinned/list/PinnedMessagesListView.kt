@@ -292,6 +292,7 @@ private fun PinnedMessagesListLoaded(
                             is TimelineEvent.ComputeVerifiedUserSendFailure,
                             is TimelineEvent.ShowShieldDialog,
                             is TimelineEvent.LoadMore,
+                            is TimelineEvent.MarkAllAsRead,
                             is TimelineEvent.NavigateToPredecessorOrSuccessorRoom,
                             is TimelineEvent.TimelineItemPollEvent,
                             TimelineEvent.StopLiveLocationShare,

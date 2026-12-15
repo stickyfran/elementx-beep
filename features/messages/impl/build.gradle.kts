@@ -71,7 +71,6 @@ dependencies {
     implementation(projects.services.toolbox.api)
     implementation(libs.coil.compose)
     implementation(libs.jsoup)
-    implementation(libs.androidx.constraintlayout.compose)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.video)

@@ -888,7 +888,7 @@ private fun MergedChannelPreviewLine(
             )
         }
         val textContent = preview.lastMessage as? AnnotatedString
-            ?: AnnotatedString(text = preview.lastMessage.orEmpty().toString())
+            ?: AnnotatedString(text = preview.lastMessage?.toString().orEmpty())
         Text(
             modifier = Modifier
                 .weight(1f)

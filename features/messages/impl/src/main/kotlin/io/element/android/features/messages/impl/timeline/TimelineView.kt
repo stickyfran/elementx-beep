@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyLayoutScrollScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -399,6 +400,7 @@ fun TimelineView(
                     isFloatingAiButtonEnabled = state.isFloatingAiButtonEnabled,
                     isOptimisticallyRead = isOptimisticallyRead,
                     onAiSummaryClick = { showAiChatBottomSheet = true },
+                    areTimelineAnimationsEnabled = state.areTimelineAnimationsEnabled,
                     onScrollFinishAt = ::onScrollFinishAt,
                     onJumpToLive = ::onJumpToLive,
                     onFocusEventRender = ::onFocusEventRender,
@@ -412,7 +414,6 @@ fun TimelineView(
                     isLive = state.isLive,
                     topOffset = floatingDateTopOffset,
                 )
-        ProvideTimelineEventRendererConfig(composeLocalTimelineEventRendererConfig) {
         Box(modifier) {
             LazyColumn(
                 modifier = Modifier
@@ -550,6 +551,7 @@ fun TimelineView(
             },
         )
     }
+    }
 }
 
 private val TIMELINE_BOTTOM_PADDING = 8.dp
@@ -674,10 +676,13 @@ private fun BoxScope.TimelineScrollHelper(
     focusRequestState: FocusRequestState,
     displayJumpToUnread: Boolean,
     jumpToUnread: JumpToUnreadState,
-    isFloatingAiButtonEnabled: Boolean,
-    isOptimisticallyRead: Boolean,
-    onAiSummaryClick: () -> Unit,
-    areTimelineAnimationsEnabled: Boolean,
+    hasUnreadMessages: Boolean = false,
+    isManualReadReceiptsEnabled: Boolean = false,
+    isShowManualReadInputBarEnabled: Boolean = true,
+    isFloatingAiButtonEnabled: Boolean = true,
+    isOptimisticallyRead: Boolean = false,
+    onAiSummaryClick: () -> Unit = {},
+    areTimelineAnimationsEnabled: Boolean = false,
     onScrollFinishAt: (Int) -> Unit,
     onJumpToLive: () -> Unit,
     onFocusEventRender: () -> Unit,

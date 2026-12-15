@@ -61,7 +61,6 @@ fun TimelineItemTextView(
     // The View <-> Compose interop is not working well with Compose UI tests (it loops indefinitely), so we skip it in the UI test mode.
     if (LocalUiTestMode.current) return
 
-<<<<<<< HEAD
     val bodyText = content.body
     val senderMxid = senderId?.value.orEmpty()
 

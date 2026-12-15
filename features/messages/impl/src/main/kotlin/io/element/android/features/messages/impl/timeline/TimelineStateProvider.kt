@@ -66,7 +66,6 @@ fun aTimelineState(
     newEventState: NewEventState = NewEventState.None,
     selectionState: SelectionState = SelectionState.Disabled,
     useNewTimelineEventRenderer: Boolean = false,
-<<<<<<< HEAD
     isManualReadReceiptsEnabled: Boolean = false,
     isShowManualReadBannerEnabled: Boolean = true,
     isShowManualReadBottomEnabled: Boolean = true,
@@ -97,7 +96,6 @@ fun aTimelineState(
         jumpToUnread = jumpToUnread,
         selectionState = selectionState,
         useNewTimelineEventRenderer = useNewTimelineEventRenderer,
-<<<<<<< HEAD
         hasUnreadMessages = hasUnreadMessages,
         isManualReadReceiptsEnabled = isManualReadReceiptsEnabled,
         isShowManualReadBannerEnabled = isShowManualReadBannerEnabled,

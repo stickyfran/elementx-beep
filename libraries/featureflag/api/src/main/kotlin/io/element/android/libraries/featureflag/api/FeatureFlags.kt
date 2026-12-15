@@ -177,7 +177,6 @@ enum class FeatureFlags(
         defaultValue = { false },
         isFinished = false,
     ),
-<<<<<<< HEAD
     QuickCameraGalleryButton(
         key = "feature.quick_camera_gallery_button",
         title = "Botón rápido de Cámara + Galería",
