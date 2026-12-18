@@ -27,6 +27,7 @@ import io.element.android.features.logout.api.LogoutEntryPoint
 import io.element.android.features.preferences.api.PreferencesEntryPoint
 import io.element.android.features.preferences.impl.about.AboutNode
 import io.element.android.features.preferences.impl.analytics.AnalyticsSettingsNode
+import io.element.android.features.preferences.impl.appearance.AppearanceSettingsNode
 import io.element.android.features.preferences.impl.blockedusers.BlockedUsersNode
 import io.element.android.features.preferences.impl.developer.DeveloperSettingsNode
 import io.element.android.features.preferences.impl.labs.LabsNode
@@ -142,6 +143,9 @@ class PreferencesFlowNode(
 
         @Parcelize
         data object BeeperNetworks : NavTarget
+
+        @Parcelize
+        data object AppearanceSettings : NavTarget
     }
 
     private val callback: PreferencesEntryPoint.Callback = callback()
@@ -216,6 +220,10 @@ class PreferencesFlowNode(
 
                     override fun onOpenBeeperNetworks() {
                         backstack.push(NavTarget.BeeperNetworks)
+                    }
+
+                    override fun navigateToAppearanceSettings() {
+                        backstack.push(NavTarget.AppearanceSettings)
                     }
                     override fun startSignOutFlow() {
                         overlay.show(NavTarget.SignOut)
@@ -410,6 +418,9 @@ class PreferencesFlowNode(
             }
             NavTarget.BeeperNetworks -> {
                 beeperNetworksEntryPoint.createNode(this, buildContext)
+            }
+            NavTarget.AppearanceSettings -> {
+                createNode<AppearanceSettingsNode>(buildContext)
             }
         }
     }

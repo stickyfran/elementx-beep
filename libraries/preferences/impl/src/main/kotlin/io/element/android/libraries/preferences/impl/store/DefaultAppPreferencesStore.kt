@@ -58,6 +58,7 @@ private val networkAvatarBorderStyleKey = stringPreferencesKey("networkAvatarBor
 private val networkAvatarBorderUnderlineKey = booleanPreferencesKey("networkAvatarBorderUnderline")
 private val unifiedAvatarsLayoutKey = stringPreferencesKey("unifiedAvatarsLayout")
 private val networkBadgeDotEnabledKey = booleanPreferencesKey("networkBadgeDotEnabled")
+private val customAppearanceJsonKey = stringPreferencesKey("customAppearanceJson")
 
 // URLs never contain a newline, so it is a safe delimiter to persist an ordered list in a single String.
 private const val HOMESERVER_HISTORY_DELIMITER = "\n"
@@ -403,6 +404,20 @@ class DefaultAppPreferencesStore(
 
     override suspend fun setNetworkBadgeDotEnabled(enabled: Boolean) {
         store.edit { prefs -> prefs[networkBadgeDotEnabledKey] = enabled }
+    }
+
+    override fun getCustomAppearanceJsonFlow(): Flow<String?> {
+        return store.data.map { prefs -> prefs[customAppearanceJsonKey] }.distinctUntilChanged()
+    }
+
+    override suspend fun setCustomAppearanceJson(json: String?) {
+        store.edit { prefs ->
+            if (json != null) {
+                prefs[customAppearanceJsonKey] = json
+            } else {
+                prefs.remove(customAppearanceJsonKey)
+            }
+        }
     }
 
     override suspend fun reset() {

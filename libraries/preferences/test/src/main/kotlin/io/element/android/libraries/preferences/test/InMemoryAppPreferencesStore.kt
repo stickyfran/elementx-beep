@@ -44,6 +44,7 @@ class InMemoryAppPreferencesStore(
     isNetworkAvatarBorderUnderline: Boolean = false,
     unifiedAvatarsLayout: String = "side_by_side",
     isNetworkBadgeDotEnabled: Boolean = true,
+    customAppearanceJson: String? = null,
 ) : AppPreferencesStore {
     private val isDeveloperModeEnabled = MutableStateFlow(isDeveloperModeEnabled)
     private val isOtherAccountsExpanded = MutableStateFlow(isOtherAccountsExpanded)
@@ -207,6 +208,7 @@ class InMemoryAppPreferencesStore(
     private val isNetworkAvatarBorderUnderline = MutableStateFlow(isNetworkAvatarBorderUnderline)
     private val unifiedAvatarsLayout = MutableStateFlow(unifiedAvatarsLayout)
     private val isNetworkBadgeDotEnabled = MutableStateFlow(isNetworkBadgeDotEnabled)
+    private val customAppearanceJson = MutableStateFlow(customAppearanceJson)
 
     override fun getGroupNotificationCooldownMinutesFlow(): Flow<Int> = groupNotificationCooldownMinutes
 
@@ -264,6 +266,12 @@ class InMemoryAppPreferencesStore(
 
     override suspend fun setNetworkBadgeDotEnabled(enabled: Boolean) {
         isNetworkBadgeDotEnabled.value = enabled
+    }
+
+    override fun getCustomAppearanceJsonFlow(): Flow<String?> = customAppearanceJson
+
+    override suspend fun setCustomAppearanceJson(json: String?) {
+        customAppearanceJson.value = json
     }
 
     override suspend fun reset() {

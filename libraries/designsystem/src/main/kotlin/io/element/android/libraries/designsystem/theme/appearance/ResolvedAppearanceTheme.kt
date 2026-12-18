@@ -1,0 +1,384 @@
+/*
+ * Copyright (c) 2026 Element Creations Ltd.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
+ * Please see LICENSE files in the repository root for full details.
+ */
+
+package io.element.android.libraries.designsystem.theme.appearance
+
+import androidx.compose.foundation.background
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.tokens.generated.SemanticColors
+
+/**
+ * Runtime-resolved appearance theme with guaranteed WCAG contrast colors and ready-to-draw brushes.
+ */
+data class ResolvedAppearanceTheme(
+    val config: CustomAppearanceConfig,
+    val isDark: Boolean,
+    val semanticColors: SemanticColors,
+    val appCanvasBrush: Brush?,
+    val appCanvasPrimaryColor: Color,
+    val timelineBrush: Brush,
+    val timelineRepresentativeColor: Color,
+    val outgoingBubbleBrush: Brush,
+    val outgoingBubbleColors: SemanticColors,
+    val incomingBubbleColor: Color,
+    val incomingBubbleColors: SemanticColors,
+    val accentColor: Color,
+    val onAccentColor: Color,
+    val canvasContrastRatio: Double,
+    val outgoingBubbleContrastRatio: Double,
+    val incomingBubbleContrastRatio: Double,
+)
+
+/**
+ * Provides the active [ResolvedAppearanceTheme], or `null` when stock Element X appearance is active.
+ */
+val LocalCustomAppearance = staticCompositionLocalOf<ResolvedAppearanceTheme?> { null }
+
+/**
+ * Resolves a [CustomAppearanceConfig] into concrete [SemanticColors] and [Brush]es for the
+ * active light/dark/black mode while strictly enforcing WCAG AA (>= 4.5:1) contrast for text & icons.
+ */
+object AppearanceThemeResolver {
+    fun resolve(
+        config: CustomAppearanceConfig,
+        isDarkTheme: Boolean,
+        isBlackTheme: Boolean,
+        baseLight: SemanticColors,
+        baseDark: SemanticColors,
+    ): ResolvedAppearanceTheme {
+        val baseSemantic = if (isDarkTheme) baseDark else baseLight
+
+        // 1. Resolve timeline stops adapted to current Light/Dark mode
+        val timelineArgbs = adaptStops(
+            stops = config.timelineFill.normalized().colors.map { it.toInt() },
+            isDarkTheme = isDarkTheme,
+            isBlackTheme = isBlackTheme,
+            isDarkNative = config.isDarkNative,
+            role = DarkAdaptationRole.TIMELINE,
+        )
+
+        // 2. Resolve app canvas stops (either user override or softer derivation from timeline)
+        val rawCanvasStops = config.appCanvasFill?.normalized()?.colors?.map { it.toInt() }
+            ?: timelineArgbs.map { stop ->
+                if (isDarkTheme) {
+                    WcagContrastEngine.blendArgb(stop, if (isBlackTheme) 0xFF000000.toInt() else 0xFF101318.toInt(), 0.35f)
+                } else {
+                    WcagContrastEngine.blendArgb(stop, 0xFFFFFFFF.toInt(), 0.45f)
+                }
+            }
+        val canvasArgbs = if (config.appCanvasFill != null) {
+            adaptStops(
+                stops = rawCanvasStops,
+                isDarkTheme = isDarkTheme,
+                isBlackTheme = isBlackTheme,
+                isDarkNative = config.isDarkNative,
+                role = DarkAdaptationRole.CANVAS,
+            )
+        } else {
+            rawCanvasStops
+        }
+        val canvasPrimaryArgb = WcagContrastEngine.averageArgb(canvasArgbs)
+
+        // 3. Resolve accent color adapted to Light/Dark mode
+        val rawAccentArgb = config.accentColor.toInt()
+        val accentArgb = when {
+            isDarkTheme && !config.isDarkNative -> WcagContrastEngine.adaptColorForDarkMode(rawAccentArgb, DarkAdaptationRole.ACCENT)
+            !isDarkTheme && config.isDarkNative -> WcagContrastEngine.adaptColorForLightMode(rawAccentArgb, DarkAdaptationRole.ACCENT)
+            else -> rawAccentArgb
+        }
+        val onAccentArgb = WcagContrastEngine.bestReadableTextColor(listOf(accentArgb))
+
+        // 4. Resolve primary & secondary text colors with guaranteed WCAG AA contrast on canvas & timeline
+        val combinedBgStops = (canvasArgbs + timelineArgbs).distinct()
+        val primaryTextArgb = resolvePrimaryTextArgb(
+            mode = config.textContrastMode,
+            customPrimary = config.customPrimaryTextColor?.toInt(),
+            backgroundStops = combinedBgStops,
+        )
+        val secondaryTextArgb = resolveSecondaryTextArgb(
+            mode = config.textContrastMode,
+            primaryTextArgb = primaryTextArgb,
+            customSecondary = config.customSecondaryTextColor?.toInt(),
+            backgroundStops = combinedBgStops,
+        )
+        val canvasContrastRatio = WcagContrastEngine.worstContrastAgainstBackgrounds(primaryTextArgb, combinedBgStops)
+
+        // 5. Resolve outgoing & incoming bubble fills
+        val outgoingArgbs = if (config.outgoingBubbleFill != null) {
+            adaptStops(
+                stops = config.outgoingBubbleFill.normalized().colors.map { it.toInt() },
+                isDarkTheme = isDarkTheme,
+                isBlackTheme = isBlackTheme,
+                isDarkNative = config.isDarkNative,
+                role = DarkAdaptationRole.BUBBLE_OUTGOING,
+            )
+        } else {
+            // Auto-derive a tasteful outgoing bubble from the accent color
+            val derived = if (isDarkTheme) {
+                WcagContrastEngine.adaptColorForDarkMode(accentArgb, DarkAdaptationRole.BUBBLE_OUTGOING)
+            } else {
+                WcagContrastEngine.blendArgb(accentArgb, 0xFFFFFFFF.toInt(), 0.72f)
+            }
+            listOf(derived)
+        }
+        val outgoingDirection = config.outgoingBubbleFill?.direction ?: GradientDirection.Horizontal
+
+        val incomingArgb = if (config.incomingBubbleColor != null) {
+            val rawIn = config.incomingBubbleColor.toInt()
+            when {
+                isDarkTheme && !config.isDarkNative -> WcagContrastEngine.adaptColorForDarkMode(rawIn, DarkAdaptationRole.BUBBLE_INCOMING)
+                !isDarkTheme && config.isDarkNative -> WcagContrastEngine.adaptColorForLightMode(rawIn, DarkAdaptationRole.BUBBLE_INCOMING)
+                else -> rawIn
+            }
+        } else {
+            if (isDarkTheme) {
+                WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.11f)
+            } else {
+                0xFFFFFFFF.toInt()
+            }
+        }
+
+        // 6. Compute guaranteed-contrast text/icon colors inside each bubble
+        val outgoingPrimaryTextArgb = resolvePrimaryTextArgb(
+            mode = config.textContrastMode,
+            customPrimary = config.customPrimaryTextColor?.toInt(),
+            backgroundStops = outgoingArgbs,
+        )
+        val outgoingSecondaryTextArgb = WcagContrastEngine.deriveSecondaryText(outgoingPrimaryTextArgb, outgoingArgbs)
+        val outgoingContrast = WcagContrastEngine.worstContrastAgainstBackgrounds(outgoingPrimaryTextArgb, outgoingArgbs)
+
+        val incomingPrimaryTextArgb = resolvePrimaryTextArgb(
+            mode = config.textContrastMode,
+            customPrimary = config.customPrimaryTextColor?.toInt(),
+            backgroundStops = listOf(incomingArgb),
+        )
+        val incomingSecondaryTextArgb = WcagContrastEngine.deriveSecondaryText(incomingPrimaryTextArgb, listOf(incomingArgb))
+        val incomingContrast = WcagContrastEngine.contrastRatio(incomingPrimaryTextArgb, incomingArgb)
+
+        // 7. Derive harmonious subtle surfaces & separators
+        val subtlePrimaryArgb = if (isDarkTheme) {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.12f)
+        } else {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, accentArgb, 0.10f)
+        }
+        val subtleSecondaryArgb = if (isDarkTheme) {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.07f)
+        } else {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, accentArgb, 0.055f)
+        }
+        val subtleTertiaryArgb = if (isDarkTheme) {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.04f)
+        } else {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, accentArgb, 0.03f)
+        }
+        val accentSubtleArgb = if (isDarkTheme) {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, accentArgb, 0.24f)
+        } else {
+            WcagContrastEngine.blendArgb(0xFFFFFFFF.toInt(), accentArgb, 0.14f)
+        }
+        val accentPressedArgb = WcagContrastEngine.blendArgb(accentArgb, if (isDarkTheme) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), 0.14f)
+        val accentHoveredArgb = WcagContrastEngine.blendArgb(accentArgb, if (isDarkTheme) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), 0.08f)
+        val accentTextArgb = WcagContrastEngine.ensureContrast(accentArgb, combinedBgStops, WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
+        val separatorArgb = if (isDarkTheme) {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.14f)
+        } else {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFF000000.toInt(), 0.10f)
+        }
+
+        val effectiveIsLight = !isDarkTheme && WcagContrastEngine.isLightBackground(canvasArgbs)
+
+        val resolvedSemantic = baseSemantic.copy(
+            bgCanvasDefault = Color(canvasPrimaryArgb),
+            bgCanvasDefaultLevel1 = Color(subtleTertiaryArgb),
+            bgSubtlePrimary = Color(subtlePrimaryArgb),
+            bgSubtleSecondary = Color(subtleSecondaryArgb),
+            bgSubtleSecondaryLevel0 = Color(subtleSecondaryArgb),
+            bgSubtleTertiary = Color(subtleTertiaryArgb),
+            bgAccentRest = Color(accentArgb),
+            bgAccentHovered = Color(accentHoveredArgb),
+            bgAccentPressed = Color(accentPressedArgb),
+            bgAccentSelected = Color(accentSubtleArgb),
+            bgAccentSubtle = Color(accentSubtleArgb),
+            bgActionPrimaryRest = Color(accentArgb),
+            bgActionPrimaryHovered = Color(accentHoveredArgb),
+            bgActionPrimaryPressed = Color(accentPressedArgb),
+            bgBadgeAccent = Color(accentArgb),
+            borderAccentPrimary = Color(accentArgb),
+            borderFocused = Color(accentArgb),
+            iconAccentPrimary = Color(accentTextArgb),
+            iconAccentTertiary = Color(accentTextArgb),
+            iconOnSolidPrimary = Color(onAccentArgb),
+            iconPrimary = Color(primaryTextArgb),
+            iconSecondary = Color(secondaryTextArgb),
+            separatorPrimary = Color(separatorArgb),
+            separatorSecondary = Color(separatorArgb),
+            textActionAccent = Color(accentTextArgb),
+            textActionPrimary = Color(primaryTextArgb),
+            textBadgeAccent = Color(onAccentArgb),
+            textLinkExternal = Color(accentTextArgb),
+            textOnSolidPrimary = Color(onAccentArgb),
+            textPrimary = Color(primaryTextArgb),
+            textSecondary = Color(secondaryTextArgb),
+            isLight = effectiveIsLight,
+        )
+
+        val outgoingBubbleColors = resolvedSemantic.copy(
+            textPrimary = Color(outgoingPrimaryTextArgb),
+            textSecondary = Color(outgoingSecondaryTextArgb),
+            iconPrimary = Color(outgoingPrimaryTextArgb),
+            iconSecondary = Color(outgoingSecondaryTextArgb),
+            textLinkExternal = Color(WcagContrastEngine.ensureContrast(accentArgb, outgoingArgbs)),
+        )
+
+        val incomingBubbleColors = resolvedSemantic.copy(
+            textPrimary = Color(incomingPrimaryTextArgb),
+            textSecondary = Color(incomingSecondaryTextArgb),
+            iconPrimary = Color(incomingPrimaryTextArgb),
+            iconSecondary = Color(incomingSecondaryTextArgb),
+            textLinkExternal = Color(WcagContrastEngine.ensureContrast(accentArgb, listOf(incomingArgb))),
+        )
+
+        val appCanvasDirection = config.appCanvasFill?.direction ?: GradientDirection.Vertical
+        val appCanvasBrush = if (config.useAppCanvasGradient && canvasArgbs.size > 1) {
+            createBrush(canvasArgbs.map { Color(it) }, appCanvasDirection)
+        } else {
+            null
+        }
+
+        val timelineBrush = createBrush(
+            colors = timelineArgbs.map { Color(it) },
+            direction = config.timelineFill.direction,
+        )
+        val outgoingBrush = createBrush(
+            colors = outgoingArgbs.map { Color(it) },
+            direction = outgoingDirection,
+        )
+
+        return ResolvedAppearanceTheme(
+            config = config,
+            isDark = isDarkTheme,
+            semanticColors = resolvedSemantic,
+            appCanvasBrush = appCanvasBrush,
+            appCanvasPrimaryColor = Color(canvasPrimaryArgb),
+            timelineBrush = timelineBrush,
+            timelineRepresentativeColor = Color(WcagContrastEngine.averageArgb(timelineArgbs)),
+            outgoingBubbleBrush = outgoingBrush,
+            outgoingBubbleColors = outgoingBubbleColors,
+            incomingBubbleColor = Color(incomingArgb),
+            incomingBubbleColors = incomingBubbleColors,
+            accentColor = Color(accentArgb),
+            onAccentColor = Color(onAccentArgb),
+            canvasContrastRatio = canvasContrastRatio,
+            outgoingBubbleContrastRatio = outgoingContrast,
+            incomingBubbleContrastRatio = incomingContrast,
+        )
+    }
+
+    fun createBrush(colors: List<Color>, direction: GradientDirection): Brush {
+        if (colors.isEmpty()) return SolidColor(Color.Transparent)
+        if (colors.size == 1) return SolidColor(colors.first())
+        return when (direction) {
+            GradientDirection.Vertical -> Brush.verticalGradient(colors)
+            GradientDirection.Horizontal -> Brush.horizontalGradient(colors)
+            GradientDirection.DiagonalTopLeft -> Brush.linearGradient(
+                colors = colors,
+                start = Offset.Zero,
+                end = Offset.Infinite,
+            )
+            GradientDirection.DiagonalTopRight -> Brush.linearGradient(
+                colors = colors,
+                start = Offset(Float.POSITIVE_INFINITY, 0f),
+                end = Offset(0f, Float.POSITIVE_INFINITY),
+            )
+            GradientDirection.Radial -> Brush.radialGradient(colors)
+        }
+    }
+
+    private fun adaptStops(
+        stops: List<Int>,
+        isDarkTheme: Boolean,
+        isBlackTheme: Boolean,
+        isDarkNative: Boolean,
+        role: DarkAdaptationRole,
+    ): List<Int> {
+        if (isBlackTheme && role == DarkAdaptationRole.CANVAS) {
+            return stops.map { 0xFF000000.toInt() }
+        }
+        return stops.map { argb ->
+            when {
+                isDarkTheme && !isDarkNative -> WcagContrastEngine.adaptColorForDarkMode(argb, role)
+                !isDarkTheme && isDarkNative -> WcagContrastEngine.adaptColorForLightMode(argb, role)
+                else -> argb
+            }
+        }
+    }
+
+    private fun resolvePrimaryTextArgb(
+        mode: TextContrastMode,
+        customPrimary: Int?,
+        backgroundStops: List<Int>,
+    ): Int {
+        return when (mode) {
+            TextContrastMode.Auto -> WcagContrastEngine.bestReadableTextColor(backgroundStops)
+            TextContrastMode.ForceDark -> WcagContrastEngine.ensureContrast(
+                WcagContrastEngine.DEFAULT_DARK_INK_ARGB,
+                backgroundStops,
+            )
+            TextContrastMode.ForceLight -> WcagContrastEngine.ensureContrast(
+                WcagContrastEngine.DEFAULT_LIGHT_INK_ARGB,
+                backgroundStops,
+            )
+            TextContrastMode.CustomTinted -> {
+                val desired = customPrimary ?: WcagContrastEngine.bestReadableTextColor(backgroundStops)
+                WcagContrastEngine.ensureContrast(desired, backgroundStops)
+            }
+        }
+    }
+
+    private fun resolveSecondaryTextArgb(
+        mode: TextContrastMode,
+        primaryTextArgb: Int,
+        customSecondary: Int?,
+        backgroundStops: List<Int>,
+    ): Int {
+        return if (mode == TextContrastMode.CustomTinted && customSecondary != null) {
+            WcagContrastEngine.ensureContrast(customSecondary, backgroundStops)
+        } else {
+            WcagContrastEngine.deriveSecondaryText(primaryTextArgb, backgroundStops)
+        }
+    }
+}
+
+/**
+ * Applies the active custom timeline background (solid or gradient) if configured, otherwise leaves modifier unchanged.
+ */
+@Composable
+fun Modifier.appearanceTimelineBackground(): Modifier {
+    val custom = LocalCustomAppearance.current ?: return this
+    return this.background(custom.timelineBrush)
+}
+
+/**
+ * Applies the active custom app canvas background (subtle gradient) if configured.
+ */
+@Composable
+fun Modifier.appearanceAppCanvasBackground(fallback: Color = ElementTheme.colors.bgCanvasDefault): Modifier {
+    val custom = LocalCustomAppearance.current
+    val brush = custom?.appCanvasBrush
+    return if (brush != null) {
+        this.background(brush)
+    } else {
+        this.background(fallback)
+    }
+}

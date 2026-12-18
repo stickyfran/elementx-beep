@@ -192,6 +192,10 @@ interface AppPreferencesStore {
     fun isNetworkBadgeDotEnabledFlow(): Flow<Boolean>
     suspend fun setNetworkBadgeDotEnabled(enabled: Boolean)
 
+    /** JSON-serialized custom appearance theme configuration, or `null` for default Element X appearance. */
+    fun getCustomAppearanceJsonFlow(): Flow<String?>
+    suspend fun setCustomAppearanceJson(json: String?)
+
     /** Erases every app preference, so they all fall back to their defaults. */
     suspend fun reset()
 }

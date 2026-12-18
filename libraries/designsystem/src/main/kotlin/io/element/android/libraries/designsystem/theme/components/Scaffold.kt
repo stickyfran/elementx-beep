@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.designsystem.theme.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.FabPosition
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 
 @Composable
 fun Scaffold(
@@ -31,14 +33,16 @@ fun Scaffold(
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     content: @Composable (PaddingValues) -> Unit
 ) {
+    val customCanvasBrush = LocalCustomAppearance.current?.appCanvasBrush
+    val useGradientCanvas = customCanvasBrush != null && containerColor == ElementTheme.colors.bgCanvasDefault
     androidx.compose.material3.Scaffold(
-        modifier = modifier,
+        modifier = if (useGradientCanvas) modifier.background(customCanvasBrush!!) else modifier,
         topBar = topBar,
         bottomBar = bottomBar,
         snackbarHost = snackbarHost,
         floatingActionButton = floatingActionButton,
         floatingActionButtonPosition = floatingActionButtonPosition,
-        containerColor = containerColor,
+        containerColor = if (useGradientCanvas) Color.Transparent else containerColor,
         contentColor = contentColor,
         contentWindowInsets = contentWindowInsets,
         content = content,

@@ -41,6 +41,7 @@ data class PreferencesRootState(
     val networkAvatarBorderUnderline: Boolean = false,
     val unifiedAvatarsLayout: UnifiedAvatarsLayoutOption = UnifiedAvatarsLayoutOption.SideBySide,
     val showNetworkBadgeDot: Boolean = true,
+    val customAppearanceName: String? = null,
     val eventSink: (PreferencesRootEvent) -> Unit,
 )
 
