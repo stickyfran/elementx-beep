@@ -279,10 +279,14 @@ fun TimelineView(
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(nestedScrollConnection)
+                        .then(if (state.areTimelineAnimationsEnabled) Modifier.extendViewportAbove(timelineItemResizes).redrawOnJump(lazyListState) else Modifier)
                         .testTag(TestTags.timeline),
                     state = lazyListState,
                     reverseLayout = true,
-                    contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues() + PaddingValues(top = 64.dp, bottom = 8.dp),
+                    contentPadding = (
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues() +
+                            PaddingValues(top = 64.dp, bottom = TIMELINE_BOTTOM_PADDING)
+                        ).extendedAbove(timelineItemResizes),
                 ) {
                     val shouldShowSummaryCard = when (val aiState = state.aiSummaryState) {
                         is AiSummaryState.Idle -> false
@@ -307,128 +311,7 @@ fun TimelineView(
                             }
                         }
                     }
-                    items(
-                        items = state.timelineItems,
-                        contentType = { timelineItem -> timelineItem.contentType() },
-                        key = { timelineItem -> timelineItem.identifier() },
-                    ) { timelineItem ->
-                        val itemId = timelineItem.identifier()
-                        val isNewOutgoingMedia = hasCapturedInitialTimeline &&
-                            itemId !in initialTimelineIds &&
-                            timelineItem is TimelineItem.Event &&
-                            timelineItem.isMine &&
-                            (
-                                timelineItem.content is TimelineItemStickerContent ||
-                                    timelineItem.content is TimelineItemImageContent ||
-                                    timelineItem.content is TimelineItemGalleryContent ||
-                                    timelineItem.content is TimelineItemVideoContent
-                            )
-                        TimelineItemRow(
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                                placementSpec = spring(
-                                    dampingRatio = 0.88f,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                                fadeOutSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
-                            ),
-                            timelineItem = timelineItem,
-                            timelineMode = state.timelineMode,
-                            timelineRoomInfo = state.timelineRoomInfo,
-                            timelineProtectionState = timelineProtectionState,
-                            isLastOutgoingMessage = state.isLastOutgoingMessage(timelineItem.identifier()),
-                            focusedEventId = state.focusedEventId,
-                            displayThreadSummaries = state.displayThreadSummaries,
-                            selectionData = TimelineItemSelectionData(
-                                isSelectionModeActive = isSelectionModeActive,
-                                progress = selectionProgressProvider,
-                                isSelected = state.isSelected(timelineItem),
-                                canBeSelected = state.canSelect(timelineItem),
-                            ),
-                            onUserDataClick = onUserDataClick,
-                            onLinkClick = onLinkClick,
-                            onLinkLongClick = ::onLinkLongClick,
-                            onContentClick = { event ->
-                                if (state.canSelect(event)) onToggleSelection(event) else onContentClick(event)
-                            },
-                            onGalleryItemClick = onGalleryItemClick,
-                            onLongClick = { event ->
-                                if (state.canSelect(event)) onToggleSelection(event) else onMessageLongClick(event)
-                            },
-                            inReplyToClick = ::inReplyToClick,
-                            onReactionClick = onReactionClick,
-                            onReactionLongClick = onReactionLongClick,
-                            onMoreReactionsClick = onMoreReactionsClick,
-                            onReadReceiptClick = onReadReceiptClick,
-                            onSwipeToReply = onSwipeToReply,
-                            onJoinCallClick = onJoinCallClick,
-                            eventSink = { event ->
-                                if (event is TimelineEvent.MarkAllAsRead) {
-                                    onOptimisticMarkRead()
-                                }
-                                state.eventSink(event)
-                            },
-                            isOptimisticallyRead = isOptimisticallyRead,
-                            shouldAnimateMediaEntrance = isNewOutgoingMedia,
-                        )
-                    }
-                }
-
-                FocusRequestStateView(
-                    focusRequestState = state.focusRequestState,
-                    onClearFocusRequestState = ::clearFocusRequestState
-                )
-
-                TimelinePrefetchingHelper(
-                    lazyListState = lazyListState,
-                    prefetch = ::prefetchMoreItems
-                )
-
-                TimelineScrollHelper(
-                    hasAnyEvent = state.hasAnyEvent,
-                    lazyListState = lazyListState,
-                    forceJumpToBottomVisibility = forceJumpToBottomVisibility,
-                    forceJumpToReadMarkerVisibility = forceJumpToReadMarkerVisibility,
-                    newEventState = state.newEventState,
-                    isLive = state.isLive,
-                    focusRequestState = state.focusRequestState,
-                    displayJumpToUnread = state.displayJumpToUnread,
-                    jumpToUnread = state.jumpToUnread,
-                    hasUnreadMessages = state.hasUnreadMessages,
-                    isManualReadReceiptsEnabled = state.isManualReadReceiptsEnabled,
-                    isShowManualReadInputBarEnabled = state.isShowManualReadInputBarEnabled,
-                    isFloatingAiButtonEnabled = state.isFloatingAiButtonEnabled,
-                    isOptimisticallyRead = isOptimisticallyRead,
-                    onAiSummaryClick = { showAiChatBottomSheet = true },
-                    areTimelineAnimationsEnabled = state.areTimelineAnimationsEnabled,
-                    onScrollFinishAt = ::onScrollFinishAt,
-                    onJumpToLive = ::onJumpToLive,
-                    onFocusEventRender = ::onFocusEventRender,
-                    onMarkAllAsRead = ::onMarkAllAsRead,
-                    onFocusOnEvent = ::onFocusOnEvent,
-                )
-
-                FloatingDateBadgeOverlay(
-                    lazyListState = lazyListState,
-                    timelineItems = state.timelineItems,
-                    isLive = state.isLive,
-                    topOffset = floatingDateTopOffset,
-                )
-        Box(modifier) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(nestedScrollConnection)
-                    .then(if (state.areTimelineAnimationsEnabled) Modifier.extendViewportAbove(timelineItemResizes).redrawOnJump(lazyListState) else Modifier)
-                    .testTag(TestTags.timeline),
-                state = lazyListState,
-                reverseLayout = true,
-                contentPadding = (
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues() +
-                        PaddingValues(top = 64.dp, bottom = TIMELINE_BOTTOM_PADDING)
-                    ).extendedAbove(timelineItemResizes),
-            ) {
-                itemsIndexed(
+                    itemsIndexed(
                     items = state.timelineItems,
                     contentType = { _, timelineItem -> timelineItem.contentType() },
                     key = { _, timelineItem -> timelineItem.identifier() },
@@ -512,6 +395,12 @@ fun TimelineView(
                 focusRequestState = state.focusRequestState,
                 displayJumpToUnread = state.displayJumpToUnread,
                 jumpToUnread = state.jumpToUnread,
+                hasUnreadMessages = state.hasUnreadMessages,
+                isManualReadReceiptsEnabled = state.isManualReadReceiptsEnabled,
+                isShowManualReadInputBarEnabled = state.isShowManualReadInputBarEnabled,
+                isFloatingAiButtonEnabled = state.isFloatingAiButtonEnabled,
+                isOptimisticallyRead = isOptimisticallyRead,
+                onAiSummaryClick = { showAiChatBottomSheet = true },
                 areTimelineAnimationsEnabled = state.areTimelineAnimationsEnabled,
                 onScrollFinishAt = ::onScrollFinishAt,
                 onJumpToLive = ::onJumpToLive,
@@ -527,7 +416,6 @@ fun TimelineView(
                 topOffset = floatingDateTopOffset,
             )
         }
-    }
     }
 
     ResolveVerifiedUserSendFailureView(state = state.resolveVerifiedUserSendFailureState)
