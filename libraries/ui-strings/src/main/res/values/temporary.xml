@@ -127,5 +127,57 @@
     <!-- Merged Contact Switcher -->
     <string name="screen_merged_switcher_reorder_title">Reordenar redes de contacto</string>
     <string name="screen_merged_switcher_reorder_hint">Mantén presionado o usa las flechas para ordenar tus redes preferidas</string>
+
+    <!-- Appearance & Gradient Themes -->
+    <string name="screen_appearance_title">Appearance &amp; Themes</string>
+    <string name="screen_appearance_entry_title">Themes &amp; Gradients</string>
+    <string name="screen_appearance_entry_classic">Classic</string>
+    <string name="screen_appearance_entry_custom">Custom</string>
+    <string name="screen_appearance_mode_section">Display mode</string>
+    <string name="screen_appearance_mode_system">System</string>
+    <string name="screen_appearance_mode_light">Light</string>
+    <string name="screen_appearance_mode_dark">Dark</string>
+    <string name="screen_appearance_mode_black">AMOLED</string>
+    <string name="screen_appearance_preview_title">Live preview</string>
+    <string name="screen_appearance_preview_toggle_light">Light</string>
+    <string name="screen_appearance_preview_toggle_dark">Dark</string>
+    <string name="screen_appearance_preview_contact">Alex</string>
+    <string name="screen_appearance_preview_online">Online</string>
+    <string name="screen_appearance_preview_msg_in_1">Hey! How does the new theme look?</string>
+    <string name="screen_appearance_preview_msg_out_1">Super clean! The pastel tones &amp; contrast feel effortless.</string>
+    <string name="screen_appearance_preview_msg_in_2">Love the gradient vibes ✨</string>
+    <string name="screen_appearance_preview_composer_hint">Message…</string>
+    <string name="screen_appearance_category_classic">Classic &amp; Neutrals</string>
+    <string name="screen_appearance_category_pastel">Pastels &amp; Soft (Light Mode)</string>
+    <string name="screen_appearance_category_vibrant">Vibrant &amp; Accents</string>
+    <string name="screen_appearance_category_gradient">Gboard Gradients</string>
+    <string name="screen_appearance_mixer_title">Gradient Mixer</string>
+    <string name="screen_appearance_mixer_stops_2">2 colors</string>
+    <string name="screen_appearance_mixer_stops_3">3 colors</string>
+    <string name="screen_appearance_mixer_reverse">Reverse</string>
+    <string name="screen_appearance_mixer_shuffle">Random Mix</string>
+    <string name="screen_appearance_mixer_direction">Direction</string>
+    <string name="screen_appearance_dir_vertical">Vertical ↓</string>
+    <string name="screen_appearance_dir_horizontal">Horizontal →</string>
+    <string name="screen_appearance_dir_diag_tl">Diagonal ↘</string>
+    <string name="screen_appearance_dir_diag_tr">Diagonal ↙</string>
+    <string name="screen_appearance_dir_radial">Radial ◎</string>
+    <string name="screen_appearance_layers_title">Layer &amp; Contrast Tuning</string>
+    <string name="screen_appearance_layer_app_bg">App &amp; chat list</string>
+    <string name="screen_appearance_layer_timeline">Chat background</string>
+    <string name="screen_appearance_layer_outgoing">Outgoing bubble</string>
+    <string name="screen_appearance_layer_incoming">Incoming bubble</string>
+    <string name="screen_appearance_layer_accent">Accent &amp; buttons</string>
+    <string name="screen_appearance_layer_text">Primary &amp; secondary text</string>
+    <string name="screen_appearance_app_gradient_toggle">Soft gradient on app &amp; chat list</string>
+    <string name="screen_appearance_use_auto">Auto from theme</string>
+    <string name="screen_appearance_text_mode_auto">Auto (WCAG)</string>
+    <string name="screen_appearance_text_mode_dark">Dark ink</string>
+    <string name="screen_appearance_text_mode_light">Light ink</string>
+    <string name="screen_appearance_text_mode_custom">Custom tint</string>
+    <string name="screen_appearance_reset_classic">Reset to Classic Element</string>
+    <string name="screen_appearance_hsl_hue">Hue</string>
+    <string name="screen_appearance_hsl_sat">Saturation</string>
+    <string name="screen_appearance_hsl_light">Lightness</string>
 </resources>
 

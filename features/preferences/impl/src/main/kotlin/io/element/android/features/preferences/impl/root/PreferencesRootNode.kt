@@ -46,6 +46,7 @@ class PreferencesRootNode(
         fun navigateToLocationSettings()
         fun navigateToLabs()
         fun onOpenBeeperNetworks()
+        fun navigateToAppearanceSettings()
     }
 
     private val callback: Callback = callback()
@@ -93,6 +94,7 @@ class PreferencesRootNode(
             onOpenNotificationSettings = callback::navigateToNotificationSettings,
             onEditProfileClick = callback::navigateToUserProfile,
             onOpenBeeperNetworks = callback::onOpenBeeperNetworks,
+            onOpenAppearanceSettings = callback::navigateToAppearanceSettings,
             onSignOutClick = callback::startSignOutFlow,
             onDeactivateClick = callback::startAccountDeactivationFlow
         )

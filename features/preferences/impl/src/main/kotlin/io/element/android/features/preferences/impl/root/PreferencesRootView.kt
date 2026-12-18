@@ -82,6 +82,7 @@ fun PreferencesRootView(
     onModerationAndSafetyClick: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenBeeperNetworks: () -> Unit,
+    onOpenAppearanceSettings: () -> Unit = {},
     onSignOutClick: () -> Unit,
     onDeactivateClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -135,6 +136,7 @@ fun PreferencesRootView(
             // 'App settings' section
             AppSettingsSection(
                 state = state,
+                onOpenAppearanceSettings = onOpenAppearanceSettings,
                 onOpenMessageTextSize = onOpenMessageTextSize,
                 onOpenLockScreenSettings = onOpenLockScreenSettings,
                 onOpenMediaSettings = onOpenMediaSettings,
@@ -233,6 +235,7 @@ private fun ColumnScope.BeeperSection(
 @Composable
 private fun AppSettingsSection(
     state: PreferencesRootState,
+    onOpenAppearanceSettings: () -> Unit,
     onOpenMessageTextSize: () -> Unit,
     onOpenLockScreenSettings: () -> Unit,
     onOpenLocationSettings: () -> Unit,
@@ -250,6 +253,14 @@ private fun AppSettingsSection(
             onSelectOption = { themeOption ->
                 state.eventSink(PreferencesRootEvent.SetTheme(themeOption))
             }
+        )
+        ListItem(
+            content = { Text(stringResource(id = CommonStrings.screen_appearance_entry_title)) },
+            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Edit())),
+            trailingContent = ListItemContent.Text(
+                state.customAppearanceName ?: stringResource(id = CommonStrings.screen_appearance_entry_classic)
+            ),
+            onClick = onOpenAppearanceSettings,
         )
         PreferenceDropdown(
             icon = CompoundIcons.Chat(),

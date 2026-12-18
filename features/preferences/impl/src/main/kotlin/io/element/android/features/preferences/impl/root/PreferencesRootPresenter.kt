@@ -24,6 +24,7 @@ import io.element.android.features.preferences.impl.account.PreferencesAccountSt
 import io.element.android.features.preferences.impl.userstatus.UserStatusState
 import io.element.android.features.preferences.impl.utils.ShowDeveloperSettingsProvider
 import io.element.android.libraries.architecture.Presenter
+import io.element.android.libraries.designsystem.theme.appearance.CustomAppearanceCodec
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.designsystem.utils.snackbar.collectSnackbarMessageAsState
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
@@ -165,6 +166,12 @@ class PreferencesRootPresenter(
         val showNetworkBadgeDot by remember {
             appPreferencesStore.isNetworkBadgeDotEnabledFlow()
         }.collectAsState(initial = true)
+        val customAppearanceJson by remember {
+            appPreferencesStore.getCustomAppearanceJsonFlow()
+        }.collectAsState(initial = null)
+        val customAppearanceName = remember(customAppearanceJson) {
+            CustomAppearanceCodec.decode(customAppearanceJson)?.name
+        }
 
         fun handleEvent(event: PreferencesRootEvent) {
             when (event) {
@@ -221,6 +228,7 @@ class PreferencesRootPresenter(
             networkAvatarBorderUnderline = networkAvatarBorderUnderline,
             unifiedAvatarsLayout = unifiedAvatarsLayout,
             showNetworkBadgeDot = showNetworkBadgeDot,
+            customAppearanceName = customAppearanceName,
             eventSink = ::handleEvent,
         )
     }
