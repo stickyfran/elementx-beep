@@ -38,6 +38,8 @@ data class ResolvedAppearanceTheme(
     val canvasContrastRatio: Double,
     val outgoingBubbleContrastRatio: Double,
     val incomingBubbleContrastRatio: Double,
+    val outgoingQuoteContrastRatio: Double = outgoingBubbleContrastRatio,
+    val incomingQuoteContrastRatio: Double = incomingBubbleContrastRatio,
 )
 
 /**
@@ -149,24 +151,51 @@ object AppearanceThemeResolver {
             }
         }
 
-        // 6. Compute guaranteed-contrast text/icon colors inside each bubble
+        // 6. Compute guaranteed-contrast quote containers & text/icon colors inside each bubble
+        val outgoingRepArgb = WcagContrastEngine.averageArgb(outgoingArgbs)
+        val outgoingIsLight = WcagContrastEngine.isLightBackground(outgoingArgbs)
+        val outgoingQuoteBgArgb = if (outgoingIsLight) {
+            WcagContrastEngine.blendArgb(outgoingRepArgb, 0xFF000000.toInt(), 0.08f)
+        } else {
+            WcagContrastEngine.blendArgb(outgoingRepArgb, 0xFF000000.toInt(), 0.24f)
+        }
+        val outgoingQuoteSurfaceArgb = if (outgoingIsLight) {
+            WcagContrastEngine.blendArgb(outgoingRepArgb, 0xFF000000.toInt(), 0.14f)
+        } else {
+            WcagContrastEngine.blendArgb(outgoingRepArgb, 0xFFFFFFFF.toInt(), 0.14f)
+        }
+        val outgoingAllSurfaces = outgoingArgbs + outgoingQuoteBgArgb
         val outgoingPrimaryTextArgb = resolvePrimaryTextArgb(
             mode = config.textContrastMode,
             customPrimary = config.customPrimaryTextColor?.toInt(),
-            backgroundStops = outgoingArgbs,
+            backgroundStops = outgoingAllSurfaces,
         )
-        val outgoingSecondaryTextArgb = WcagContrastEngine.deriveSecondaryText(outgoingPrimaryTextArgb, outgoingArgbs)
+        val outgoingSecondaryTextArgb = WcagContrastEngine.deriveSecondaryText(outgoingPrimaryTextArgb, outgoingAllSurfaces)
         val outgoingContrast = WcagContrastEngine.worstContrastAgainstBackgrounds(outgoingPrimaryTextArgb, outgoingArgbs)
+        val outgoingQuoteContrast = WcagContrastEngine.contrastRatio(outgoingPrimaryTextArgb, outgoingQuoteBgArgb)
 
+        val incomingIsLight = WcagContrastEngine.isLightBackground(listOf(incomingArgb))
+        val incomingQuoteBgArgb = if (incomingIsLight) {
+            WcagContrastEngine.blendArgb(incomingArgb, accentArgb, 0.09f)
+        } else {
+            WcagContrastEngine.blendArgb(incomingArgb, 0xFF000000.toInt(), 0.22f)
+        }
+        val incomingQuoteSurfaceArgb = if (incomingIsLight) {
+            WcagContrastEngine.blendArgb(incomingArgb, accentArgb, 0.16f)
+        } else {
+            WcagContrastEngine.blendArgb(incomingArgb, 0xFFFFFFFF.toInt(), 0.12f)
+        }
+        val incomingAllSurfaces = listOf(incomingArgb, incomingQuoteBgArgb)
         val incomingPrimaryTextArgb = resolvePrimaryTextArgb(
             mode = config.textContrastMode,
             customPrimary = config.customPrimaryTextColor?.toInt(),
-            backgroundStops = listOf(incomingArgb),
+            backgroundStops = incomingAllSurfaces,
         )
-        val incomingSecondaryTextArgb = WcagContrastEngine.deriveSecondaryText(incomingPrimaryTextArgb, listOf(incomingArgb))
+        val incomingSecondaryTextArgb = WcagContrastEngine.deriveSecondaryText(incomingPrimaryTextArgb, incomingAllSurfaces)
         val incomingContrast = WcagContrastEngine.contrastRatio(incomingPrimaryTextArgb, incomingArgb)
+        val incomingQuoteContrast = WcagContrastEngine.contrastRatio(incomingPrimaryTextArgb, incomingQuoteBgArgb)
 
-        // 7. Derive harmonious subtle surfaces & separators
+        // 7. Derive harmonious subtle surfaces, interactive borders, badges & action gradients
         val subtlePrimaryArgb = if (isDarkTheme) {
             WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.12f)
         } else {
@@ -195,6 +224,19 @@ object AppearanceThemeResolver {
         } else {
             WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFF000000.toInt(), 0.10f)
         }
+        val borderPrimaryArgb = if (isDarkTheme) {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.28f)
+        } else {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFF000000.toInt(), 0.22f)
+        }
+        val borderSecondaryArgb = if (isDarkTheme) {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFFFFFFFF.toInt(), 0.16f)
+        } else {
+            WcagContrastEngine.blendArgb(canvasPrimaryArgb, 0xFF000000.toInt(), 0.12f)
+        }
+        val actionStop2Argb = WcagContrastEngine.blendArgb(accentArgb, outgoingRepArgb, 0.35f)
+        val actionStop3Argb = WcagContrastEngine.blendArgb(accentArgb, accentHoveredArgb, 0.5f)
+        val tertiaryIconArgb = WcagContrastEngine.deriveSecondaryText(secondaryTextArgb, combinedBgStops, WcagContrastEngine.WCAG_AA_LARGE_TEXT)
 
         val effectiveIsLight = !isDarkTheme && WcagContrastEngine.isLightBackground(canvasArgbs)
 
@@ -213,14 +255,35 @@ object AppearanceThemeResolver {
             bgActionPrimaryRest = Color(accentArgb),
             bgActionPrimaryHovered = Color(accentHoveredArgb),
             bgActionPrimaryPressed = Color(accentPressedArgb),
+            bgActionSecondaryRest = Color(subtleSecondaryArgb),
+            bgActionSecondaryHovered = Color(subtlePrimaryArgb),
+            bgActionSecondaryPressed = Color(subtlePrimaryArgb),
+            bgActionTertiaryRest = Color(subtleTertiaryArgb),
+            bgActionTertiaryHovered = Color(subtleSecondaryArgb),
+            bgActionTertiarySelected = Color(accentSubtleArgb),
             bgBadgeAccent = Color(accentArgb),
+            bgBadgePrimary = Color(accentArgb),
+            bgBadgeSecondary = Color(subtlePrimaryArgb),
+            bgBadgeDefault = Color(subtleSecondaryArgb),
             borderAccentPrimary = Color(accentArgb),
+            borderAccentSubtle = Color(accentSubtleArgb),
             borderFocused = Color(accentArgb),
+            borderInteractivePrimary = Color(borderPrimaryArgb),
+            borderInteractiveHovered = Color(accentArgb),
+            borderInteractiveSecondary = Color(borderSecondaryArgb),
+            gradientActionStop1 = Color(accentArgb),
+            gradientActionStop2 = Color(actionStop2Argb),
+            gradientActionStop3 = Color(actionStop3Argb),
+            gradientActionStop4 = Color(accentPressedArgb),
             iconAccentPrimary = Color(accentTextArgb),
             iconAccentTertiary = Color(accentTextArgb),
             iconOnSolidPrimary = Color(onAccentArgb),
             iconPrimary = Color(primaryTextArgb),
+            iconPrimaryAlpha = Color(primaryTextArgb).copy(alpha = 0.85f),
             iconSecondary = Color(secondaryTextArgb),
+            iconSecondaryAlpha = Color(secondaryTextArgb).copy(alpha = 0.72f),
+            iconTertiary = Color(tertiaryIconArgb),
+            iconTertiaryAlpha = Color(tertiaryIconArgb).copy(alpha = 0.60f),
             separatorPrimary = Color(separatorArgb),
             separatorSecondary = Color(separatorArgb),
             textActionAccent = Color(accentTextArgb),
@@ -234,19 +297,31 @@ object AppearanceThemeResolver {
         )
 
         val outgoingBubbleColors = resolvedSemantic.copy(
+            bgCanvasDefault = Color(outgoingQuoteBgArgb),
+            bgCanvasDefaultLevel1 = Color(outgoingQuoteSurfaceArgb),
+            bgSubtlePrimary = Color(outgoingQuoteSurfaceArgb),
+            bgSubtleSecondary = Color(outgoingQuoteSurfaceArgb),
+            separatorPrimary = Color(outgoingSecondaryTextArgb).copy(alpha = 0.35f),
             textPrimary = Color(outgoingPrimaryTextArgb),
             textSecondary = Color(outgoingSecondaryTextArgb),
             iconPrimary = Color(outgoingPrimaryTextArgb),
             iconSecondary = Color(outgoingSecondaryTextArgb),
-            textLinkExternal = Color(WcagContrastEngine.ensureContrast(accentArgb, outgoingArgbs)),
+            textLinkExternal = Color(WcagContrastEngine.ensureContrast(accentArgb, outgoingAllSurfaces)),
+            isLight = outgoingIsLight,
         )
 
         val incomingBubbleColors = resolvedSemantic.copy(
+            bgCanvasDefault = Color(incomingQuoteBgArgb),
+            bgCanvasDefaultLevel1 = Color(incomingQuoteSurfaceArgb),
+            bgSubtlePrimary = Color(incomingQuoteSurfaceArgb),
+            bgSubtleSecondary = Color(incomingQuoteSurfaceArgb),
+            separatorPrimary = Color(incomingSecondaryTextArgb).copy(alpha = 0.30f),
             textPrimary = Color(incomingPrimaryTextArgb),
             textSecondary = Color(incomingSecondaryTextArgb),
             iconPrimary = Color(incomingPrimaryTextArgb),
             iconSecondary = Color(incomingSecondaryTextArgb),
-            textLinkExternal = Color(WcagContrastEngine.ensureContrast(accentArgb, listOf(incomingArgb))),
+            textLinkExternal = Color(WcagContrastEngine.ensureContrast(accentArgb, incomingAllSurfaces)),
+            isLight = incomingIsLight,
         )
 
         val appCanvasDirection = config.appCanvasFill?.direction ?: GradientDirection.Vertical
@@ -282,6 +357,8 @@ object AppearanceThemeResolver {
             canvasContrastRatio = canvasContrastRatio,
             outgoingBubbleContrastRatio = outgoingContrast,
             incomingBubbleContrastRatio = incomingContrast,
+            outgoingQuoteContrastRatio = outgoingQuoteContrast,
+            incomingQuoteContrastRatio = incomingQuoteContrast,
         )
     }
 

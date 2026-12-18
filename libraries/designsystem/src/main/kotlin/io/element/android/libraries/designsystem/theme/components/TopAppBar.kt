@@ -17,6 +17,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -26,6 +27,7 @@ import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.preview.ElementThemedPreview
 import io.element.android.libraries.designsystem.preview.PreviewGroup
 import io.element.android.libraries.designsystem.theme.aliasScreenTitle
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 
 /**
  * A top app bar that displays a title string, navigation icon, and actions.
@@ -44,7 +46,7 @@ fun TopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
-    colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
+    colors: TopAppBarColors = defaultAppearanceTopAppBarColors(),
     scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
     TopAppBar(
@@ -83,7 +85,7 @@ fun TopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
-    colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
+    colors: TopAppBarColors = defaultAppearanceTopAppBarColors(),
     scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
     androidx.compose.material3.TopAppBar(
@@ -98,6 +100,23 @@ fun TopAppBar(
         windowInsets = windowInsets,
         colors = colors,
         scrollBehavior = scrollBehavior,
+    )
+}
+
+@Composable
+internal fun defaultAppearanceTopAppBarColors(): TopAppBarColors {
+    val customAppearance = LocalCustomAppearance.current ?: return TopAppBarDefaults.topAppBarColors()
+    val container = if (customAppearance.appCanvasBrush != null) {
+        Color.Transparent
+    } else {
+        ElementTheme.colors.bgCanvasDefault
+    }
+    return TopAppBarDefaults.topAppBarColors(
+        containerColor = container,
+        scrolledContainerColor = ElementTheme.colors.bgCanvasDefault.copy(alpha = 0.94f),
+        navigationIconContentColor = ElementTheme.colors.iconPrimary,
+        titleContentColor = ElementTheme.colors.textPrimary,
+        actionIconContentColor = ElementTheme.colors.iconPrimary,
     )
 }
 
