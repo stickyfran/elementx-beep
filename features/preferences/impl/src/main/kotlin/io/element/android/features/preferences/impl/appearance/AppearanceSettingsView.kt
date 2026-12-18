@@ -114,6 +114,12 @@ fun AppearanceSettingsView(
                 onSelect = { state.eventSink(AppearanceSettingsEvent.SetBaseTheme(it)) },
             )
 
+            // 2b. Minimalist Chat Header toggle (hide top bar & filters, pull down to reveal)
+            MinimalistHeaderToggleCard(
+                enabled = state.isMinimalistChatHeaderEnabled,
+                onToggle = { state.eventSink(AppearanceSettingsEvent.SetMinimalistChatHeaderEnabled(it)) },
+            )
+
             // 3. Gboard-style Preset Gallery
             PresetGallerySection(
                 selectedCategory = state.selectedCategory,
@@ -128,7 +134,9 @@ fun AppearanceSettingsView(
                 activeStopIndex = state.activeMixerStopIndex,
                 onSetStopCount = { state.eventSink(AppearanceSettingsEvent.SetGradientStopCount(it)) },
                 onSelectStop = { state.eventSink(AppearanceSettingsEvent.SelectMixerStop(it)) },
+                onPreviewStopColor = { idx, color -> state.eventSink(AppearanceSettingsEvent.PreviewMixerStopColor(idx, color)) },
                 onSetStopColor = { idx, color -> state.eventSink(AppearanceSettingsEvent.SetMixerStopColor(idx, color)) },
+                onCommitDraft = { state.eventSink(AppearanceSettingsEvent.CommitDraftAppearance) },
                 onSetDirection = { state.eventSink(AppearanceSettingsEvent.SetGradientDirection(it)) },
                 onReverse = { state.eventSink(AppearanceSettingsEvent.ReverseGradientColors) },
                 onRandomMix = { state.eventSink(AppearanceSettingsEvent.RandomizeMix) },
@@ -339,18 +347,42 @@ private fun LiveChatPreviewSection(
                         }
                     }
 
-                    // Outgoing bubble
+                    // Outgoing bubble with quoted reply preview
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.CenterEnd,
                     ) {
+                        val quoteBg = resolved?.outgoingBubbleColors?.bgCanvasDefault ?: baseColors.bgCanvasDefault
                         Column(
                             modifier = Modifier
                                 .widthIn(max = 250.dp)
                                 .clip(RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp))
                                 .background(outgoingBrush)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
+                            // Mini quoted reply block inside outgoing bubble
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(quoteBg)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(id = CommonStrings.screen_appearance_preview_contact),
+                                    style = ElementTheme.typography.fontBodyXsMedium,
+                                    color = outgoingText,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = stringResource(id = CommonStrings.screen_appearance_preview_msg_in_1),
+                                    style = ElementTheme.typography.fontBodyXsRegular,
+                                    color = outgoingMeta,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Text(
                                 text = stringResource(id = CommonStrings.screen_appearance_preview_msg_out_1),
                                 style = ElementTheme.typography.fontBodySmRegular,
@@ -676,12 +708,56 @@ private fun GboardPresetTile(
 }
 
 @Composable
+private fun MinimalistHeaderToggleCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = ElementTheme.colors.bgSubtleSecondary,
+        border = BorderStroke(1.dp, ElementTheme.colors.borderInteractiveSecondary),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggle(!enabled) }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(id = CommonStrings.screen_appearance_minimalist_header_title),
+                    style = ElementTheme.typography.fontBodyMdMedium,
+                    color = ElementTheme.colors.textPrimary,
+                )
+                Text(
+                    text = stringResource(id = CommonStrings.screen_appearance_minimalist_header_subtitle),
+                    style = ElementTheme.typography.fontBodyXsRegular,
+                    color = ElementTheme.colors.textSecondary,
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+            )
+        }
+    }
+}
+
+@Composable
 private fun GradientMixerSection(
     activeConfig: CustomAppearanceConfig?,
     activeStopIndex: Int,
     onSetStopCount: (Int) -> Unit,
     onSelectStop: (Int) -> Unit,
+    onPreviewStopColor: (Int, Long) -> Unit,
     onSetStopColor: (Int, Long) -> Unit,
+    onCommitDraft: () -> Unit,
     onSetDirection: (GradientDirection) -> Unit,
     onReverse: () -> Unit,
     onRandomMix: () -> Unit,
@@ -809,10 +885,12 @@ private fun GradientMixerSection(
                 }
             }
 
-            // Quick Swatch Palette + HSL Fine-tuner for selected stop
+            // Quick Swatch Palette + real-time HSL Fine-tuner for selected stop
             ColorSwatchAndHslPicker(
                 selectedArgb = selectedStopColor,
-                onColorChange = { onSetStopColor(safeStopIndex, it) },
+                onColorPreview = { onPreviewStopColor(safeStopIndex, it) },
+                onColorCommit = onCommitDraft,
+                onSwatchSelect = { onSetStopColor(safeStopIndex, it) },
             )
         }
     }
@@ -942,7 +1020,9 @@ private fun LayerTuningSection(
                                 ?: (resolved?.semanticColors?.textPrimary?.value?.shr(32)?.toLong() ?: 0xFF14181FL)
                             ColorSwatchAndHslPicker(
                                 selectedArgb = currentTextArgb,
-                                onColorChange = { state.eventSink(AppearanceSettingsEvent.SetCustomPrimaryTextColor(it)) },
+                                onColorPreview = { state.eventSink(AppearanceSettingsEvent.PreviewCustomPrimaryTextColor(it)) },
+                                onColorCommit = { state.eventSink(AppearanceSettingsEvent.CommitDraftAppearance) },
+                                onSwatchSelect = { state.eventSink(AppearanceSettingsEvent.SetCustomPrimaryTextColor(it)) },
                             )
                         }
                     } else {
@@ -970,7 +1050,9 @@ private fun LayerTuningSection(
 
                         ColorSwatchAndHslPicker(
                             selectedArgb = currentLayerArgb,
-                            onColorChange = { state.eventSink(AppearanceSettingsEvent.SetLayerColor(state.selectedLayer, it)) },
+                            onColorPreview = { state.eventSink(AppearanceSettingsEvent.PreviewLayerColor(state.selectedLayer, it)) },
+                            onColorCommit = { state.eventSink(AppearanceSettingsEvent.CommitDraftAppearance) },
+                            onSwatchSelect = { state.eventSink(AppearanceSettingsEvent.SetLayerColor(state.selectedLayer, it)) },
                         )
                     }
                 }
@@ -982,7 +1064,9 @@ private fun LayerTuningSection(
 @Composable
 private fun ColorSwatchAndHslPicker(
     selectedArgb: Long,
-    onColorChange: (Long) -> Unit,
+    onColorPreview: (Long) -> Unit,
+    onColorCommit: () -> Unit,
+    onSwatchSelect: (Long) -> Unit,
 ) {
     val hsl = remember(selectedArgb) { WcagContrastEngine.rgbToHsl(selectedArgb.toInt()) }
     val swatchRows = remember { AppearancePresets.mixerSwatches.chunked(6) }
@@ -1008,7 +1092,7 @@ private fun ColorSwatchAndHslPicker(
                                     color = if (isSelected) ElementTheme.colors.bgAccentRest else ElementTheme.colors.borderInteractiveSecondary,
                                     shape = CircleShape,
                                 )
-                                .clickable { onColorChange(swatch) },
+                                .clickable { onSwatchSelect(swatch) },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isSelected) {
@@ -1025,7 +1109,7 @@ private fun ColorSwatchAndHslPicker(
             }
         }
 
-        // HSL fine sliders
+        // Real-time HSL fine sliders (updates live on every frame; persists on release)
         HslSliderRow(
             label = stringResource(id = CommonStrings.screen_appearance_hsl_hue),
             value = hsl[0],
@@ -1033,8 +1117,9 @@ private fun ColorSwatchAndHslPicker(
             displayValue = "${hsl[0].toInt()}°",
             onValueChange = { newH ->
                 val rgb = WcagContrastEngine.hslToRgb(newH, hsl[1], hsl[2])
-                onColorChange(rgb.toLong() and 0xFFFFFFFFL)
+                onColorPreview(rgb.toLong() and 0xFFFFFFFFL)
             },
+            onValueChangeFinished = onColorCommit,
         )
         HslSliderRow(
             label = stringResource(id = CommonStrings.screen_appearance_hsl_sat),
@@ -1043,8 +1128,9 @@ private fun ColorSwatchAndHslPicker(
             displayValue = "${(hsl[1] * 100).toInt()}%",
             onValueChange = { newS ->
                 val rgb = WcagContrastEngine.hslToRgb(hsl[0], newS, hsl[2])
-                onColorChange(rgb.toLong() and 0xFFFFFFFFL)
+                onColorPreview(rgb.toLong() and 0xFFFFFFFFL)
             },
+            onValueChangeFinished = onColorCommit,
         )
         HslSliderRow(
             label = stringResource(id = CommonStrings.screen_appearance_hsl_light),
@@ -1053,8 +1139,9 @@ private fun ColorSwatchAndHslPicker(
             displayValue = "${(hsl[2] * 100).toInt()}%",
             onValueChange = { newL ->
                 val rgb = WcagContrastEngine.hslToRgb(hsl[0], hsl[1], newL)
-                onColorChange(rgb.toLong() and 0xFFFFFFFFL)
+                onColorPreview(rgb.toLong() and 0xFFFFFFFFL)
             },
+            onValueChangeFinished = onColorCommit,
         )
     }
 }
@@ -1066,6 +1153,7 @@ private fun HslSliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     displayValue: String,
     onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1081,6 +1169,7 @@ private fun HslSliderRow(
         Slider(
             value = value,
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             modifier = Modifier.weight(1f),
             colors = SliderDefaults.colors(

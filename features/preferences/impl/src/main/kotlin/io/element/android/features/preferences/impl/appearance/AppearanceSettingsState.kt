@@ -32,5 +32,6 @@ data class AppearanceSettingsState(
     val activeMixerStopIndex: Int = 0,
     val showLayerTuning: Boolean = false,
     val selectedLayer: AppearanceEditorLayer = AppearanceEditorLayer.OutgoingBubble,
+    val isMinimalistChatHeaderEnabled: Boolean = false,
     val eventSink: (AppearanceSettingsEvent) -> Unit,
 )
