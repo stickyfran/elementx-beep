@@ -121,6 +121,7 @@ import io.element.android.libraries.designsystem.components.dialogs.AlertDialog
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.text.roundToPx
+import io.element.android.libraries.designsystem.theme.appearance.appearanceTimelineBackground
 import io.element.android.libraries.designsystem.theme.components.ButtonSize
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconSource
@@ -274,7 +275,7 @@ fun TimelineView(
             LocalTimelineRoomId provides state.timelineRoomInfo.roomId,
             LocalAutoTranscribeVoiceNotes provides state.isAutoTranscribeVoiceNotesEnabled,
         ) {
-            Box(modifier) {
+            Box(modifier.appearanceTimelineBackground()) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()

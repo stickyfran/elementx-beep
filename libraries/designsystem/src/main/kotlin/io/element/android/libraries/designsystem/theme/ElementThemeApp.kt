@@ -18,10 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.theme.Theme
+import io.element.android.compound.theme.isDark
 import io.element.android.compound.theme.mapToTheme
 import io.element.android.compound.tokens.generated.SemanticColors
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.core.meta.BuildType
+import io.element.android.libraries.designsystem.theme.appearance.AppearanceThemeResolver
+import io.element.android.libraries.designsystem.theme.appearance.CustomAppearanceCodec
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
@@ -67,6 +71,24 @@ fun ElementThemeApp(
     val theme by remember(isBlackThemeAllowed) {
         appPreferencesStore.getThemeFlow().mapToTheme(allowBlackTheme = isBlackThemeAllowed)
     }.collectAsState(initial = Theme.System)
+    val customAppearanceJson by remember {
+        appPreferencesStore.getCustomAppearanceJsonFlow()
+    }.collectAsState(initial = null)
+    val customConfig = remember(customAppearanceJson) {
+        CustomAppearanceCodec.decode(customAppearanceJson)
+    }
+    val isDark = theme.isDark()
+    val resolvedAppearance = remember(customConfig, isDark, theme, compoundLight, compoundDark) {
+        customConfig?.let { cfg ->
+            AppearanceThemeResolver.resolve(
+                config = cfg,
+                isDarkTheme = isDark,
+                isBlackTheme = theme == Theme.Black,
+                baseLight = compoundLight,
+                baseDark = compoundDark,
+            )
+        }
+    }
     LaunchedEffect(theme) {
         AppCompatDelegate.setDefaultNightMode(
             when (theme) {
@@ -78,12 +100,15 @@ fun ElementThemeApp(
     }
     CompositionLocalProvider(
         LocalBuildMeta provides buildMeta,
+        LocalCustomAppearance provides resolvedAppearance,
     ) {
+        val effectiveLight = if (resolvedAppearance != null && !isDark) resolvedAppearance.semanticColors else compoundLight
+        val effectiveDark = if (resolvedAppearance != null && isDark) resolvedAppearance.semanticColors else compoundDark
         ElementTheme(
             theme = theme,
             content = content,
-            compoundLight = compoundLight,
-            compoundDark = compoundDark,
+            compoundLight = effectiveLight,
+            compoundDark = effectiveDark,
         )
     }
 }

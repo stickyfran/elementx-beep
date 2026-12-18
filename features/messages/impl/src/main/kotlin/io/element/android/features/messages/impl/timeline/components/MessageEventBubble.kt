@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.theme.OverrideCompoundColors
 import io.element.android.features.messages.impl.timeline.model.TimelineItemGroupPosition
 import io.element.android.features.messages.impl.timeline.model.bubble.BubbleState
 import io.element.android.features.messages.impl.timeline.model.bubble.BubbleStatePreviewParam
@@ -47,6 +48,7 @@ import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.text.toDp
 import io.element.android.libraries.designsystem.text.toPx
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.messageFromMeBackground
 import io.element.android.libraries.designsystem.theme.messageFromOtherBackground
@@ -86,8 +88,25 @@ fun MessageEventBubble(
     }
 
     val cutTopStart = state.cutTopStart
+    val customAppearance = LocalCustomAppearance.current
+    val customBubbleBrush = if (customBackgroundColor == null && customAppearance != null && state.isMine) {
+        customAppearance.outgoingBubbleBrush
+    } else {
+        null
+    }
+    val customBubbleColors = if (customBackgroundColor == null && customAppearance != null) {
+        if (state.isMine) customAppearance.outgoingBubbleColors else customAppearance.incomingBubbleColors
+    } else {
+        null
+    }
+    val resolvedBubbleColor = when {
+        customBackgroundColor != null -> customBackgroundColor
+        customAppearance != null && !state.isMine -> customAppearance.incomingBubbleColor
+        else -> MessageEventBubbleDefaults.backgroundBubbleColor(state.isMine)
+    }
     // Ignore state.isHighlighted for now, we need a design decision on it.
-    val backgroundBubbleColor by rememberUpdatedState(customBackgroundColor ?: MessageEventBubbleDefaults.backgroundBubbleColor(state.isMine))
+    val backgroundBubbleColor by rememberUpdatedState(resolvedBubbleColor)
+    val updatedBubbleBrush by rememberUpdatedState(customBubbleBrush)
     val radiusPx = (avatarRadius + SENDER_AVATAR_BORDER_WIDTH).toPx()
     val yOffsetPx = -(NEGATIVE_MARGIN_FOR_BUBBLE + avatarRadius).toPx()
 
@@ -107,7 +126,12 @@ fun MessageEventBubble(
                         clip = true,
                     ) {
                         // Draw the background first, so that it's behind the content
-                        drawRect(backgroundBubbleColor)
+                        val brush = updatedBubbleBrush
+                        if (brush != null) {
+                            drawRect(brush = brush)
+                        } else {
+                            drawRect(backgroundBubbleColor)
+                        }
 
                         // Then draw the content on top of it
                         drawContent()
@@ -144,8 +168,15 @@ fun MessageEventBubble(
                         .toDp()
                 )
                 .then(clickableModifier),
-            content = content,
-        )
+        ) {
+            if (customBubbleColors != null) {
+                OverrideCompoundColors(colors = customBubbleColors) {
+                    content()
+                }
+            } else {
+                content()
+            }
+        }
     }
 }
 
