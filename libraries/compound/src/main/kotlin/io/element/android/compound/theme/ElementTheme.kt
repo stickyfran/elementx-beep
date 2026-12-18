@@ -82,6 +82,22 @@ object ElementTheme {
 internal val LocalCompoundColors = staticCompositionLocalOf { compoundColorsLight }
 
 /**
+ * Overrides [LocalCompoundColors] and [LocalContentColor] for a local subtree (for example,
+ * inside a custom-colored message bubble so text and icons maintain guaranteed WCAG contrast).
+ */
+@Composable
+fun OverrideCompoundColors(
+    colors: SemanticColors,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalCompoundColors provides colors,
+        LocalContentColor provides colors.textPrimary,
+        content = content,
+    )
+}
+
+/**
  * Sets up the theme for the application, or a part of it.
  *
  * @param theme the [Theme] to use. Defaults to [Theme.Dark] or [Theme.Light] based on the system setting.
