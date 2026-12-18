@@ -179,5 +179,7 @@
     <string name="screen_appearance_hsl_hue">Hue</string>
     <string name="screen_appearance_hsl_sat">Saturation</string>
     <string name="screen_appearance_hsl_light">Lightness</string>
+    <string name="screen_appearance_minimalist_header_title">Minimalist chat header</string>
+    <string name="screen_appearance_minimalist_header_subtitle">Hide top bar and filters in Chats; pull down from the top to reveal</string>
 </resources>
 

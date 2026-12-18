@@ -45,6 +45,7 @@ class InMemoryAppPreferencesStore(
     unifiedAvatarsLayout: String = "side_by_side",
     isNetworkBadgeDotEnabled: Boolean = true,
     customAppearanceJson: String? = null,
+    isMinimalistChatHeaderEnabled: Boolean = false,
 ) : AppPreferencesStore {
     private val isDeveloperModeEnabled = MutableStateFlow(isDeveloperModeEnabled)
     private val isOtherAccountsExpanded = MutableStateFlow(isOtherAccountsExpanded)
@@ -209,6 +210,7 @@ class InMemoryAppPreferencesStore(
     private val unifiedAvatarsLayout = MutableStateFlow(unifiedAvatarsLayout)
     private val isNetworkBadgeDotEnabled = MutableStateFlow(isNetworkBadgeDotEnabled)
     private val customAppearanceJson = MutableStateFlow(customAppearanceJson)
+    private val isMinimalistChatHeaderEnabled = MutableStateFlow(isMinimalistChatHeaderEnabled)
 
     override fun getGroupNotificationCooldownMinutesFlow(): Flow<Int> = groupNotificationCooldownMinutes
 
@@ -272,6 +274,12 @@ class InMemoryAppPreferencesStore(
 
     override suspend fun setCustomAppearanceJson(json: String?) {
         customAppearanceJson.value = json
+    }
+
+    override fun isMinimalistChatHeaderEnabledFlow(): Flow<Boolean> = isMinimalistChatHeaderEnabled
+
+    override suspend fun setMinimalistChatHeaderEnabled(enabled: Boolean) {
+        isMinimalistChatHeaderEnabled.value = enabled
     }
 
     override suspend fun reset() {

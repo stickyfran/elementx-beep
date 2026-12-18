@@ -276,6 +276,7 @@ class RoomListPresenter(
         val networkAvatarBorderUnderline by appPreferencesStore.isNetworkAvatarBorderUnderlineFlow().collectAsState(initial = false)
         val unifiedAvatarsLayout by appPreferencesStore.getUnifiedAvatarsLayoutFlow().collectAsState(initial = "side_by_side")
         val showNetworkBadgeDot by appPreferencesStore.isNetworkBadgeDotEnabledFlow().collectAsState(initial = true)
+        val isMinimalistChatHeaderEnabled by appPreferencesStore.isMinimalistChatHeaderEnabledFlow().collectAsState(initial = false)
 
         val contentState = roomListContentState(
             securityBannerDismissed,
@@ -303,6 +304,7 @@ class RoomListPresenter(
             networkAvatarBorderUnderline = networkAvatarBorderUnderline,
             unifiedAvatarsLayout = unifiedAvatarsLayout,
             showNetworkBadgeDot = showNetworkBadgeDot,
+            isMinimalistChatHeaderEnabled = isMinimalistChatHeaderEnabled,
             eventSink = ::handleEvent,
         )
     }

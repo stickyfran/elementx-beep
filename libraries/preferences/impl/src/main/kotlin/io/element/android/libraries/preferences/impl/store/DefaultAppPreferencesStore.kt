@@ -59,6 +59,7 @@ private val networkAvatarBorderUnderlineKey = booleanPreferencesKey("networkAvat
 private val unifiedAvatarsLayoutKey = stringPreferencesKey("unifiedAvatarsLayout")
 private val networkBadgeDotEnabledKey = booleanPreferencesKey("networkBadgeDotEnabled")
 private val customAppearanceJsonKey = stringPreferencesKey("customAppearanceJson")
+private val minimalistChatHeaderEnabledKey = booleanPreferencesKey("minimalistChatHeaderEnabled")
 
 // URLs never contain a newline, so it is a safe delimiter to persist an ordered list in a single String.
 private const val HOMESERVER_HISTORY_DELIMITER = "\n"
@@ -418,6 +419,14 @@ class DefaultAppPreferencesStore(
                 prefs.remove(customAppearanceJsonKey)
             }
         }
+    }
+
+    override fun isMinimalistChatHeaderEnabledFlow(): Flow<Boolean> {
+        return store.data.map { prefs -> prefs[minimalistChatHeaderEnabledKey] ?: false }.distinctUntilChanged()
+    }
+
+    override suspend fun setMinimalistChatHeaderEnabled(enabled: Boolean) {
+        store.edit { prefs -> prefs[minimalistChatHeaderEnabledKey] = enabled }
     }
 
     override suspend fun reset() {

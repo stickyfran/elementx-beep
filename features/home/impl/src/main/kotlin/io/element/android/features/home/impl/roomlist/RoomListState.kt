@@ -41,6 +41,7 @@ data class RoomListState(
     val networkAvatarBorderUnderline: Boolean = false,
     val unifiedAvatarsLayout: String = "side_by_side",
     val showNetworkBadgeDot: Boolean = true,
+    val isMinimalistChatHeaderEnabled: Boolean = false,
     val eventSink: (RoomListEvent) -> Unit,
 ) {
     val displayFilters = contentState is RoomListContentState.Rooms
