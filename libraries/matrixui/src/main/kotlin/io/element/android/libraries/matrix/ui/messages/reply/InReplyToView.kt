@@ -33,11 +33,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.theme.OverrideCompoundColors
+import io.element.android.compound.tokens.generated.compoundColorsDark
+import io.element.android.compound.tokens.generated.compoundColorsLight
 import io.element.android.libraries.core.extensions.toSafeLength
 import io.element.android.libraries.designsystem.atomic.atoms.PlaceholderAtom
 import io.element.android.libraries.designsystem.icons.CompoundDrawables
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.AppearancePresets
+import io.element.android.libraries.designsystem.theme.appearance.AppearanceThemeResolver
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.matrix.api.core.UserId
@@ -262,5 +267,34 @@ internal fun ReplyToInvalidContentPreview() {
 internal fun ReplyToNotFoundContentPreview() {
     ElementPreview {
         ReplyToNotFoundContent(modifier = Modifier.padding(10.dp))
+    }
+}
+
+@PreviewsDayNight
+@Composable
+internal fun InReplyToViewGboardGradientBubblePreview() {
+    ElementPreview {
+        val sunset = requireNotNull(AppearancePresets.findById("gradient_sunset")?.config)
+        val resolved = AppearanceThemeResolver.resolve(
+            config = sunset,
+            isDarkTheme = !ElementTheme.isLightTheme,
+            isBlackTheme = false,
+            baseLight = compoundColorsLight,
+            baseDark = compoundColorsDark,
+        )
+        OverrideCompoundColors(colors = resolved.outgoingBubbleColors) {
+            Column(
+                modifier = Modifier
+                    .background(resolved.outgoingBubbleBrush, RoundedCornerShape(12.dp))
+                    .padding(8.dp),
+            ) {
+                InReplyToView(
+                    inReplyTo = InReplyToDetailsPreviewParam().values.first(),
+                    hideImage = false,
+                    contentValidationValue = ContentValidationValue.Valid,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)),
+                )
+            }
+        }
     }
 }

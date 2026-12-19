@@ -86,6 +86,7 @@ import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.preview.USER_NAME_ALICE
 import io.element.android.libraries.designsystem.text.AdaptativeTitle
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.libraries.designsystem.theme.components.DropdownMenu
 import io.element.android.libraries.designsystem.theme.components.DropdownMenuItem
 import io.element.android.libraries.designsystem.theme.components.Icon
@@ -132,17 +133,25 @@ fun HomeTopBar(
     modifier: Modifier = Modifier,
 ) {
     val contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val hasCustomAppGradient = LocalCustomAppearance.current?.appCanvasBrush != null
     Column(modifier) {
         TopAppBar(
             modifier = Modifier
                 .backgroundVerticalGradient(
-                    isVisible = !areSearchResultsDisplayed,
+                    isVisible = !areSearchResultsDisplayed && !hasCustomAppGradient,
                 )
                 .statusBarsPadding()
                 .padding(contentPadding),
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = ElementTheme.colors.bgCanvasDefault,
-                scrolledContainerColor = ElementTheme.colors.bgCanvasDefault,
+                containerColor = if (hasCustomAppGradient) Color.Transparent else ElementTheme.colors.bgCanvasDefault,
+                scrolledContainerColor = if (hasCustomAppGradient) {
+                    ElementTheme.colors.bgCanvasDefault.copy(alpha = 0.94f)
+                } else {
+                    ElementTheme.colors.bgCanvasDefault
+                },
+                navigationIconContentColor = ElementTheme.colors.iconPrimary,
+                titleContentColor = ElementTheme.colors.textPrimary,
+                actionIconContentColor = ElementTheme.colors.iconPrimary,
             ),
             title = {
                 val currentLabel = if (selectedVirtualSpaceId is io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace) {

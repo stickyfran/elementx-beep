@@ -10,9 +10,12 @@ package io.element.android.features.home.impl
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,13 +59,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.toInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +78,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -100,6 +109,7 @@ import io.element.android.features.home.impl.spaces.HomeSpacesView
 import io.element.android.libraries.androidutils.throttler.FirstThrottler
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.appearanceAppCanvasBackground
 import io.element.android.libraries.designsystem.theme.components.FloatingActionButton
 import io.element.android.libraries.designsystem.theme.components.HorizontalFloatingToolbar
 import io.element.android.libraries.designsystem.theme.components.HorizontalFloatingToolbarItem
@@ -213,7 +223,7 @@ fun HomeView(
                 onSelectSearchResult = { roomId, eventId -> if (firstThrottler.canHandle()) onRoomClick(roomId, eventId) },
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ElementTheme.colors.bgCanvasDefault),
+                    .appearanceAppCanvasBackground(),
             )
         } else {
             // This overlaid view will only be visible when state.displaySearchResults is true
@@ -224,7 +234,7 @@ fun HomeView(
                 onRoomClick = { roomId -> if (firstThrottler.canHandle()) onRoomClick(roomId, null) },
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ElementTheme.colors.bgCanvasDefault)
+                    .appearanceAppCanvasBackground()
             )
         }
 
@@ -250,9 +260,21 @@ private fun HomeScaffold(
     }
 
     val appBarState = rememberTopAppBarState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(appBarState)
+    val enterAlwaysScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(appBarState)
+    val pinnedScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(appBarState)
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
     val roomListState: RoomListState = state.roomListState
+    val isMinimalistHeaderActive = roomListState.isMinimalistChatHeaderEnabled &&
+        state.currentHomeNavigationBarItem == HomeNavigationBarItem.Chats
+    val scrollBehavior = if (isMinimalistHeaderActive) pinnedScrollBehavior else enterAlwaysScrollBehavior
+    var isMinimalHeaderRevealed by rememberSaveable(roomListState.isMinimalistChatHeaderEnabled) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(isMinimalistHeaderActive) {
+        if (!isMinimalistHeaderActive) {
+            isMinimalHeaderRevealed = false
+        }
+    }
 
     BackHandler(enabled = state.isBackHandlerEnabled) {
         if (state.currentHomeNavigationBarItem != HomeNavigationBarItem.Chats) {
@@ -269,6 +291,58 @@ private fun HomeScaffold(
 
     val roomsLazyListState = rememberLazyListState()
     val spacesLazyListState = rememberLazyListState()
+    val density = LocalDensity.current
+    val headerHaptic = LocalHapticFeedback.current
+    val revealThresholdPx = remember(density) { with(density) { 44.dp.toPx() } }
+    val hideThresholdPx = remember(density) { with(density) { 32.dp.toPx() } }
+    val minimalHeaderNestedScrollConnection = remember(roomsLazyListState, revealThresholdPx, hideThresholdPx, headerHaptic) {
+        object : NestedScrollConnection {
+            private var overscrollPullDownPx = 0f
+            private var scrollDownHidePx = 0f
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (isMinimalHeaderRevealed && available.y < 0f) {
+                    scrollDownHidePx += -available.y
+                    overscrollPullDownPx = 0f
+                    if (scrollDownHidePx >= hideThresholdPx) {
+                        isMinimalHeaderRevealed = false
+                        scrollDownHidePx = 0f
+                    }
+                } else if (available.y > 0f) {
+                    scrollDownHidePx = 0f
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                val isAtTop = roomsLazyListState.firstVisibleItemIndex == 0 &&
+                    roomsLazyListState.firstVisibleItemScrollOffset == 0
+                if (!isMinimalHeaderRevealed && isAtTop && available.y > 0f) {
+                    overscrollPullDownPx += available.y
+                    if (overscrollPullDownPx >= revealThresholdPx) {
+                        isMinimalHeaderRevealed = true
+                        overscrollPullDownPx = 0f
+                        headerHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                } else if (!isAtTop || available.y < 0f) {
+                    overscrollPullDownPx = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                overscrollPullDownPx = 0f
+                scrollDownHidePx = 0f
+                return Velocity.Zero
+            }
+        }
+    }
     var activeManagingLabelId by remember { mutableStateOf<String?>(null) }
     val activeManagingLabel = state.beeperLabels.find { it.id == activeManagingLabelId }
 
@@ -300,44 +374,50 @@ private fun HomeScaffold(
     Scaffold(
         modifier = modifier,
         topBar = {
-            HomeTopBar(
-                selectedNavigationItem = state.currentHomeNavigationBarItem,
-                selectedVirtualSpaceId = state.selectedVirtualSpaceId,
-                beeperLabels = state.beeperLabels,
-                currentUserAndNeighbors = state.currentUserAndNeighbors,
-                showAvatarIndicator = state.showAvatarIndicator,
-                areSearchResultsDisplayed = if (roomListState.globalSearchState.isEnabled) {
-                    roomListState.globalSearchState.isSearchActive
-                } else {
-                    roomListState.searchState.isSearchActive
-                },
-                onToggleSearch = {
-                    if (roomListState.globalSearchState.isEnabled) {
-                        roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+            AnimatedVisibility(
+                visible = !isMinimalistHeaderActive || isMinimalHeaderRevealed,
+                enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(200)) + fadeOut(tween(150)),
+            ) {
+                HomeTopBar(
+                    selectedNavigationItem = state.currentHomeNavigationBarItem,
+                    selectedVirtualSpaceId = state.selectedVirtualSpaceId,
+                    beeperLabels = state.beeperLabels,
+                    currentUserAndNeighbors = state.currentUserAndNeighbors,
+                    showAvatarIndicator = state.showAvatarIndicator,
+                    areSearchResultsDisplayed = if (roomListState.globalSearchState.isEnabled) {
+                        roomListState.globalSearchState.isSearchActive
                     } else {
-                        roomListState.eventSink(RoomListEvent.ToggleSearchResults)
-                    }
-                },
-                onStartChatClick = onStartChatClick,
-                onMenuActionClick = onMenuActionClick,
-                onOpenSettings = onOpenSettings,
-                onAccountSwitch = { sessionId ->
-                    // The user has switched account by swiping their avatar, so they know the gesture.
-                    state.eventSink(HomeEvent.DismissSwipeAvatarAnnouncement)
-                    onSwitchToAccount(sessionId)
-                },
-                scrollBehavior = scrollBehavior,
-                displayFilters = state.displayRoomListFilters,
-                filtersState = roomListState.filtersState,
-                spaceFiltersState = roomListState.spaceFiltersState,
-                canReportBug = state.canReportBug,
-                onSyncClick = { state.eventSink(HomeEvent.TriggerSmartSync) },
-                isSyncing = state.beeperSyncState is io.element.android.features.beeperbridge.api.BeeperSyncState.Syncing,
-                onLabelEditClick = { label ->
-                    activeManagingLabelId = label.id
-                },
-                modifier = Modifier
-            )
+                        roomListState.searchState.isSearchActive
+                    },
+                    onToggleSearch = {
+                        if (roomListState.globalSearchState.isEnabled) {
+                            roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+                        } else {
+                            roomListState.eventSink(RoomListEvent.ToggleSearchResults)
+                        }
+                    },
+                    onStartChatClick = onStartChatClick,
+                    onMenuActionClick = onMenuActionClick,
+                    onOpenSettings = onOpenSettings,
+                    onAccountSwitch = { sessionId ->
+                        // The user has switched account by swiping their avatar, so they know the gesture.
+                        state.eventSink(HomeEvent.DismissSwipeAvatarAnnouncement)
+                        onSwitchToAccount(sessionId)
+                    },
+                    scrollBehavior = scrollBehavior,
+                    displayFilters = state.displayRoomListFilters,
+                    filtersState = roomListState.filtersState,
+                    spaceFiltersState = roomListState.spaceFiltersState,
+                    canReportBug = state.canReportBug,
+                    onSyncClick = { state.eventSink(HomeEvent.TriggerSmartSync) },
+                    isSyncing = state.beeperSyncState is io.element.android.features.beeperbridge.api.BeeperSyncState.Syncing,
+                    onLabelEditClick = { label ->
+                        activeManagingLabelId = label.id
+                    },
+                    modifier = Modifier
+                )
+            }
         },
         floatingActionButton = {
             val coroutineScope = rememberCoroutineScope()
@@ -419,7 +499,13 @@ private fun HomeScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .then(
+                        if (isMinimalistHeaderActive) {
+                            Modifier.nestedScroll(minimalHeaderNestedScrollConnection)
+                        } else {
+                            Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                        }
+                    )
             ) {
                 when (state.currentHomeNavigationBarItem) {
                     HomeNavigationBarItem.Chats -> {
@@ -437,6 +523,13 @@ private fun HomeScaffold(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .then(
+                                    if (isMinimalistHeaderActive && !isMinimalHeaderRevealed) {
+                                        Modifier.statusBarsPadding()
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .padding(outerPadding)
                                 .consumeWindowInsets(outerPadding)
                                 .pointerInput(Unit) {
@@ -728,6 +821,31 @@ internal fun HomeViewPreview(@PreviewParameter(HomeStatePreviewParam::class) sta
 internal fun HomeViewA11yPreview() = ElementPreview {
     HomeView(
         homeState = aHomeState(),
+        onRoomClick = { _, _ -> },
+        onSettingsClick = {},
+        onAddAccountClick = {},
+        onSwitchToAccount = {},
+        onSetUpRecoveryClick = {},
+        onConfirmRecoveryKeyClick = {},
+        onStartChatClick = {},
+        onCreateSpaceClick = {},
+        onRoomSettingsClick = {},
+        onReportRoomClick = {},
+        onMenuActionClick = {},
+        onDeclineInviteAndBlockUser = {},
+        acceptDeclineInviteView = {},
+        leaveRoomView = {}
+    )
+}
+
+@PreviewsDayNight
+@Composable
+internal fun HomeViewMinimalistHeaderHiddenPreview() = ElementPreview {
+    val base = aHomeState()
+    HomeView(
+        homeState = base.copy(
+            roomListState = base.roomListState.copy(isMinimalistChatHeaderEnabled = true),
+        ),
         onRoomClick = { _, _ -> },
         onSettingsClick = {},
         onAddAccountClick = {},

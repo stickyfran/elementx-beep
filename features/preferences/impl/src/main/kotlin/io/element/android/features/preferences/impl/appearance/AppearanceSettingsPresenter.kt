@@ -58,9 +58,18 @@ class AppearanceSettingsPresenter(
             appPreferencesStore.getCustomAppearanceJsonFlow()
         }.collectAsState(initial = null)
 
-        val activeConfig = remember(storedJson) {
+        val isMinimalistChatHeaderEnabled by remember {
+            appPreferencesStore.isMinimalistChatHeaderEnabledFlow()
+        }.collectAsState(initial = false)
+
+        val persistedConfig = remember(storedJson) {
             CustomAppearanceCodec.decode(storedJson)
         }
+        var draftConfig by remember { mutableStateOf<CustomAppearanceConfig?>(null) }
+        LaunchedEffect(storedJson) {
+            draftConfig = null
+        }
+        val activeConfig = draftConfig ?: persistedConfig
 
         val isForcedDark = currentTheme == Theme.Dark || currentTheme == Theme.Black
         var previewDarkMode by remember { mutableStateOf(isForcedDark) }
@@ -97,6 +106,7 @@ class AppearanceSettingsPresenter(
         }
 
         fun persistConfig(newConfig: CustomAppearanceConfig?) {
+            draftConfig = null
             sessionCoroutineScope.launch {
                 val json = newConfig?.let { CustomAppearanceCodec.encode(it) }
                 appPreferencesStore.setCustomAppearanceJson(json)
@@ -120,6 +130,61 @@ class AppearanceSettingsPresenter(
                 useAppCanvasGradient = true,
                 accentColor = 0xFF6D4AFFL,
             )
+        }
+
+        fun buildMixerStopUpdate(index: Int, argb: Long): CustomAppearanceConfig {
+            val base = currentOrEditableConfig()
+            val colors = base.timelineFill.colors.toMutableList()
+            while (colors.size <= index) {
+                colors.add(0xFFE0F2FFL)
+            }
+            colors[index] = argb or 0xFF000000L
+            val softCanvas = colors.map { c ->
+                WcagContrastEngine.blendArgb(c.toInt(), 0xFFFFFFFF.toInt(), 0.45f).toLong() and 0xFFFFFFFFL
+            }
+            return base.copy(
+                presetId = null,
+                name = "Custom",
+                isDarkNative = false,
+                timelineFill = base.timelineFill.copy(colors = colors),
+                appCanvasFill = if (base.appCanvasFill == null || base.presetId != null) {
+                    GradientSpec(softCanvas, GradientDirection.Vertical)
+                } else {
+                    base.appCanvasFill
+                },
+            )
+        }
+
+        fun buildLayerColorUpdate(layer: AppearanceEditorLayer, argb: Long): CustomAppearanceConfig {
+            val base = currentOrEditableConfig()
+            val opaque = argb or 0xFF000000L
+            return when (layer) {
+                AppearanceEditorLayer.AppBackground -> base.copy(
+                    presetId = null,
+                    appCanvasFill = GradientSpec(listOf(opaque)),
+                    useAppCanvasGradient = false,
+                )
+                AppearanceEditorLayer.Timeline -> base.copy(
+                    presetId = null,
+                    timelineFill = GradientSpec(listOf(opaque), base.timelineFill.direction),
+                )
+                AppearanceEditorLayer.OutgoingBubble -> base.copy(
+                    presetId = null,
+                    outgoingBubbleFill = GradientSpec(listOf(opaque)),
+                )
+                AppearanceEditorLayer.IncomingBubble -> base.copy(
+                    presetId = null,
+                    incomingBubbleColor = opaque,
+                )
+                AppearanceEditorLayer.Accent -> base.copy(
+                    presetId = null,
+                    accentColor = opaque,
+                )
+                AppearanceEditorLayer.Text -> base.copy(
+                    presetId = null,
+                    customPrimaryTextColor = opaque,
+                )
+            }
         }
 
         fun handleEvent(event: AppearanceSettingsEvent) {
@@ -170,29 +235,11 @@ class AppearanceSettingsPresenter(
                 is AppearanceSettingsEvent.SelectMixerStop -> {
                     activeMixerStopIndex = event.index.coerceIn(0, 2)
                 }
+                is AppearanceSettingsEvent.PreviewMixerStopColor -> {
+                    draftConfig = buildMixerStopUpdate(event.index, event.argb)
+                }
                 is AppearanceSettingsEvent.SetMixerStopColor -> {
-                    val base = currentOrEditableConfig()
-                    val colors = base.timelineFill.colors.toMutableList()
-                    while (colors.size <= event.index) {
-                        colors.add(0xFFE0F2FFL)
-                    }
-                    colors[event.index] = event.argb or 0xFF000000L
-                    val softCanvas = colors.map { c ->
-                        WcagContrastEngine.blendArgb(c.toInt(), 0xFFFFFFFF.toInt(), 0.45f).toLong() and 0xFFFFFFFFL
-                    }
-                    persistConfig(
-                        base.copy(
-                            presetId = null,
-                            name = "Custom",
-                            isDarkNative = false,
-                            timelineFill = base.timelineFill.copy(colors = colors),
-                            appCanvasFill = if (base.appCanvasFill == null || base.presetId != null) {
-                                GradientSpec(softCanvas, GradientDirection.Vertical)
-                            } else {
-                                base.appCanvasFill
-                            },
-                        )
-                    )
+                    persistConfig(buildMixerStopUpdate(event.index, event.argb))
                 }
                 is AppearanceSettingsEvent.SetGradientDirection -> {
                     val base = currentOrEditableConfig()
@@ -239,37 +286,11 @@ class AppearanceSettingsPresenter(
                         )
                     )
                 }
+                is AppearanceSettingsEvent.PreviewLayerColor -> {
+                    draftConfig = buildLayerColorUpdate(event.layer, event.argb)
+                }
                 is AppearanceSettingsEvent.SetLayerColor -> {
-                    val base = currentOrEditableConfig()
-                    val opaque = event.argb or 0xFF000000L
-                    val updated = when (event.layer) {
-                        AppearanceEditorLayer.AppBackground -> base.copy(
-                            presetId = null,
-                            appCanvasFill = GradientSpec(listOf(opaque)),
-                            useAppCanvasGradient = false,
-                        )
-                        AppearanceEditorLayer.Timeline -> base.copy(
-                            presetId = null,
-                            timelineFill = GradientSpec(listOf(opaque), base.timelineFill.direction),
-                        )
-                        AppearanceEditorLayer.OutgoingBubble -> base.copy(
-                            presetId = null,
-                            outgoingBubbleFill = GradientSpec(listOf(opaque)),
-                        )
-                        AppearanceEditorLayer.IncomingBubble -> base.copy(
-                            presetId = null,
-                            incomingBubbleColor = opaque,
-                        )
-                        AppearanceEditorLayer.Accent -> base.copy(
-                            presetId = null,
-                            accentColor = opaque,
-                        )
-                        AppearanceEditorLayer.Text -> base.copy(
-                            presetId = null,
-                            customPrimaryTextColor = opaque,
-                        )
-                    }
-                    persistConfig(updated)
+                    persistConfig(buildLayerColorUpdate(event.layer, event.argb))
                 }
                 is AppearanceSettingsEvent.ResetLayerToAuto -> {
                     val base = currentOrEditableConfig()
@@ -295,6 +316,13 @@ class AppearanceSettingsPresenter(
                         )
                     )
                 }
+                is AppearanceSettingsEvent.PreviewCustomPrimaryTextColor -> {
+                    val base = currentOrEditableConfig()
+                    draftConfig = base.copy(
+                        presetId = null,
+                        customPrimaryTextColor = event.argb or 0xFF000000L,
+                    )
+                }
                 is AppearanceSettingsEvent.SetCustomPrimaryTextColor -> {
                     val base = currentOrEditableConfig()
                     persistConfig(
@@ -312,6 +340,16 @@ class AppearanceSettingsPresenter(
                             customSecondaryTextColor = event.argb or 0xFF000000L,
                         )
                     )
+                }
+                AppearanceSettingsEvent.CommitDraftAppearance -> {
+                    draftConfig?.let { pending ->
+                        persistConfig(pending)
+                    }
+                }
+                is AppearanceSettingsEvent.SetMinimalistChatHeaderEnabled -> {
+                    sessionCoroutineScope.launch {
+                        appPreferencesStore.setMinimalistChatHeaderEnabled(event.enabled)
+                    }
                 }
                 AppearanceSettingsEvent.ResetToClassic -> {
                     activeMixerStopIndex = 0
@@ -336,6 +374,7 @@ class AppearanceSettingsPresenter(
             activeMixerStopIndex = activeMixerStopIndex,
             showLayerTuning = showLayerTuning,
             selectedLayer = selectedLayer,
+            isMinimalistChatHeaderEnabled = isMinimalistChatHeaderEnabled,
             eventSink = ::handleEvent,
         )
     }

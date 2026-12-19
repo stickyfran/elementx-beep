@@ -196,6 +196,10 @@ interface AppPreferencesStore {
     fun getCustomAppearanceJsonFlow(): Flow<String?>
     suspend fun setCustomAppearanceJson(json: String?)
 
+    /** Whether the Chats screen hides its top bar and filters until revealed by an upward overscroll gesture. */
+    fun isMinimalistChatHeaderEnabledFlow(): Flow<Boolean>
+    suspend fun setMinimalistChatHeaderEnabled(enabled: Boolean)
+
     /** Erases every app preference, so they all fall back to their defaults. */
     suspend fun reset()
 }

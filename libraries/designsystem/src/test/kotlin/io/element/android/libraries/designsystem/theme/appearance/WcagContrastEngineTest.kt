@@ -89,6 +89,8 @@ class WcagContrastEngineTest {
             assertWithMessage("${config.name} light canvas").that(lightResolved.canvasContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
             assertWithMessage("${config.name} light outgoing").that(lightResolved.outgoingBubbleContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
             assertWithMessage("${config.name} light incoming").that(lightResolved.incomingBubbleContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
+            assertWithMessage("${config.name} light outgoing quote").that(lightResolved.outgoingQuoteContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
+            assertWithMessage("${config.name} light incoming quote").that(lightResolved.incomingQuoteContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
 
             val darkResolved = AppearanceThemeResolver.resolve(
                 config = config,
@@ -100,6 +102,8 @@ class WcagContrastEngineTest {
             assertWithMessage("${config.name} dark canvas").that(darkResolved.canvasContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
             assertWithMessage("${config.name} dark outgoing").that(darkResolved.outgoingBubbleContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
             assertWithMessage("${config.name} dark incoming").that(darkResolved.incomingBubbleContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
+            assertWithMessage("${config.name} dark outgoing quote").that(darkResolved.outgoingQuoteContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
+            assertWithMessage("${config.name} dark incoming quote").that(darkResolved.incomingQuoteContrastRatio).isAtLeast(WcagContrastEngine.WCAG_AA_NORMAL_TEXT)
         }
     }
 }

@@ -22,6 +22,7 @@ sealed interface AppearanceSettingsEvent {
     // Gradient mixer events
     data class SetGradientStopCount(val count: Int) : AppearanceSettingsEvent
     data class SelectMixerStop(val index: Int) : AppearanceSettingsEvent
+    data class PreviewMixerStopColor(val index: Int, val argb: Long) : AppearanceSettingsEvent
     data class SetMixerStopColor(val index: Int, val argb: Long) : AppearanceSettingsEvent
     data class SetGradientDirection(val direction: GradientDirection) : AppearanceSettingsEvent
     data object ReverseGradientColors : AppearanceSettingsEvent
@@ -31,11 +32,15 @@ sealed interface AppearanceSettingsEvent {
     data object ToggleLayerTuning : AppearanceSettingsEvent
     data class SelectEditorLayer(val layer: AppearanceEditorLayer) : AppearanceSettingsEvent
     data class ToggleAppCanvasGradient(val enabled: Boolean) : AppearanceSettingsEvent
+    data class PreviewLayerColor(val layer: AppearanceEditorLayer, val argb: Long) : AppearanceSettingsEvent
     data class SetLayerColor(val layer: AppearanceEditorLayer, val argb: Long) : AppearanceSettingsEvent
     data class ResetLayerToAuto(val layer: AppearanceEditorLayer) : AppearanceSettingsEvent
     data class SetTextContrastMode(val mode: TextContrastMode) : AppearanceSettingsEvent
+    data class PreviewCustomPrimaryTextColor(val argb: Long) : AppearanceSettingsEvent
     data class SetCustomPrimaryTextColor(val argb: Long) : AppearanceSettingsEvent
     data class SetCustomSecondaryTextColor(val argb: Long) : AppearanceSettingsEvent
+    data object CommitDraftAppearance : AppearanceSettingsEvent
 
+    data class SetMinimalistChatHeaderEnabled(val enabled: Boolean) : AppearanceSettingsEvent
     data object ResetToClassic : AppearanceSettingsEvent
 }

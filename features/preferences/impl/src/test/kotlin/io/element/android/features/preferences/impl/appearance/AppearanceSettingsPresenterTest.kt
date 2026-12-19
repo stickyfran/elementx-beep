@@ -101,4 +101,51 @@ class AppearanceSettingsPresenterTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `present - live HSL preview updates state without writing to store until committed`() = runTest {
+        val store = InMemoryAppPreferencesStore()
+        val presenter = AppearanceSettingsPresenter(
+            appPreferencesStore = store,
+            featureFlagService = FakeFeatureFlagService(),
+            sessionCoroutineScope = backgroundScope,
+        )
+        presenter.test {
+            val initial = awaitItem()
+            val previewColor = 0xFFFF88AAL
+            initial.eventSink(AppearanceSettingsEvent.PreviewMixerStopColor(0, previewColor))
+            val previewed = consumeItemsUntilPredicate {
+                it.activeConfig?.timelineFill?.colors?.firstOrNull() == previewColor
+            }.last()
+            // Still not written to store during slider drag
+            assertThat(store.getCustomAppearanceJsonFlow().first()).isNull()
+
+            // Persisted once slider drag finishes
+            previewed.eventSink(AppearanceSettingsEvent.CommitDraftAppearance)
+            val persistedJson = store.getCustomAppearanceJsonFlow().first { it != null }
+            assertThat(CustomAppearanceCodec.decode(persistedJson)?.timelineFill?.colors?.firstOrNull())
+                .isEqualTo(previewColor)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - minimalist chat header toggle persists to store`() = runTest {
+        val store = InMemoryAppPreferencesStore()
+        val presenter = AppearanceSettingsPresenter(
+            appPreferencesStore = store,
+            featureFlagService = FakeFeatureFlagService(),
+            sessionCoroutineScope = backgroundScope,
+        )
+        presenter.test {
+            val initial = awaitItem()
+            assertThat(initial.isMinimalistChatHeaderEnabled).isFalse()
+
+            initial.eventSink(AppearanceSettingsEvent.SetMinimalistChatHeaderEnabled(true))
+            val enabled = consumeItemsUntilPredicate { it.isMinimalistChatHeaderEnabled }.last()
+            assertThat(enabled.isMinimalistChatHeaderEnabled).isTrue()
+            assertThat(store.isMinimalistChatHeaderEnabledFlow().first()).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }
