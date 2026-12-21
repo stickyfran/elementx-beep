@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Build Release APK
 
 on:
   push:
@@ -63,16 +63,16 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
-      # ── 7. Build Debug APK ──────────────────────────────────────
-      - name: Build Debug APK
-        run: ./gradlew assembleGplayDebug $CI_GRADLE_ARG_PROPERTIES
+      # ── 7. Build Release APK ────────────────────────────────────
+      - name: Build Release APK
+        run: ./gradlew assembleFdroidRelease $CI_GRADLE_ARG_PROPERTIES
 
       # ── 8. Upload APK como artifact ─────────────────────────────
-      - name: Upload Debug APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: elementx-beep-debug-${{ github.sha }}
-          path: app/build/outputs/apk/gplay/debug/*.apk
+          name: elementx-beep-release-${{ github.sha }}
+          path: app/build/outputs/apk/fdroid/release/*.apk
           retention-days: 14
 
       # ── 9. Comentar en PR con link de descarga ─────────────────
@@ -86,7 +86,7 @@ jobs:
             const body = `## 📱 APK de prueba disponible\n\n` +
               `El build se completó exitosamente.\n\n` +
               `**Descargá el APK desde:** [Artifacts de este workflow run](https://github.com/${owner}/${repo}/actions/runs/${run_id})\n\n` +
-              `> Buscá el artifact \`elementx-beep-debug-${context.sha.substring(0, 7)}\`\n\n` +
+              `> Buscá el artifact \`elementx-beep-release-${context.sha.substring(0, 7)}\`\n\n` +
               `Commit: \`${context.sha.substring(0, 7)}\``;
             github.rest.issues.createComment({
               owner, repo,
