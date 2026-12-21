@@ -300,6 +300,7 @@ class DefaultBeeperAiSummaryService @Inject constructor(
         roomId: String,
         roomName: String,
         query: String,
+        recentMessages: List<String>?,
     ): Result<String> = withContext(dispatchers.io) {
         val stateFlow = getOrCreateStateFlow(roomId)
         val currentState = stateFlow.value
@@ -339,6 +340,11 @@ class DefaultBeeperAiSummaryService @Inject constructor(
                 put("context", baseSuccessState.summary)
                 put("history", historyArray)
                 put("query", query)
+                if (!recentMessages.isNullOrEmpty()) {
+                    val msgArray = JSONArray()
+                    recentMessages.forEach { msgArray.put(it) }
+                    put("recentMessages", msgArray)
+                }
             }
 
             val requestBuilder = Request.Builder()
@@ -402,6 +408,53 @@ class DefaultBeeperAiSummaryService @Inject constructor(
             )
             stateFlow.value = errState
             saveStateToDisk(roomId, errState)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun suggestMerges(): Result<List<io.element.android.features.beeperbridge.api.SuggestedMergeCandidate>> = withContext(dispatchers.io) {
+        try {
+            val sessionData = sessionStore.getSession(matrixClient.sessionId.value)
+            val baseUrl = sessionData?.homeserverUrl?.trimEnd('/') ?: "https://francomusco.duckdns.org"
+            val url = "$baseUrl/_api/gemini/suggest-merges"
+
+            val requestBuilder = Request.Builder()
+                .url(url)
+                .post("{}".toRequestBody(jsonMediaType))
+            sessionData?.accessToken?.let { token ->
+                requestBuilder.addHeader("Authorization", "Bearer $token")
+            }
+
+            val response = okHttpClient.newCall(requestBuilder.build()).execute()
+            val bodyString = response.body?.string() ?: ""
+            if (!response.isSuccessful) {
+                val errorMsg = try {
+                    JSONObject(bodyString).optString("error", "HTTP error ${response.code}")
+                } catch (_: Exception) {
+                    "HTTP error ${response.code}"
+                }
+                return@withContext Result.failure(Exception(errorMsg))
+            }
+
+            val json = JSONObject(bodyString)
+            val candidatesArray = json.optJSONArray("candidates") ?: JSONArray()
+            val candidates = mutableListOf<io.element.android.features.beeperbridge.api.SuggestedMergeCandidate>()
+            for (i in 0 until candidatesArray.length()) {
+                val item = candidatesArray.optJSONObject(i) ?: continue
+                candidates.add(
+                    io.element.android.features.beeperbridge.api.SuggestedMergeCandidate(
+                        primaryRoomId = item.optString("primaryRoomId"),
+                        primaryName = item.optString("primaryName"),
+                        secondaryRoomId = item.optString("secondaryRoomId"),
+                        secondaryName = item.optString("secondaryName"),
+                        confidence = item.optDouble("confidence", 0.0).toFloat(),
+                        reason = item.optString("reason"),
+                    )
+                )
+            }
+            Result.success(candidates)
+        } catch (e: Exception) {
+            Timber.e(e, "Exception requesting merge suggestions from Gemini")
             Result.failure(e)
         }
     }

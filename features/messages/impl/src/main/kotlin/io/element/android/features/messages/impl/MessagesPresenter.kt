@@ -281,6 +281,8 @@ class MessagesPresenter(
 
         val areAnimationsEnabled by featureFlagService.isFeatureEnabledFlow(FeatureFlags.StickerAndCameraAnimations)
             .collectAsState(initial = true)
+        val exitChatOnKeyboardBack by featureFlagService.isFeatureEnabledFlow(FeatureFlags.ExitChatOnKeyboardBack)
+            .collectAsState(initial = false)
 
         fun handleEvent(event: MessagesEvent) {
             when (event) {
@@ -701,6 +703,7 @@ class MessagesPresenter(
                 timelineState.timelineMode !is Timeline.Mode.Thread &&
                 !timelineState.isSelectionModeActive,
             areAnimationsEnabled = areAnimationsEnabled,
+            exitChatOnKeyboardBack = exitChatOnKeyboardBack,
             isBridgedRoom = isBridgedRoom,
             bridgedCallPhone = bridgedCallPhone,
             hasWhatsAppCallOption = hasWhatsAppCallOption,

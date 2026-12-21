@@ -17,8 +17,8 @@ import io.element.android.libraries.matrix.api.roomlist.RoomListFilter as Matrix
  */
 enum class RoomListFilter(val stringResource: Int) {
     Unread(R.string.screen_roomlist_filter_unreads),
-    People(R.string.screen_roomlist_filter_people),
     Rooms(R.string.screen_roomlist_filter_rooms),
+    People(R.string.screen_roomlist_filter_people),
     Favourites(R.string.screen_roomlist_filter_favourites),
     Invites(R.string.screen_roomlist_filter_invites);
 

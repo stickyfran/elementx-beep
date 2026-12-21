@@ -19,6 +19,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationChannelGroupCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import dev.zacsweers.metro.AppScope
@@ -26,28 +27,45 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import io.element.android.appconfig.NotificationConfig
+import io.element.android.features.beeperbridge.api.BeeperLabel
 import io.element.android.features.enterprise.api.EnterpriseService
-import io.element.android.libraries.core.coroutine.CoroutineDispatchers
+import io.element.android.libraries.androidutils.system.startNotificationChannelSettingsIntent
 import io.element.android.libraries.core.extensions.runCatchingExceptions
+import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 import io.element.android.libraries.preferences.api.store.NotificationSound
+import io.element.android.libraries.preferences.api.store.NotificationSoundChannelConfig
+import io.element.android.libraries.push.api.notifications.NotificationChannelConstants
 import io.element.android.libraries.push.api.notifications.NotificationChannelService
 import io.element.android.libraries.push.api.notifications.NotificationSoundUpdater
 import io.element.android.libraries.push.impl.R
+import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.services.toolbox.api.strings.StringProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import dev.zacsweers.metro.Inject
+import java.util.concurrent.ConcurrentHashMap
 
 /* ==========================================================================================
- * IDs for channels
+ * IDs for channels & channel groups
  * ========================================================================================== */
-internal const val SILENT_NOTIFICATION_CHANNEL_ID = "DEFAULT_SILENT_NOTIFICATION_CHANNEL_ID_V2"
-internal const val NOISY_NOTIFICATION_CHANNEL_ID_BASE = "DEFAULT_NOISY_NOTIFICATION_CHANNEL_ID_V2"
-internal const val CALL_NOTIFICATION_CHANNEL_ID = "CALL_NOTIFICATION_CHANNEL_ID_V3"
-internal const val RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE = "RINGING_CALL_NOTIFICATION_CHANNEL_ID"
+internal const val SILENT_NOTIFICATION_CHANNEL_ID = NotificationChannelConstants.SILENT_CHANNEL_ID
+internal const val NOISY_NOTIFICATION_CHANNEL_ID_BASE = NotificationChannelConstants.DIRECT_MESSAGES_CHANNEL_ID_BASE
+internal const val GROUPS_NOTIFICATION_CHANNEL_ID_BASE = NotificationChannelConstants.GROUPS_CHANNEL_ID_BASE
+internal const val CALL_NOTIFICATION_CHANNEL_ID = NotificationChannelConstants.CALL_NOTIFICATION_CHANNEL_ID
+internal const val RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE = NotificationChannelConstants.RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE
+internal const val CHANNEL_GROUP_GENERAL = NotificationChannelConstants.CHANNEL_GROUP_GENERAL
+internal const val CHANNEL_GROUP_LABELS = NotificationChannelConstants.CHANNEL_GROUP_LABELS
+internal const val LABEL_CHANNEL_PREFIX = NotificationChannelConstants.LABEL_CHANNEL_PREFIX
 
 private fun versionedChannelId(base: String, version: Int): String =
     if (version <= 0) base else "${base}_v$version"
@@ -61,22 +79,14 @@ internal fun ringingCallNotificationChannelId(version: Int): String =
 /**
  * on devices >= android O, we need to define a channel for each notifications.
  *
- * Extends [NotificationSoundUpdater] so consumers can re-create the noisy and ringing-call
- * channels when the user picks a new sound URI in settings.
+ * Extends [NotificationSoundUpdater] and [NotificationChannelService].
  */
-interface NotificationChannels : NotificationSoundUpdater {
+interface NotificationChannels : NotificationSoundUpdater, NotificationChannelService {
     /**
      * Get the channel for incoming call.
      * @param ring true if the device should ring when receiving the call.
      */
     fun getChannelForIncomingCall(ring: Boolean): String
-
-    fun getChannelIdForRoom(
-        sessionId: SessionId,
-        roomId: io.element.android.libraries.matrix.api.core.RoomId,
-        isDm: Boolean,
-        noisy: Boolean,
-    ): String = getChannelIdForMessage(sessionId = sessionId, noisy = noisy)
 
     /**
      * Get the channel for messages.
@@ -86,11 +96,23 @@ interface NotificationChannels : NotificationSoundUpdater {
     fun getChannelIdForMessage(sessionId: SessionId, noisy: Boolean): String
 
     /**
+     * Resolves the appropriate channel for a room message based on DM status, labels, and noise.
+     */
+    fun getChannelIdForRoom(
+        sessionId: SessionId,
+        roomId: RoomId,
+        isDm: Boolean,
+        noisy: Boolean,
+    ): String
+
+    /**
      * Get the channel for test notifications.
      */
     fun getChannelIdForTest(): String
 
     fun getSilentChannelId(): String = SILENT_NOTIFICATION_CHANNEL_ID
+
+    fun syncLabelChannels(labels: List<BeeperLabel>)
 }
 
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O)
@@ -98,32 +120,39 @@ private fun supportNotificationChannels() = Build.VERSION.SDK_INT >= Build.VERSI
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class, binding = binding<NotificationChannels>())
-@ContributesBinding(AppScope::class, binding = binding<NotificationChannelService>())
 @ContributesBinding(AppScope::class, binding = binding<NotificationSoundUpdater>())
-class DefaultNotificationChannels(
+@ContributesBinding(AppScope::class, binding = binding<NotificationChannelService>())
+class DefaultNotificationChannels @Inject constructor(
     private val notificationManager: NotificationManagerCompat,
     private val stringProvider: StringProvider,
     @ApplicationContext
     private val context: Context,
     private val enterpriseService: EnterpriseService,
     private val appPreferencesStore: AppPreferencesStore,
-    private val coroutineDispatchers: CoroutineDispatchers,
+    @AppCoroutineScope
+    private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default),
 ) : NotificationChannels, NotificationChannelService {
     @Volatile private var currentNoisyChannelId: String = NOISY_NOTIFICATION_CHANNEL_ID_BASE
+    @Volatile private var currentGroupsChannelId: String = GROUPS_NOTIFICATION_CHANNEL_ID_BASE
     @Volatile private var currentRingingCallChannelId: String = RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE
+    @Volatile private var cachedMessageSound: NotificationSound = NotificationSound.SystemDefault
+
+    @Volatile private var roomToLabels: Map<String, List<String>> = emptyMap()
+    private val activeLabelChannelIds = ConcurrentHashMap.newKeySet<String>()
+    private val createdLabelTitles = ConcurrentHashMap<String, String>()
+    @Volatile private var preferredLabelChannels: Map<String, String> = emptyMap()
 
     // Serializes concurrent recreate* calls; readers stay lock-free via @Volatile on the id fields.
     private val recreateLock = Any()
 
-    override fun getDirectMessagesChannelId(): String = currentNoisyChannelId
-    override fun getGroupMessagesChannelId(): String = currentNoisyChannelId
-    override fun getChannelIdForLabel(labelId: String): String = currentNoisyChannelId
-    override fun openChannelSettings(context: Context, channelId: String) = Unit
-    override fun openDirectMessagesChannelSettings(context: Context) = Unit
-    override fun openGroupMessagesChannelSettings(context: Context) = Unit
-    override fun syncLabelDataChannels(labels: List<io.element.android.libraries.push.api.notifications.ChannelLabelData>) = Unit
-
     init {
+        appPreferencesStore.getRoomPreferredLabelChannelsFlow()
+            .distinctUntilChanged()
+            .onEach { map ->
+                preferredLabelChannels = map
+            }
+            .launchIn(coroutineScope)
+
         createNotificationChannels()
     }
 
@@ -137,23 +166,46 @@ class DefaultNotificationChannels(
 
         val accentColor = NotificationConfig.NOTIFICATION_ACCENT_COLOR
 
-        // Single-snapshot read; keep this path minimal — extra ContentResolver lookups here would
-        // risk a cold-start ANR.
-        val config = runBlocking {
-            val initial = appPreferencesStore.getNotificationSoundChannelConfig()
-            // Pre-dialog builds mapped the noisy `SystemDefault` to our bundled message.mp3.
-            // Now `SystemDefault` means Android's system tone, so untouched legacy state would
-            // silently flip sound. Promote it to `ElementDefault` once, gated on version==0 so the
-            // migration is idempotent.
-            if (initial.messageSoundVersion == 0 && initial.messageSound == NotificationSound.SystemDefault) {
-                appPreferencesStore.setMessageSoundAndIncrementVersion(NotificationSound.ElementDefault, title = null)
-                appPreferencesStore.getNotificationSoundChannelConfig()
-            } else {
-                initial
-            }
-        }
+        // Create notification channel groups first
+        val generalGroup = NotificationChannelGroupCompat.Builder(CHANNEL_GROUP_GENERAL)
+            .setName(stringProvider.getString(CommonStrings.notification_channel_group_general).ifEmpty { "Mensajería general" })
+            .build()
+        val labelsGroup = NotificationChannelGroupCompat.Builder(CHANNEL_GROUP_LABELS)
+            .setName(stringProvider.getString(CommonStrings.notification_channel_group_labels).ifEmpty { "Etiquetas y badges" })
+            .build()
+        notificationManager.createNotificationChannelGroup(generalGroup)
+        notificationManager.createNotificationChannelGroup(labelsGroup)
 
+        // Single-snapshot read with safety timeout; keep this path minimal — extra ContentResolver lookups here would
+        // risk a cold-start ANR.
+        val config = runCatching {
+            runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(2000L) {
+                    val initial = appPreferencesStore.getNotificationSoundChannelConfig()
+                    // Pre-dialog builds mapped the noisy `SystemDefault` to our bundled message.mp3.
+                    // Now `SystemDefault` means Android's system tone, so untouched legacy state would
+                    // silently flip sound. Promote it to `ElementDefault` once, gated on version==0 so the
+                    // migration is idempotent.
+                    if (initial.messageSoundVersion == 0 && initial.messageSound == NotificationSound.SystemDefault) {
+                        appPreferencesStore.setMessageSoundAndIncrementVersion(NotificationSound.ElementDefault, title = null)
+                        appPreferencesStore.getNotificationSoundChannelConfig()
+                    } else {
+                        initial
+                    }
+                }
+            }
+        }.getOrNull() ?: NotificationSoundChannelConfig(
+            messageSound = NotificationSound.SystemDefault,
+            messageSoundVersion = 0,
+            messageSoundDisplayName = null,
+            callRingtone = NotificationSound.SystemDefault,
+            callRingtoneVersion = 0,
+            callRingtoneDisplayName = null,
+        )
+
+        cachedMessageSound = config.messageSound
         currentNoisyChannelId = noisyNotificationChannelId(config.messageSoundVersion)
+        currentGroupsChannelId = GROUPS_NOTIFICATION_CHANNEL_ID_BASE
         currentRingingCallChannelId = ringingCallNotificationChannelId(config.callRingtoneVersion)
 
         // Migration - the noisy channel was deleted and recreated when sound preference was changed (id was DEFAULT_NOISY_NOTIFICATION_CHANNEL_ID_BASE
@@ -174,7 +226,7 @@ class DefaultNotificationChannels(
             "CALL_NOTIFICATION_CHANNEL_ID_V2",
             "LISTEN_FOR_EVENTS_NOTIFICATION_CHANNEL_ID",
         )) {
-            if (notificationManager.getNotificationChannel(channelId) != null) {
+            notificationManager.getNotificationChannel(channelId)?.let {
                 notificationManager.deleteNotificationChannel(channelId)
             }
         }
@@ -182,12 +234,21 @@ class DefaultNotificationChannels(
         deleteStaleVersionedChannels(NOISY_NOTIFICATION_CHANNEL_ID_BASE, currentNoisyChannelId)
         deleteStaleVersionedChannels(RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE, currentRingingCallChannelId)
 
-        // Default notification importance: shows everywhere, makes noise, but does not visually intrude.
+        // Direct messages noisy channel
         val noisySoundUri = resolveNoisySoundUri(config.messageSound)
         grantSoundUriToSystem(noisySoundUri)
         notificationManager.createNotificationChannel(
             buildNoisyChannel(
                 channelId = currentNoisyChannelId,
+                soundUri = noisySoundUri,
+                accentColor = accentColor,
+            )
+        )
+
+        // Groups notification channel
+        notificationManager.createNotificationChannel(
+            buildGroupsChannel(
+                channelId = currentGroupsChannelId,
                 soundUri = noisySoundUri,
                 accentColor = accentColor,
             )
@@ -201,6 +262,7 @@ class DefaultNotificationChannels(
             )
                 .setName(stringProvider.getString(R.string.notification_channel_silent).ifEmpty { "Silent notifications" })
                 .setDescription(stringProvider.getString(R.string.notification_channel_silent))
+                .setGroup(CHANNEL_GROUP_GENERAL)
                 .setSound(null, null)
                 .setLightsEnabled(true)
                 .setLightColor(accentColor)
@@ -215,6 +277,7 @@ class DefaultNotificationChannels(
             )
                 .setName(stringProvider.getString(R.string.notification_channel_call).ifEmpty { "Call" })
                 .setDescription(stringProvider.getString(R.string.notification_channel_call))
+                .setGroup(CHANNEL_GROUP_GENERAL)
                 .setVibrationEnabled(true)
                 .setLightsEnabled(true)
                 .setLightColor(accentColor)
@@ -235,8 +298,53 @@ class DefaultNotificationChannels(
 
     private fun buildNoisyChannel(channelId: String, soundUri: Uri?, accentColor: Int): NotificationChannelCompat {
         val builder = NotificationChannelCompat.Builder(channelId, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName(stringProvider.getString(R.string.notification_channel_noisy).ifEmpty { "Noisy notifications" })
+            .setName(stringProvider.getString(CommonStrings.notification_channel_direct_messages).ifEmpty { "Direct messages" })
             .setDescription(stringProvider.getString(R.string.notification_channel_noisy))
+            .setGroup(CHANNEL_GROUP_GENERAL)
+            .setVibrationEnabled(true)
+            .setLightsEnabled(true)
+            .setLightColor(accentColor)
+        if (soundUri != null) {
+            builder.setSound(
+                soundUri,
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(USAGE_NOTIFICATION)
+                    .build(),
+            )
+        } else {
+            builder.setSound(null, null)
+        }
+        return builder.build()
+    }
+
+    private fun buildGroupsChannel(channelId: String, soundUri: Uri?, accentColor: Int): NotificationChannelCompat {
+        val builder = NotificationChannelCompat.Builder(channelId, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            .setName(stringProvider.getString(CommonStrings.notification_channel_group_messages).ifEmpty { "Group messages" })
+            .setDescription(stringProvider.getString(CommonStrings.notification_channel_group_messages_description).ifEmpty { "Group notifications" })
+            .setGroup(CHANNEL_GROUP_GENERAL)
+            .setVibrationEnabled(true)
+            .setLightsEnabled(true)
+            .setLightColor(accentColor)
+        if (soundUri != null) {
+            builder.setSound(
+                soundUri,
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(USAGE_NOTIFICATION)
+                    .build(),
+            )
+        } else {
+            builder.setSound(null, null)
+        }
+        return builder.build()
+    }
+
+    private fun buildLabelChannel(channelId: String, labelTitle: String, soundUri: Uri?, accentColor: Int): NotificationChannelCompat {
+        val builder = NotificationChannelCompat.Builder(channelId, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            .setName(labelTitle)
+            .setDescription(stringProvider.getString(CommonStrings.notification_channel_label_description, labelTitle))
+            .setGroup(CHANNEL_GROUP_LABELS)
             .setVibrationEnabled(true)
             .setLightsEnabled(true)
             .setLightColor(accentColor)
@@ -258,6 +366,7 @@ class DefaultNotificationChannels(
         val builder = NotificationChannelCompat.Builder(channelId, NotificationManagerCompat.IMPORTANCE_MAX)
             .setName(stringProvider.getString(R.string.notification_channel_ringing_calls).ifEmpty { "Ringing calls" })
             .setDescription(stringProvider.getString(R.string.notification_channel_ringing_calls))
+            .setGroup(CHANNEL_GROUP_GENERAL)
             .setVibrationEnabled(true)
             .setLightsEnabled(true)
             .setLightColor(accentColor)
@@ -286,7 +395,6 @@ class DefaultNotificationChannels(
 
     private fun resolveRingingSoundUri(sound: NotificationSound): Uri? = when (sound) {
         NotificationSound.Silent -> null
-        // The ringing channel has no bundled tone — treat ElementDefault and ElementFade like SystemDefault here.
         NotificationSound.SystemDefault,
         NotificationSound.ElementDefault,
         NotificationSound.ElementFade -> Settings.System.DEFAULT_RINGTONE_URI
@@ -299,11 +407,6 @@ class DefaultNotificationChannels(
     private fun bundledFadeSoundUri(): Uri =
         "${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/${R.raw.element_fade}".toUri()
 
-    /**
-     * Lets system_server ("android") and SystemUI read our FileProvider sound URI; no-op otherwise.
-     * SystemUI hosts the lock-screen notification surface on most OEMs, so a missing grant there
-     * silently mutes ringtones when the device is locked.
-     */
     private fun grantSoundUriToSystem(uri: Uri?) {
         if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT) return
         for (pkg in arrayOf("android", "com.android.systemui")) {
@@ -313,11 +416,9 @@ class DefaultNotificationChannels(
         }
     }
 
-    /** Parses [uriString], or returns [fallback] (the SystemDefault URI) on failure. */
     private inline fun parseUriOrFallback(uriString: String, fallback: () -> Uri): Uri =
         runCatchingExceptions { uriString.toUri() }
             .getOrElse {
-                // Don't pass the throwable: legacy persisted URIs may carry SAF auth tokens.
                 Timber.w("Failed to parse persisted sound URI; falling back to default cause=%s", it::class.simpleName)
                 fallback()
             }
@@ -326,7 +427,6 @@ class DefaultNotificationChannels(
         if (!supportNotificationChannels()) return
         for (channel in notificationManager.notificationChannels) {
             val id = channel.id
-            // Match either the unversioned base ID or any "${baseId}_v<n>" variant.
             val isBaseOrVersioned = id == baseId || id.startsWith("${baseId}_v")
             if (isBaseOrVersioned && id != currentId) {
                 notificationManager.deleteNotificationChannel(id)
@@ -347,7 +447,102 @@ class DefaultNotificationChannels(
         }
     }
 
+    override fun getChannelIdForRoom(
+        sessionId: SessionId,
+        roomId: RoomId,
+        isDm: Boolean,
+        noisy: Boolean,
+    ): String {
+        if (!noisy) {
+            return SILENT_NOTIFICATION_CHANNEL_ID
+        }
+        val enterpriseChannel = enterpriseService.getNoisyNotificationChannelId(sessionId)
+        if (enterpriseChannel != null) {
+            return enterpriseChannel
+        }
+
+        // Check labels for this room
+        val labelIds = roomToLabels[roomId.value]
+        if (!labelIds.isNullOrEmpty()) {
+            val preferredLabel = preferredLabelChannels[roomId.value]
+            val chosenLabelId = if (preferredLabel != null && labelIds.contains(preferredLabel)) {
+                preferredLabel
+            } else {
+                labelIds.first()
+            }
+            val labelChannelId = "$LABEL_CHANNEL_PREFIX$chosenLabelId"
+            if (activeLabelChannelIds.contains(labelChannelId)) {
+                return labelChannelId
+            }
+        }
+
+        return if (isDm) {
+            currentNoisyChannelId
+        } else {
+            currentGroupsChannelId
+        }
+    }
+
     override fun getChannelIdForTest(): String = currentNoisyChannelId
+
+    override fun getDirectMessagesChannelId(): String = currentNoisyChannelId
+
+    override fun getGroupMessagesChannelId(): String = currentGroupsChannelId
+
+    override fun getChannelIdForLabel(labelId: String): String = "$LABEL_CHANNEL_PREFIX$labelId"
+
+    override fun openChannelSettings(context: Context, channelId: String) {
+        context.startNotificationChannelSettingsIntent(channelId)
+    }
+
+    override fun openDirectMessagesChannelSettings(context: Context) {
+        openChannelSettings(context, currentNoisyChannelId)
+    }
+
+    override fun openGroupMessagesChannelSettings(context: Context) {
+        openChannelSettings(context, currentGroupsChannelId)
+    }
+
+    override fun syncLabelChannels(labels: List<BeeperLabel>) {
+        syncLabelDataChannels(labels.map { io.element.android.libraries.push.api.notifications.ChannelLabelData(it.id, it.title, it.emoji, it.roomIds) })
+    }
+
+    override fun syncLabelDataChannels(labels: List<io.element.android.libraries.push.api.notifications.ChannelLabelData>) {
+        if (!supportNotificationChannels()) return
+        val accentColor = NotificationConfig.NOTIFICATION_ACCENT_COLOR
+        val soundUri = resolveNoisySoundUri(cachedMessageSound)
+        val newRoomToLabels = HashMap<String, MutableList<String>>()
+        val currentLabelIds = HashSet<String>()
+
+        for (label in labels) {
+            val channelId = "$LABEL_CHANNEL_PREFIX${label.id}"
+            currentLabelIds.add(channelId)
+            val title = if (!label.emoji.isNullOrBlank()) "${label.emoji} ${label.title}" else label.title
+            if (createdLabelTitles[channelId] != title) {
+                val channel = buildLabelChannel(channelId, title, soundUri, accentColor)
+                notificationManager.createNotificationChannel(channel)
+                createdLabelTitles[channelId] = title
+            }
+            activeLabelChannelIds.add(channelId)
+
+            for (rId in label.roomIds) {
+                newRoomToLabels.getOrPut(rId) { mutableListOf() }.add(label.id)
+            }
+        }
+
+        roomToLabels = newRoomToLabels
+
+        // Delete channels for labels that no longer exist
+        val iterator = activeLabelChannelIds.iterator()
+        while (iterator.hasNext()) {
+            val existingId = iterator.next()
+            if (!currentLabelIds.contains(existingId)) {
+                notificationManager.deleteNotificationChannel(existingId)
+                createdLabelTitles.remove(existingId)
+                iterator.remove()
+            }
+        }
+    }
 
     override fun recreateNoisyChannel(sound: NotificationSound, version: Int) {
         if (!supportNotificationChannels()) return
@@ -356,8 +551,7 @@ class DefaultNotificationChannels(
             val newChannelId = noisyNotificationChannelId(version)
             val soundUri = resolveNoisySoundUri(sound)
             grantSoundUriToSystem(soundUri)
-            // Create channel before publishing the id: a reader landing between the assignment and
-            // the create call would notify() against a missing id, which Android silently drops.
+            cachedMessageSound = sound
             notificationManager.createNotificationChannel(
                 buildNoisyChannel(newChannelId, soundUri, accentColor)
             )
@@ -373,7 +567,6 @@ class DefaultNotificationChannels(
             val newChannelId = ringingCallNotificationChannelId(version)
             val soundUri = resolveRingingSoundUri(sound)
             grantSoundUriToSystem(soundUri)
-            // See recreateNoisyChannel: the channel must exist before the id is published.
             notificationManager.createNotificationChannel(
                 buildRingingCallChannel(newChannelId, soundUri, accentColor)
             )
@@ -400,11 +593,6 @@ class DefaultNotificationChannels(
         )
     }
 
-    /**
-     * Classifies the channel's sound URI: null → Silent, bundled → ElementDefault, bundled fade →
-     * ElementFade, system default → SystemDefault, else → Custom. Both bundled URIs are nullable
-     * because the ringing channel has no bundled tones.
-     */
     private suspend fun readChannelSound(
         channelId: String,
         bundledUri: Uri?,
@@ -412,7 +600,7 @@ class DefaultNotificationChannels(
         systemDefaultUri: Uri,
     ): NotificationSound? {
         if (!supportNotificationChannels()) return null
-        val channel = withContext(coroutineDispatchers.io) {
+        val channel = withContext(Dispatchers.IO) {
             notificationManager.getNotificationChannel(channelId)
         } ?: return null
         return when (val sound = channel.sound) {

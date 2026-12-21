@@ -58,6 +58,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -511,7 +512,9 @@ private fun HomeScaffold(
                     HomeNavigationBarItem.Chats -> {
                         val currentFiltersState by rememberUpdatedState(roomListState.filtersState)
                         val hapticFeedback = LocalHapticFeedback.current
-                        val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+                        val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
+                        val dragOffsetX = remember { androidx.compose.animation.core.Animatable(0f) }
+                        val swipeScope = rememberCoroutineScope()
                         val currentLabel = (state.selectedVirtualSpaceId as? io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace)
                             ?.let { labelSpace -> state.beeperLabels.find { it.id == labelSpace.labelId } }
                         val activeFilterStep = when (roomListState.filtersState.selectedFilters().singleOrNull()) {
@@ -541,38 +544,73 @@ private fun HomeScaffold(
                                             hasTriggered = false
                                         },
                                         onDragEnd = {
+                                            val finalDrag = totalDragX
+                                            if (!hasTriggered && abs(finalDrag) >= swipeThresholdPx) {
+                                                val swipedRight = finalDrag > 0f
+                                                val changed = switchFilterOnSwipe(currentFiltersState, swipedRight)
+                                                if (changed) {
+                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            }
+                                            swipeScope.launch {
+                                                dragOffsetX.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = androidx.compose.animation.core.spring(
+                                                        dampingRatio = 0.82f,
+                                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                                    ),
+                                                )
+                                            }
                                             totalDragX = 0f
                                             hasTriggered = false
                                         },
                                         onDragCancel = {
+                                            swipeScope.launch {
+                                                dragOffsetX.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = androidx.compose.animation.core.spring(
+                                                        dampingRatio = 0.82f,
+                                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                                    ),
+                                                )
+                                            }
                                             totalDragX = 0f
                                             hasTriggered = false
                                         },
                                         onHorizontalDrag = { _, dragAmount ->
                                             if (hasTriggered) return@detectHorizontalDragGestures
                                             totalDragX += dragAmount
-                                            if (abs(totalDragX) >= swipeThresholdPx) {
-                                                val swipedLeft = totalDragX > 0f
-                                                val changed = switchFilterOnSwipe(currentFiltersState, swipedLeft)
-                                                hasTriggered = true
-                                                if (changed) {
-                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
+                                            val clamped = (totalDragX * 0.35f).coerceIn(-swipeThresholdPx * 1.4f, swipeThresholdPx * 1.4f)
+                                            swipeScope.launch {
+                                                dragOffsetX.snapTo(clamped)
                                             }
                                         },
                                     )
                                 },
                         ) {
                             AnimatedContent(
+                                modifier = Modifier.graphicsLayer {
+                                    translationX = dragOffsetX.value
+                                },
                                 targetState = activeFilterStep,
                                 transitionSpec = {
                                     val forward = targetState > initialState
-                                    val enter = slideInHorizontally(animationSpec = tween(220)) { width ->
-                                        if (forward) width / 3 else -width / 3
+                                    val enter = slideInHorizontally(
+                                        animationSpec = tween(
+                                            durationMillis = 260,
+                                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                        ),
+                                    ) { width ->
+                                        if (forward) (width * 0.45f).toInt() else -(width * 0.45f).toInt()
                                     } + fadeIn(animationSpec = tween(220))
-                                    val exit = slideOutHorizontally(animationSpec = tween(220)) { width ->
-                                        if (forward) -width / 3 else width / 3
-                                    } + fadeOut(animationSpec = tween(180))
+                                    val exit = slideOutHorizontally(
+                                        animationSpec = tween(
+                                            durationMillis = 220,
+                                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                        ),
+                                    ) { width ->
+                                        if (forward) -(width * 0.35f).toInt() else (width * 0.35f).toInt()
+                                    } + fadeOut(animationSpec = tween(160))
                                     enter togetherWith exit
                                 },
                                 label = "RoomListFilterTransition",
@@ -631,44 +669,29 @@ private fun HomeScaffold(
 
 private fun switchFilterOnSwipe(
     filtersState: RoomListFiltersState,
-    swipedLeft: Boolean,
+    swipedRight: Boolean,
 ): Boolean {
-    val selected = filtersState.selectedFilters()
-    return when {
-        selected.singleOrNull() == RoomListFilter.Unread -> {
-            if (swipedLeft) {
-                filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
-            } else {
-                filtersState.eventSink(RoomListFiltersEvent.SelectExclusiveFilter(RoomListFilter.Rooms))
-            }
-            true
-        }
-        selected.singleOrNull() == RoomListFilter.Rooms -> {
-            if (swipedLeft) {
-                filtersState.eventSink(RoomListFiltersEvent.SelectExclusiveFilter(RoomListFilter.Unread))
-                true
-            } else {
-                false
-            }
-        }
-        selected.isEmpty() -> {
-            val targetFilter = if (swipedLeft) RoomListFilter.Favourites else RoomListFilter.Unread
-            filtersState.eventSink(RoomListFiltersEvent.ToggleFilter(targetFilter))
-            true
-        }
-        selected.singleOrNull() == RoomListFilter.Favourites -> {
-            if (!swipedLeft) {
-                filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
-                true
-            } else {
-                false
-            }
-        }
-        else -> {
-            filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
-            true
-        }
+    val selected = filtersState.selectedFilters().singleOrNull()
+    val ordered = listOf<RoomListFilter?>(
+        null, // Todos
+        RoomListFilter.Unread,
+        RoomListFilter.Rooms,
+        RoomListFilter.People,
+        RoomListFilter.Favourites,
+    )
+    val currentIndex = ordered.indexOf(selected).let { if (it == -1) 0 else it }
+    val nextIndex = if (swipedRight) {
+        (currentIndex - 1 + ordered.size) % ordered.size
+    } else {
+        (currentIndex + 1) % ordered.size
     }
+    val target = ordered[nextIndex]
+    if (target == null) {
+        filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
+    } else {
+        filtersState.eventSink(RoomListFiltersEvent.SelectExclusiveFilter(target))
+    }
+    return true
 }
 
 @Composable

@@ -74,6 +74,7 @@ data class MessagesState(
     val threads: Threads,
     val showLiveLocationShareBanner: Boolean,
     val areAnimationsEnabled: Boolean = true,
+    val exitChatOnKeyboardBack: Boolean = false,
     val isBridgedRoom: Boolean = false,
     val bridgedCallPhone: String? = null,
     val hasWhatsAppCallOption: Boolean = false,

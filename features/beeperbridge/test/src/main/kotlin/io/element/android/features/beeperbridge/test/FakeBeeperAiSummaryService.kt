@@ -56,10 +56,14 @@ class FakeBeeperAiSummaryService : BeeperAiSummaryService {
         return getState(roomId).asStateFlow()
     }
 
+    var mergeSuggestionsToReturn: Result<List<io.element.android.features.beeperbridge.api.SuggestedMergeCandidate>> =
+        Result.success(emptyList())
+
     override suspend fun askFollowUp(
         roomId: String,
         roomName: String,
         query: String,
+        recentMessages: List<String>?,
     ): Result<String> {
         val flow = getState(roomId)
         val current = flow.value
@@ -80,6 +84,10 @@ class FakeBeeperAiSummaryService : BeeperAiSummaryService {
             )
         flow.value = baseState.copy(conversation = updated)
         return Result.success("Fake reply for $query")
+    }
+
+    override suspend fun suggestMerges(): Result<List<io.element.android.features.beeperbridge.api.SuggestedMergeCandidate>> {
+        return mergeSuggestionsToReturn
     }
 
     override suspend fun dismissSummary(roomId: String) {

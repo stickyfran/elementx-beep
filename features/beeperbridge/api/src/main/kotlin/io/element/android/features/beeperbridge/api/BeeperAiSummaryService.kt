@@ -41,6 +41,15 @@ sealed interface AiSummaryState {
     data class Error(val message: String) : AiSummaryState
 }
 
+data class SuggestedMergeCandidate(
+    val primaryRoomId: String,
+    val primaryName: String,
+    val secondaryRoomId: String,
+    val secondaryName: String,
+    val confidence: Float,
+    val reason: String,
+)
+
 interface BeeperAiSummaryService {
     suspend fun generateSummary(
         roomId: String,
@@ -59,7 +68,10 @@ interface BeeperAiSummaryService {
         roomId: String,
         roomName: String,
         query: String,
+        recentMessages: List<String>? = null,
     ): Result<String>
+
+    suspend fun suggestMerges(): Result<List<SuggestedMergeCandidate>>
 
     fun getSummaryStateFlow(roomId: String): StateFlow<AiSummaryState>
     suspend fun dismissSummary(roomId: String)

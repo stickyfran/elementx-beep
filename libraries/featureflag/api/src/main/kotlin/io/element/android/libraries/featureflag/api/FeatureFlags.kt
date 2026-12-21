@@ -215,7 +215,31 @@ enum class FeatureFlags(
         description = "Enable animations in the timeline for a smoother user experience.",
         defaultValue = { false },
         isFinished = false,
-    )
+    ),
+    ExitChatOnKeyboardBack(
+        key = "feature.exit_chat_on_keyboard_back",
+        title = "Salir del chat al volver con teclado abierto",
+        description = "Al presionar Atrás dentro de un chat con el teclado abierto, vuelve directo al listado de chats.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
+    ReliableVoiceTranscription(
+        key = "feature.reliable_voice_transcription",
+        title = "Transcripción confiable con Gemini Web",
+        description = "Activa reintentos y cola persistente para las transcripciones de notas de voz usando Gemini Web.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
+    ReturnToMainOnBackFromSearch(
+        key = "feature.return_to_main_on_back_from_search",
+        title = "Volver a la vista principal al salir de un chat abierto desde búsqueda",
+        description = "Si entraste a un chat desde el buscador, al volver cierra la búsqueda y te lleva al listado principal en lugar de mantener el buscador con el teclado abierto.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
 }
 
 /**

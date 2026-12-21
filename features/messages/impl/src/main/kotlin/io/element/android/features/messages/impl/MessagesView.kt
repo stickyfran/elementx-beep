@@ -68,6 +68,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -313,7 +318,23 @@ fun MessagesView(
     // keyboard, e.g. the picker's own search, the picker is laid out above the keyboard the same way any other content is.
     val emojiPickerReplacesKeyboard = isEmojiPickerShown &&
         (state.composerState.textEditorState.hasFocus() || !isImeVisible)
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { keyEvent ->
+                if (state.exitChatOnKeyboardBack &&
+                    isImeVisible &&
+                    !state.timelineState.isSelectionModeActive &&
+                    keyEvent.key == Key.Back &&
+                    keyEvent.type == KeyEventType.KeyUp
+                ) {
+                    onBackClick()
+                    true
+                } else {
+                    false
+                }
+            },
+    ) {
         ExpandableBottomSheetLayout(
             modifier = Modifier
                 .fillMaxSize()

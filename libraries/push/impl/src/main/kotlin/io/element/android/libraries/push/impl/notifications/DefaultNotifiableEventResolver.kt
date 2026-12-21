@@ -277,6 +277,13 @@ class DefaultNotifiableEventResolver(
                         }
                     }
                 }
+                val effectiveIsDm = resolveEffectiveIsDm(
+                    isDm = isDm,
+                    isDirect = isDirect,
+                    senderId = content.senderId,
+                    senderDisplayName = senderDisambiguatedDisplayName,
+                    roomDisplayName = roomDisplayName,
+                )
                 val notifiableMessageEvent = buildNotifiableMessageEvent(
                     sessionId = userId,
                     senderId = content.senderId,
@@ -290,7 +297,7 @@ class DefaultNotifiableEventResolver(
                     imageUriString = imageUriString,
                     imageMimeType = imageMimeType.takeIf { imageUriString != null },
                     roomName = roomDisplayName,
-                    roomIsDm = isDm,
+                    roomIsDm = effectiveIsDm,
                     canSendMessage = canSendMessage,
                     roomAvatarPath = roomAvatarUrl,
                     senderAvatarPath = senderAvatarUrl,
@@ -535,6 +542,27 @@ class DefaultNotifiableEventResolver(
         }
     }
 
+    private fun resolveEffectiveIsDm(
+        isDm: Boolean,
+        isDirect: Boolean,
+        senderId: UserId,
+        senderDisplayName: String,
+        roomDisplayName: String?,
+    ): Boolean {
+        if (isDm || isDirect) return true
+        val localpart = senderId.value.removePrefix("@").substringBefore(':').lowercase()
+        val isBridgePuppet = BRIDGED_PUPPET_PREFIXES.any { localpart.startsWith(it) } &&
+            !localpart.endsWith("bot")
+        if (!isBridgePuppet) return false
+        val normalizedRoom = roomDisplayName?.trim().orEmpty()
+        if (normalizedRoom.isEmpty()) return true
+        val normalizedSender = senderDisplayName.trim()
+        return normalizedSender.isNotEmpty() && (
+            normalizedRoom.equals(normalizedSender, ignoreCase = true) ||
+                normalizedRoom.startsWith("$normalizedSender (", ignoreCase = true)
+        )
+    }
+
     private fun descriptionFromRoomMembershipInvite(
         senderDisambiguatedDisplayName: String,
         isDirectRoom: Boolean,
@@ -698,4 +726,16 @@ internal fun buildNotifiableMessageEvent(
     isUpdated = isUpdated,
     type = type,
     hasMentionOrReply = hasMentionOrReply,
+)
+
+private val BRIDGED_PUPPET_PREFIXES = listOf(
+    "whatsapp_",
+    "instagram_",
+    "telegram_",
+    "signal_",
+    "discord_",
+    "facebook_",
+    "meta_",
+    "slack_",
+    "googlechat_",
 )
