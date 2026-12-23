@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,13 +60,20 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.theme.Theme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.compound.tokens.generated.compoundColorsDark
+import io.element.android.compound.tokens.generated.compoundColorsLight
 import io.element.android.libraries.androidutils.ui.showKeyboard
 import io.element.android.libraries.designsystem.components.media.WaveFormSamples
 import io.element.android.libraries.designsystem.preview.DAY_MODE_NAME
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.NIGHT_MODE_NAME
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.AppearancePresets
+import io.element.android.libraries.designsystem.theme.appearance.AppearanceThemeResolver
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
+import io.element.android.libraries.designsystem.theme.appearance.appearanceComposerBarBackground
 import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
 import io.element.android.libraries.designsystem.theme.components.Icon
@@ -226,7 +234,7 @@ fun TextComposer(
                     MarkdownTextInput(
                         state = state.state,
                         placeholder = placeholder,
-                        placeholderColor = ElementTheme.colors.textSecondary,
+                        placeholderColor = LocalCustomAppearance.current?.composerTextSecondary ?: ElementTheme.colors.textSecondary,
                         onTyping = onTyping,
                         onSendMessage = { if (canSendTextMessage) onSendMessage() },
                         onReceiveSuggestion = onReceiveSuggestion,
@@ -523,15 +531,16 @@ private fun StandardLayout(
                         },
                     ) {
                         if (voiceMessageState is VoiceMessageState.Idle) {
+                            val customAppearance = LocalCustomAppearance.current
                             Icon(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .size(30.dp)
-                                    .background(ElementTheme.colors.iconPrimary)
+                                    .background(customAppearance?.accentColor ?: ElementTheme.colors.iconPrimary)
                                     .padding(3.dp),
                                 imageVector = CompoundIcons.Plus(),
                                 contentDescription = stringResource(R.string.rich_text_editor_a11y_add_attachment),
-                                tint = ElementTheme.colors.iconOnSolidPrimary
+                                tint = customAppearance?.onAccentColor ?: ElementTheme.colors.iconOnSolidPrimary
                             )
                         } else {
                             when (voiceMessageState) {
@@ -544,6 +553,7 @@ private fun StandardLayout(
                     }
 
                     if (voiceMessageState is VoiceMessageState.Idle && onStickersClick != null) {
+                        val customAppearance = LocalCustomAppearance.current
                         IconButton(
                             modifier = Modifier
                                 .padding(top = 5.dp, bottom = 5.dp, end = endPadding)
@@ -554,11 +564,11 @@ private fun StandardLayout(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .size(30.dp)
-                                    .background(ElementTheme.colors.bgSubtleSecondary)
+                                    .background(customAppearance?.composerInputColor ?: ElementTheme.colors.bgSubtleSecondary)
                                     .padding(5.dp),
                                 imageVector = CompoundIcons.Favourite(),
                                 contentDescription = "Stickers",
-                                tint = ElementTheme.colors.iconPrimary,
+                                tint = customAppearance?.composerTextPrimary ?: ElementTheme.colors.iconPrimary,
                             )
                         }
                     }
@@ -605,7 +615,7 @@ private fun StandardLayout(
                     Icon(
                         imageVector = CompoundIcons.TakePhoto(),
                         contentDescription = "Cámara y Galería",
-                        tint = ElementTheme.colors.iconPrimary,
+                        tint = LocalCustomAppearance.current?.composerTextPrimary ?: ElementTheme.colors.iconPrimary,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -716,14 +726,16 @@ private fun TextInputBox(
     trailingContent: (@Composable () -> Unit)? = null,
     textInput: @Composable () -> Unit,
 ) {
-    val bgColor = ElementTheme.colors.bgSubtleSecondary
-    val borderColor = ElementTheme.colors.borderDisabled
+    val customAppearance = LocalCustomAppearance.current
+    val bgColor = customAppearance?.composerInputColor ?: ElementTheme.colors.bgSubtleSecondary
+    val borderColor = customAppearance?.composerInputBorderColor ?: ElementTheme.colors.borderDisabled
+    val borderWidth = if (customAppearance != null) 1.dp else 0.5.dp
     val roundedCorners = textInputRoundedCornerShape(composerMode = composerMode)
 
     Column(
         modifier = Modifier
             .clip(roundedCorners)
-            .border(0.5.dp, borderColor, roundedCorners)
+            .border(borderWidth, borderColor, roundedCorners)
             .background(color = bgColor)
             .requiredHeightIn(min = 42.dp)
             .fillMaxSize()
@@ -789,7 +801,7 @@ private fun AddEmojiButton(onClick: () -> Unit) {
             Icon(
                 imageVector = CompoundIcons.Reaction(),
                 contentDescription = stringResource(R.string.rich_text_editor_a11y_add_emoji),
-                tint = ElementTheme.colors.iconSecondary,
+                tint = LocalCustomAppearance.current?.composerTextSecondary ?: ElementTheme.colors.iconSecondary,
             )
         }
     }
@@ -834,6 +846,43 @@ internal fun TextComposerSimplePreview() = ElementPreview {
             voiceMessageState = VoiceMessageState.Idle,
             composerMode = MessageComposerMode.Normal,
         )
+    }
+}
+
+@PreviewsDayNight
+@Composable
+internal fun TextComposerCustomThemePreview() {
+    val isDark = isSystemInDarkTheme()
+    val presetConfig = AppearancePresets.findById("gradient_sunset")?.config
+    val resolved = presetConfig?.let {
+        AppearanceThemeResolver.resolve(
+            config = it,
+            isDarkTheme = isDark,
+            isBlackTheme = false,
+            baseLight = compoundColorsLight,
+            baseDark = compoundColorsDark,
+        )
+    }
+    CompositionLocalProvider(LocalCustomAppearance provides resolved) {
+        ElementTheme(
+            theme = if (isDark) Theme.Dark else Theme.Light,
+            compoundLight = if (resolved != null && !isDark) resolved.semanticColors else compoundColorsLight,
+            compoundDark = if (resolved != null && isDark) resolved.semanticColors else compoundColorsDark,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .appearanceComposerBarBackground(),
+            ) {
+                ATextComposer(
+                    state = aTextEditorStateMarkdown(initialText = "Hola con tema custom", initialFocus = true),
+                    voiceMessageState = VoiceMessageState.Idle,
+                    composerMode = MessageComposerMode.Normal,
+                    onAddEmoji = {},
+                )
+            }
+        }
     }
 }
 

@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.topbars
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,17 +23,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.theme.Theme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.compound.tokens.generated.compoundColorsDark
+import io.element.android.compound.tokens.generated.compoundColorsLight
 import io.element.android.features.messages.impl.MessagesMenuActions
 import io.element.android.features.messages.impl.SharedHistoryIcon
 import io.element.android.features.roomcall.api.RoomCallState
@@ -47,6 +55,10 @@ import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.preview.ROOM_NAME
+import io.element.android.libraries.designsystem.theme.appearance.AppearancePresets
+import io.element.android.libraries.designsystem.theme.appearance.AppearanceThemeResolver
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
+import io.element.android.libraries.designsystem.theme.appearance.appearanceTopBarBackground
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
@@ -60,6 +72,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MessagesViewTopBar(
     roomName: String?,
@@ -74,11 +87,24 @@ internal fun MessagesViewTopBar(
     modifier: Modifier = Modifier,
     menuActions: @Composable RowScope.() -> Unit,
 ) {
-    TopAppBar(
-        modifier = modifier.padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()),
-        navigationIcon = {
-            BackButton(onClick = onBackClick)
-        },
+    val customAppearance = LocalCustomAppearance.current
+    Column(modifier = modifier.appearanceTopBarBackground()) {
+        TopAppBar(
+            modifier = Modifier.padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()),
+            colors = if (customAppearance != null) {
+                TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
+                    navigationIconContentColor = customAppearance.topBarTextPrimary,
+                    titleContentColor = customAppearance.topBarTextPrimary,
+                    actionIconContentColor = customAppearance.topBarTextPrimary,
+                )
+            } else {
+                TopAppBarDefaults.topAppBarColors()
+            },
+            navigationIcon = {
+                BackButton(onClick = onBackClick)
+            },
         title = {
             val roundedCornerShape = RoundedCornerShape(8.dp)
             Row(
@@ -141,9 +167,13 @@ internal fun MessagesViewTopBar(
                 }
             }
         },
-        actions = menuActions,
-        windowInsets = WindowInsets(0.dp)
-    )
+            actions = menuActions,
+            windowInsets = WindowInsets(0.dp)
+        )
+        if (customAppearance != null) {
+            HorizontalDivider(color = customAppearance.topBarSeparatorColor)
+        }
+    }
 }
 
 @Composable
@@ -171,7 +201,7 @@ private fun RoomAvatarAndNameRow(
             status = dmUserStatus,
             modifier = Modifier.padding(start = 8.dp),
             style = ElementTheme.typography.fontBodyLgMedium,
-            nameColor = ElementTheme.colors.textPrimary,
+            nameColor = LocalCustomAppearance.current?.topBarTextPrimary ?: ElementTheme.colors.textPrimary,
             nameFontStyle = FontStyle.Italic.takeIf { roomName == null },
         )
     }
@@ -262,5 +292,51 @@ internal fun MessagesViewTopBarPreview() = ElementPreview {
             dmUserIdentityState = IdentityState.Verified,
             dmUserStatus = DisplayedStatus.InCall(0L)
         )
+    }
+}
+
+@PreviewsDayNight
+@Composable
+internal fun MessagesViewTopBarCustomThemePreview() {
+    val isDark = isSystemInDarkTheme()
+    val presetConfig = AppearancePresets.findById("gradient_sunset")?.config
+    val resolved = presetConfig?.let {
+        AppearanceThemeResolver.resolve(
+            config = it,
+            isDarkTheme = isDark,
+            isBlackTheme = false,
+            baseLight = compoundColorsLight,
+            baseDark = compoundColorsDark,
+        )
+    }
+    CompositionLocalProvider(LocalCustomAppearance provides resolved) {
+        ElementTheme(
+            theme = if (isDark) Theme.Dark else Theme.Light,
+            compoundLight = if (resolved != null && !isDark) resolved.semanticColors else compoundColorsLight,
+            compoundDark = if (resolved != null && isDark) resolved.semanticColors else compoundColorsDark,
+        ) {
+            MessagesViewTopBar(
+                roomName = ROOM_NAME,
+                roomAvatar = anAvatarData(
+                    name = ROOM_NAME,
+                    size = AvatarSize.TimelineRoom,
+                ),
+                isTombstoned = false,
+                heroes = persistentListOf(),
+                dmUserIdentityState = IdentityState.Verified,
+                sharedHistoryIcon = SharedHistoryIcon.NONE,
+                dmUserStatus = DisplayedStatus.InCall(0L),
+                onRoomDetailsClick = {},
+                onBackClick = {},
+                menuActions = {
+                    MessagesMenuActions(
+                        roomCallState = RoomCallState.Unavailable,
+                        displayThreads = true,
+                        onJoinCallClick = {},
+                        onThreadsListClick = {},
+                    )
+                },
+            )
+        }
     }
 }

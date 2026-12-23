@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.designsystem.theme.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.LocalContentColor
@@ -88,12 +89,24 @@ fun TopAppBar(
     colors: TopAppBarColors = defaultAppearanceTopAppBarColors(),
     scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
+    val customAppearance = LocalCustomAppearance.current
+    val useCustomTopBarBrush = customAppearance != null && colors == defaultAppearanceTopAppBarColors()
+    val effectiveModifier = if (useCustomTopBarBrush) {
+        modifier.background(customAppearance!!.topBarBrush)
+    } else {
+        modifier
+    }
+    val actionContentColor = if (customAppearance != null) {
+        customAppearance.topBarTextPrimary
+    } else {
+        ElementTheme.colors.textActionPrimary
+    }
     androidx.compose.material3.TopAppBar(
         title = title,
-        modifier = modifier,
+        modifier = effectiveModifier,
         navigationIcon = navigationIcon,
         actions = {
-            CompositionLocalProvider(LocalContentColor provides ElementTheme.colors.textActionPrimary) {
+            CompositionLocalProvider(LocalContentColor provides actionContentColor) {
                 actions()
             }
         },
@@ -106,17 +119,12 @@ fun TopAppBar(
 @Composable
 internal fun defaultAppearanceTopAppBarColors(): TopAppBarColors {
     val customAppearance = LocalCustomAppearance.current ?: return TopAppBarDefaults.topAppBarColors()
-    val container = if (customAppearance.appCanvasBrush != null) {
-        Color.Transparent
-    } else {
-        ElementTheme.colors.bgCanvasDefault
-    }
     return TopAppBarDefaults.topAppBarColors(
-        containerColor = container,
-        scrolledContainerColor = ElementTheme.colors.bgCanvasDefault.copy(alpha = 0.94f),
-        navigationIconContentColor = ElementTheme.colors.iconPrimary,
-        titleContentColor = ElementTheme.colors.textPrimary,
-        actionIconContentColor = ElementTheme.colors.iconPrimary,
+        containerColor = Color.Transparent,
+        scrolledContainerColor = customAppearance.topBarRepresentativeColor.copy(alpha = 0.96f),
+        navigationIconContentColor = customAppearance.topBarTextPrimary,
+        titleContentColor = customAppearance.topBarTextPrimary,
+        actionIconContentColor = customAppearance.topBarTextPrimary,
     )
 }
 

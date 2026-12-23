@@ -152,7 +152,10 @@ import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.text.toAnnotatedString
 import io.element.android.libraries.designsystem.text.toDp
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
+import io.element.android.libraries.designsystem.theme.appearance.appearanceComposerBarBackground
 import io.element.android.libraries.designsystem.theme.components.BottomSheetDragHandle
+import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
@@ -1042,15 +1045,24 @@ private fun MessagesViewComposerBottomSheetContents(
     onOpenQuickCamera: () -> Unit = { composerState.eventSink(MessageComposerEvent.PickAttachmentSource.PhotoFromCamera) },
 ) {
     val contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val customAppearance = LocalCustomAppearance.current
     var showCameraFlash by remember { mutableStateOf(false) }
     val flashCoroutineScope = rememberCoroutineScope()
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(contentPadding)
+            .appearanceComposerBarBackground()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (customAppearance != null) {
+                HorizontalDivider(color = customAppearance.topBarSeparatorColor)
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding)
+            ) {
             if (state.timelineState.mergedChannels.size > 1) {
                 MergedContactSwitcher(
                     channels = state.timelineState.mergedChannels,
@@ -1103,6 +1115,7 @@ private fun MessagesViewComposerBottomSheetContents(
                 else -> {
                     CantSendMessageBanner()
                 }
+            }
             }
         }
 
