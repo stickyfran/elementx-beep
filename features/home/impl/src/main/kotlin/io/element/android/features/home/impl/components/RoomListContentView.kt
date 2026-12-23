@@ -10,6 +10,10 @@ package io.element.android.features.home.impl.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,12 +34,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
@@ -299,6 +309,32 @@ private fun RoomsViewList(
     // The banner slot must never be 0px high, else the LazyColumn considers that it is not visible and it is
     // removed from the composition. A new banner would then be added above the visible area of the list.
     val bannerSlotMinHeight = with(LocalDensity.current) { 1.toDp() }
+    val itemKeys = remember(state.summaries) {
+        val seen = HashSet<String>(state.summaries.size)
+        state.summaries.mapIndexed { index, room ->
+            val baseKey = if (room.displayType == RoomSummaryDisplayType.PLACEHOLDER) {
+                "placeholder_$index"
+            } else {
+                room.id
+            }
+            if (seen.add(baseKey)) baseKey else "$baseKey#$index"
+        }
+    }
+    // Keep the viewport anchored at the top when a new chat arrives or a room moves to index 0
+    // while the user is already at the top of the list, without disturbing scroll when scrolled further down.
+    val topRoomId = state.summaries.firstOrNull()?.id
+    var previousTopRoomId by remember { mutableStateOf(topRoomId) }
+    LaunchedEffect(topRoomId) {
+        if (previousTopRoomId != null && topRoomId != null && topRoomId != previousTopRoomId) {
+            val isAnchoredAtTop = lazyListState.firstVisibleItemIndex <= 1 &&
+                lazyListState.firstVisibleItemScrollOffset == 0 &&
+                !lazyListState.isScrollInProgress
+            if (isAnchoredAtTop) {
+                lazyListState.scrollToItem(0)
+            }
+        }
+        previousTopRoomId = topRoomId
+    }
     OnVisibleRangeChangeEffect(lazyListState) { visibleRange ->
         // The first item of the list is the banner slot, remove it to get the range of the rooms
         val roomsRange = (visibleRange.first - 1).coerceAtLeast(0)..<visibleRange.last
@@ -310,9 +346,8 @@ private fun RoomsViewList(
         contentPadding = contentPadding,
     ) {
         // The banner slot is always the first item of the list, even when there is no banner to display,
-        // so that the rooms keep the same index when a banner is added or removed. Since the rooms do not
-        // have a key, this is required to keep the scroll position.
-        item {
+        // acting as a stable top anchor so newly promoted rooms remain visible when scrolled to the top.
+        item(key = "room_list_banner_slot") {
             RoomListBannerContainer(
                 banner = banner,
                 modifier = Modifier.heightIn(min = bannerSlotMinHeight),
@@ -345,30 +380,43 @@ private fun RoomsViewList(
                 )
             }
         }
-        // Note: do not use a key for the LazyColumn, or the scroll will not behave as expected if a room
-        // is moved to the top of the list.
+        // Stable keys enable smooth 60fps entry, exit (e.g. leaving Unread filter), and reorder animations
+        // via Modifier.animateItem, while the banner slot + top-anchor effect preserve expected top scroll behavior.
         itemsIndexed(
             items = state.summaries,
+            key = { index, _ -> itemKeys[index] },
             contentType = { _, room -> room.contentType() },
         ) { index, room ->
-            RoomSummaryRow(
-                room = room,
-                hideInviteAvatars = hideInvitesAvatars,
-                isInviteSeen = room.displayType == RoomSummaryDisplayType.INVITE &&
-                    state.seenRoomInvites.contains(room.roomId),
-                showUnreadCount = state.showUnreadCount,
-                showAllActivity = state.showAllActivity,
-                chatListDensity = chatListDensity,
-                networkAvatarBorderStyle = networkAvatarBorderStyle,
-                networkAvatarBorderUnderline = networkAvatarBorderUnderline,
-                unifiedAvatarsLayout = unifiedAvatarsLayout,
-                showNetworkBadgeDot = showNetworkBadgeDot,
-                onAccountAvatarClick = onAccountAvatarClick,
-                onClick = onRoomClick,
-                eventSink = eventSink,
-            )
-            if (index != state.summaries.lastIndex) {
-                HorizontalDivider()
+            Column(
+                modifier = Modifier.animateItem(
+                    fadeInSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    placementSpec = spring(
+                        dampingRatio = 0.85f,
+                        stiffness = Spring.StiffnessMediumLow,
+                        visibilityThreshold = IntOffset.VisibilityThreshold,
+                    ),
+                    fadeOutSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                ),
+            ) {
+                RoomSummaryRow(
+                    room = room,
+                    hideInviteAvatars = hideInvitesAvatars,
+                    isInviteSeen = room.displayType == RoomSummaryDisplayType.INVITE &&
+                        state.seenRoomInvites.contains(room.roomId),
+                    showUnreadCount = state.showUnreadCount,
+                    showAllActivity = state.showAllActivity,
+                    chatListDensity = chatListDensity,
+                    networkAvatarBorderStyle = networkAvatarBorderStyle,
+                    networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                    unifiedAvatarsLayout = unifiedAvatarsLayout,
+                    showNetworkBadgeDot = showNetworkBadgeDot,
+                    onAccountAvatarClick = onAccountAvatarClick,
+                    onClick = onRoomClick,
+                    eventSink = eventSink,
+                )
+                if (index != state.summaries.lastIndex) {
+                    HorizontalDivider()
+                }
             }
         }
     }
