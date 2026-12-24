@@ -27,14 +27,19 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -67,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -110,6 +116,7 @@ import io.element.android.features.home.impl.spaces.HomeSpacesView
 import io.element.android.libraries.androidutils.throttler.FirstThrottler
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.libraries.designsystem.theme.appearance.appearanceAppCanvasBackground
 import io.element.android.libraries.designsystem.theme.components.FloatingActionButton
 import io.element.android.libraries.designsystem.theme.components.HorizontalFloatingToolbar
@@ -534,11 +541,34 @@ private fun HomeScaffold(
                             RoomListFilter.Rooms -> 2
                             else -> 0
                         }
+                        val layoutDirection = LocalLayoutDirection.current
+                        val statusBarTopPadding = WindowInsets.safeDrawing
+                            .only(WindowInsetsSides.Top)
+                            .asPaddingValues()
+                            .calculateTopPadding()
+                        val effectiveOuterPadding = if (isMinimalistHeaderActive) {
+                            PaddingValues(
+                                start = outerPadding.calculateStartPadding(layoutDirection),
+                                end = outerPadding.calculateEndPadding(layoutDirection),
+                                top = (outerPadding.calculateTopPadding() - statusBarTopPadding).coerceAtLeast(0.dp),
+                                bottom = outerPadding.calculateBottomPadding(),
+                            )
+                        } else {
+                            outerPadding
+                        }
+                        val effectiveListContentPadding = if (isMinimalistHeaderActive) {
+                            lazyColumnContentPadding + PaddingValues(
+                                top = statusBarTopPadding,
+                                bottom = 96.dp,
+                            )
+                        } else {
+                            lazyColumnContentPadding + contentPadding
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(outerPadding)
-                                .consumeWindowInsets(outerPadding)
+                                .padding(effectiveOuterPadding)
+                                .consumeWindowInsets(effectiveOuterPadding)
                                 .pointerInput(Unit) {
                                     var totalDragX = 0f
                                     var hasTriggered = false
@@ -640,7 +670,30 @@ private fun HomeScaffold(
                                     onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
                                     onRoomClick = ::onRoomClick,
                                     onCreateRoomClick = onStartChatClick,
-                                    contentPadding = lazyColumnContentPadding + contentPadding,
+                                    contentPadding = effectiveListContentPadding,
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = isMinimalistHeaderActive && !isMinimalHeaderRevealed,
+                                enter = fadeIn(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)),
+                                exit = fadeOut(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)),
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .zIndex(1f),
+                            ) {
+                                val scrimBaseColor = LocalCustomAppearance.current?.appCanvasTopColor
+                                    ?: ElementTheme.colors.bgCanvasDefault
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(statusBarTopPadding + 18.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to scrimBaseColor.copy(alpha = 0.86f),
+                                                0.55f to scrimBaseColor.copy(alpha = 0.56f),
+                                                1.0f to Color.Transparent,
+                                            )
+                                        )
                                 )
                             }
                         }
