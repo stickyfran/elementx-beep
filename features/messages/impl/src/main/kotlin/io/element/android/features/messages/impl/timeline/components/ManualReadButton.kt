@@ -10,6 +10,10 @@ package io.element.android.features.messages.impl.timeline.components
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -64,20 +69,33 @@ internal fun ManualReadButton(
         val view = LocalView.current
         val coroutineScope = rememberCoroutineScope()
         var isMarked by remember { mutableStateOf(false) }
+        val popScale by animateFloatAsState(
+            targetValue = if (isMarked) 1.12f else 1f,
+            animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+            label = "ManualReadButtonPopScale",
+        )
 
         Box(
             modifier = Modifier
                 .size(36.dp)
+                .graphicsLayer {
+                    scaleX = popScale
+                    scaleY = popScale
+                }
                 .shadow(elevation = 2.dp, shape = CircleShape)
-                .background(color = ElementTheme.colors.bgCanvasDefault, shape = CircleShape)
+                .background(
+                    color = if (isMarked) ElementTheme.colors.bgAccentSubtle else ElementTheme.colors.bgCanvasDefault,
+                    shape = CircleShape,
+                )
                 .clip(CircleShape)
                 .border(1.dp, ElementTheme.colors.borderInteractiveHovered, CircleShape)
-                .clickable {
+                .clickable(enabled = !isMarked) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     isMarked = true
-                    onClick()
                     coroutineScope.launch {
-                        delay(500)
+                        delay(220)
+                        onClick()
+                        delay(280)
                         isMarked = false
                     }
                 },
@@ -86,7 +104,8 @@ internal fun ManualReadButton(
             AnimatedContent(
                 targetState = isMarked,
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(150))
+                    (scaleIn(initialScale = 0.7f, animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeIn(animationSpec = tween(150))) togetherWith
+                        (scaleOut(targetScale = 0.7f, animationSpec = tween(140, easing = FastOutSlowInEasing)) + fadeOut(animationSpec = tween(140)))
                 },
                 label = "ManualReadButtonIcon",
             ) { marked ->
