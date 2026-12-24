@@ -46,6 +46,7 @@ import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.appearanceAppCanvasBackground
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.LinearProgressIndicator
 import io.element.android.libraries.designsystem.theme.components.Scaffold
@@ -137,7 +138,7 @@ private fun RoomMemberList(
                     )
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier
-                            .background(ElementTheme.colors.bgCanvasDefault)
+                            .appearanceAppCanvasBackground()
                             .fillMaxWidth()
                             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     ) {

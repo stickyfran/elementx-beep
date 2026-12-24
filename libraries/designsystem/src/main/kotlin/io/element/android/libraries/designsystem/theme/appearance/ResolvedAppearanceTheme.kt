@@ -53,6 +53,9 @@ data class ResolvedAppearanceTheme(
     val composerTextSecondary: Color = semanticColors.textSecondary,
     val topBarContrastRatio: Double = canvasContrastRatio,
     val composerContrastRatio: Double = canvasContrastRatio,
+    val appCanvasTopColor: Color = appCanvasPrimaryColor,
+    val isCanvasLight: Boolean = semanticColors.isLight,
+    val isTopBarLight: Boolean = semanticColors.isLight,
 )
 
 /**
@@ -92,7 +95,7 @@ object AppearanceThemeResolver {
                     WcagContrastEngine.blendArgb(stop, 0xFFFFFFFF.toInt(), 0.45f)
                 }
             }
-        val canvasArgbs = if (config.appCanvasFill != null) {
+        val adaptedCanvasArgbs = if (config.appCanvasFill != null) {
             adaptStops(
                 stops = rawCanvasStops,
                 isDarkTheme = isDarkTheme,
@@ -103,7 +106,37 @@ object AppearanceThemeResolver {
         } else {
             rawCanvasStops
         }
+        val timelineRepForCanvas = WcagContrastEngine.averageArgb(timelineArgbs)
+        val rawAccentForCanvas = config.accentColor.toInt()
+        val adaptedAccentForCanvas = when {
+            isDarkTheme && !config.isDarkNative -> WcagContrastEngine.adaptColorForDarkMode(rawAccentForCanvas, DarkAdaptationRole.ACCENT)
+            !isDarkTheme && config.isDarkNative -> WcagContrastEngine.adaptColorForLightMode(rawAccentForCanvas, DarkAdaptationRole.ACCENT)
+            else -> rawAccentForCanvas
+        }
+        val isPureBlackCanvas = isBlackTheme || (isDarkTheme && adaptedCanvasArgbs.all { (it and 0xFFFFFF) == 0 })
+        val canvasArgbs = when {
+            isPureBlackCanvas -> adaptedCanvasArgbs
+            adaptedCanvasArgbs.size > 1 -> adaptedCanvasArgbs.map { stop ->
+                val withTimeline = WcagContrastEngine.blendArgb(stop, timelineRepForCanvas, if (isDarkTheme) 0.28f else 0.25f)
+                WcagContrastEngine.blendArgb(withTimeline, adaptedAccentForCanvas, if (isDarkTheme) 0.06f else 0.04f)
+            }
+            else -> {
+                val baseStop = adaptedCanvasArgbs.first()
+                val topStop = WcagContrastEngine.blendArgb(
+                    WcagContrastEngine.blendArgb(baseStop, timelineRepForCanvas, if (isDarkTheme) 0.32f else 0.42f),
+                    adaptedAccentForCanvas,
+                    if (isDarkTheme) 0.09f else 0.06f,
+                )
+                val bottomStop = WcagContrastEngine.blendArgb(
+                    WcagContrastEngine.blendArgb(baseStop, timelineRepForCanvas, if (isDarkTheme) 0.16f else 0.20f),
+                    adaptedAccentForCanvas,
+                    if (isDarkTheme) 0.04f else 0.025f,
+                )
+                listOf(topStop, bottomStop)
+            }
+        }
         val canvasPrimaryArgb = WcagContrastEngine.averageArgb(canvasArgbs)
+        val canvasTopArgb = canvasArgbs.firstOrNull() ?: canvasPrimaryArgb
 
         // 3. Resolve accent color adapted to Light/Dark mode
         val rawAccentArgb = config.accentColor.toInt()
@@ -445,11 +478,13 @@ object AppearanceThemeResolver {
         )
 
         val appCanvasDirection = config.appCanvasFill?.direction ?: GradientDirection.Vertical
-        val appCanvasBrush = if (config.useAppCanvasGradient && canvasArgbs.size > 1) {
+        val appCanvasBrush = if (!isPureBlackCanvas && canvasArgbs.size > 1) {
             createBrush(canvasArgbs.map { Color(it) }, appCanvasDirection)
         } else {
             null
         }
+        val isCanvasLight = WcagContrastEngine.isLightBackground(canvasArgbs)
+        val isTopBarLight = WcagContrastEngine.isLightBackground(topBarArgbs)
 
         val timelineBrush = createBrush(
             colors = timelineArgbs.map { Color(it) },
@@ -500,6 +535,9 @@ object AppearanceThemeResolver {
             composerTextSecondary = Color(composerSecondaryTextArgb),
             topBarContrastRatio = topBarContrastRatio,
             composerContrastRatio = composerContrastRatio,
+            appCanvasTopColor = Color(canvasTopArgb),
+            isCanvasLight = isCanvasLight,
+            isTopBarLight = isTopBarLight,
         )
     }
 

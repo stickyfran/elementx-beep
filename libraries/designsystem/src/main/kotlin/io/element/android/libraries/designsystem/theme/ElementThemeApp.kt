@@ -8,14 +8,21 @@
 
 package io.element.android.libraries.designsystem.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsControllerCompat
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.theme.Theme
 import io.element.android.compound.theme.isDark
@@ -98,6 +105,16 @@ fun ElementThemeApp(
             }
         )
     }
+    val view = LocalView.current
+    val isLightSystemBars = resolvedAppearance?.isCanvasLight ?: !isDark
+    if (!LocalInspectionMode.current) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            val insetsController = WindowInsetsControllerCompat(window, view)
+            insetsController.isAppearanceLightStatusBars = isLightSystemBars
+            insetsController.isAppearanceLightNavigationBars = isLightSystemBars
+        }
+    }
     CompositionLocalProvider(
         LocalBuildMeta provides buildMeta,
         LocalCustomAppearance provides resolvedAppearance,
@@ -111,4 +128,10 @@ fun ElementThemeApp(
             compoundDark = effectiveDark,
         )
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
