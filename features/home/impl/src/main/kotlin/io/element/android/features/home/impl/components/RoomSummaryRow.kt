@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +106,8 @@ import io.element.android.libraries.matrix.ui.model.InviteSender
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 internal val minHeight = 58.dp
@@ -776,14 +779,18 @@ private fun MessagePreviewAndIndicatorRow(
                 val contentDescription = stringResource(CommonStrings.a11y_notifications_new_messages)
                 val count = room.unreadIndicatorCount(showUnreadCount = showUnreadCount, showAllActivity = showAllActivity)
                 val view = LocalView.current
+                val badgeScope = rememberCoroutineScope()
                 var isMarkingRead by remember(room.roomId, room.hasNewContent) { mutableStateOf(false) }
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable {
+                        .clickable(enabled = !isMarkingRead) {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             isMarkingRead = true
-                            eventSink(RoomListEvent.MarkAsReadFromBadge(room.roomId))
+                            badgeScope.launch {
+                                delay(160)
+                                eventSink(RoomListEvent.MarkAsReadFromBadge(room.roomId))
+                            }
                         }
                         .padding(4.dp),
                     contentAlignment = Alignment.Center,

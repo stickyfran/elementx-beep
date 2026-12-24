@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.FabPosition
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -34,7 +35,11 @@ fun Scaffold(
     content: @Composable (PaddingValues) -> Unit
 ) {
     val customCanvasBrush = LocalCustomAppearance.current?.appCanvasBrush
-    val useGradientCanvas = customCanvasBrush != null && containerColor == ElementTheme.colors.bgCanvasDefault
+    val useGradientCanvas = customCanvasBrush != null && (
+        containerColor == ElementTheme.colors.bgCanvasDefault ||
+            containerColor == MaterialTheme.colorScheme.background ||
+            containerColor == MaterialTheme.colorScheme.surface
+        )
     androidx.compose.material3.Scaffold(
         modifier = if (useGradientCanvas) modifier.background(customCanvasBrush!!) else modifier,
         topBar = topBar,

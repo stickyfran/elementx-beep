@@ -56,6 +56,7 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRedactedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRtcNotificationContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStateContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStickerContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemUnknownContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContent
@@ -138,24 +139,27 @@ internal fun TimelineItemRow(
     val selectableEvent = (timelineItem as? TimelineItem.Event)?.takeIf { selectionData.canBeSelected }
     val density = LocalDensity.current
     val mediaEntranceModifier = if (shouldAnimateMediaEntrance) {
+        val isSticker = (timelineItem as? TimelineItem.Event)?.content is TimelineItemStickerContent
         val progress = remember(timelineItem.identifier()) { Animatable(0f) }
         LaunchedEffect(timelineItem.identifier()) {
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = 0.82f,
+                    dampingRatio = if (isSticker) 0.68f else 0.78f,
                     stiffness = Spring.StiffnessMediumLow,
                 ),
             )
         }
-        val slideOffsetPx = with(density) { 28.dp.toPx() }
+        val initialScale = if (isSticker) 0.72f else 0.80f
+        val slideOffsetPx = with(density) { (if (isSticker) 36.dp else 32.dp).toPx() }
         Modifier.graphicsLayer {
             val p = progress.value
-            transformOrigin = TransformOrigin(0.92f, 1f)
-            scaleX = 0.84f + 0.16f * p
-            scaleY = 0.84f + 0.16f * p
+            transformOrigin = TransformOrigin(if (isSticker) 0.88f else 0.90f, 1f)
+            val scale = initialScale + (1f - initialScale) * p
+            scaleX = scale
+            scaleY = scale
             translationY = (1f - p) * slideOffsetPx
-            alpha = (p * 1.4f).coerceAtMost(1f)
+            alpha = (p * 1.5f).coerceIn(0f, 1f)
         }
     } else {
         Modifier

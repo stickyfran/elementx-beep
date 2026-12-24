@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.designsystem.theme.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.LocalContentColor
@@ -23,6 +24,7 @@ import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.preview.ElementThemedPreview
 import io.element.android.libraries.designsystem.preview.PreviewGroup
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 
 @Composable
 fun MediumTopAppBar(
@@ -34,12 +36,24 @@ fun MediumTopAppBar(
     colors: TopAppBarColors = defaultAppearanceTopAppBarColors(),
     scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
+    val customAppearance = LocalCustomAppearance.current
+    val useCustomTopBarBrush = customAppearance != null && colors == defaultAppearanceTopAppBarColors()
+    val effectiveModifier = if (useCustomTopBarBrush) {
+        modifier.background(customAppearance!!.topBarBrush)
+    } else {
+        modifier
+    }
+    val actionContentColor = if (customAppearance != null) {
+        customAppearance.topBarTextPrimary
+    } else {
+        ElementTheme.colors.textActionPrimary
+    }
     androidx.compose.material3.MediumTopAppBar(
         title = title,
-        modifier = modifier,
+        modifier = effectiveModifier,
         navigationIcon = navigationIcon,
         actions = {
-            CompositionLocalProvider(LocalContentColor provides ElementTheme.colors.textActionPrimary) {
+            CompositionLocalProvider(LocalContentColor provides actionContentColor) {
                 actions()
             }
         },

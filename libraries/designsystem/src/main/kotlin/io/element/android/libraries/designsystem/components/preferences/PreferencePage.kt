@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.designsystem.components.preferences
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -18,16 +19,23 @@ import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.theme.Theme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.compound.tokens.generated.compoundColorsDark
+import io.element.android.compound.tokens.generated.compoundColorsLight
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.aliasScreenTitle
+import io.element.android.libraries.designsystem.theme.appearance.AppearancePresets
+import io.element.android.libraries.designsystem.theme.appearance.AppearanceThemeResolver
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
@@ -122,6 +130,43 @@ internal fun PreferencePagePreview() = ElementPreview {
                 showIconAreaIfNoIcon = true,
                 onValueChange = {},
             )
+        }
+    }
+}
+
+@PreviewsDayNight
+@Composable
+internal fun PreferencePageCustomThemePreview() {
+    val isDark = isSystemInDarkTheme()
+    val presetConfig = AppearancePresets.findById("gradient_sunset")?.config
+    val resolved = presetConfig?.let {
+        AppearanceThemeResolver.resolve(
+            config = it,
+            isDarkTheme = isDark,
+            isBlackTheme = false,
+            baseLight = compoundColorsLight,
+            baseDark = compoundColorsDark,
+        )
+    }
+    CompositionLocalProvider(LocalCustomAppearance provides resolved) {
+        ElementTheme(
+            theme = if (isDark) Theme.Dark else Theme.Light,
+            compoundLight = if (resolved != null && !isDark) resolved.semanticColors else compoundColorsLight,
+            compoundDark = if (resolved != null && isDark) resolved.semanticColors else compoundColorsDark,
+        ) {
+            PreferencePage(
+                title = "Configuración",
+                onBackClick = {},
+            ) {
+                PreferenceCategory(title = "Apariencia") {
+                    PreferenceSwitch(
+                        title = "Tema personalizado",
+                        icon = CompoundIcons.Threads(),
+                        isChecked = true,
+                        onCheckedChange = {},
+                    )
+                }
+            }
         }
     }
 }

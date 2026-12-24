@@ -50,6 +50,7 @@ import io.element.android.libraries.designsystem.preview.ElementPreviewLight
 import io.element.android.libraries.designsystem.preview.PreviewGroup
 import io.element.android.libraries.designsystem.preview.sheetStateForPreview
 import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
+import io.element.android.libraries.designsystem.theme.appearance.appearanceAppCanvasBackground
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -81,6 +82,18 @@ fun ModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val safeSheetState = if (LocalInspectionMode.current) sheetStateForPreview() else sheetState
+    val customAppearance = LocalCustomAppearance.current
+    val isDefaultSurface = containerColor == MaterialTheme.colorScheme.surface || containerColor == ElementTheme.colors.bgCanvasDefault
+    val effectiveContainerColor = if (customAppearance != null && isDefaultSurface) {
+        ElementTheme.colors.bgCanvasDefault
+    } else {
+        containerColor
+    }
+    val effectiveContentColor = if (customAppearance != null && isDefaultSurface) {
+        ElementTheme.colors.textPrimary
+    } else {
+        contentColor
+    }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier.onKeyEvent { keyEvent ->
@@ -96,8 +109,8 @@ fun ModalBottomSheet(
         },
         sheetState = safeSheetState,
         shape = shape,
-        containerColor = containerColor,
-        contentColor = contentColor,
+        containerColor = effectiveContainerColor,
+        contentColor = effectiveContentColor,
         tonalElevation = tonalElevation,
         scrimColor = scrimColor,
         dragHandle = dragHandle,
@@ -105,14 +118,21 @@ fun ModalBottomSheet(
     ) {
         UnstuckSheetStateEffect(safeSheetState)
         val movableContent = remember { movableContentOf { content() } }
+        val sheetBgModifier = if (customAppearance?.appCanvasBrush != null && isDefaultSurface) {
+            Modifier.appearanceAppCanvasBackground(effectiveContainerColor)
+        } else {
+            Modifier
+        }
         if (scrollable) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = sheetBgModifier.verticalScroll(rememberScrollState()),
             ) {
                 movableContent()
             }
         } else {
-            movableContent()
+            Column(modifier = sheetBgModifier) {
+                movableContent()
+            }
         }
     }
 }

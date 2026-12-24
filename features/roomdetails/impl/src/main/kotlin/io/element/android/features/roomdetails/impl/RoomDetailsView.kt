@@ -11,6 +11,7 @@ package io.element.android.features.roomdetails.impl
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +48,10 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.theme.Theme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.compound.tokens.generated.compoundColorsDark
+import io.element.android.compound.tokens.generated.compoundColorsLight
 import io.element.android.features.roomcall.api.hasPermissionToJoin
 import io.element.android.features.userprofile.api.UserProfileState
 import io.element.android.features.userprofile.api.UserProfileVerificationState
@@ -75,6 +80,10 @@ import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.ElementPreviewDark
 import io.element.android.libraries.designsystem.preview.ElementPreviewLight
 import io.element.android.libraries.designsystem.preview.PreviewWithExtraLargeHeight
+import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.AppearancePresets
+import io.element.android.libraries.designsystem.theme.appearance.AppearanceThemeResolver
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
 import io.element.android.libraries.designsystem.theme.components.DropdownMenu
 import io.element.android.libraries.designsystem.theme.components.DropdownMenuItem
@@ -1231,6 +1240,33 @@ internal fun RoomDetailsA11yPreview() = ElementPreview {
     ContentToPreview(
         state = aRoomDetailsState(displayAdminSettings = true)
     )
+}
+
+@PreviewsDayNight
+@Composable
+internal fun RoomDetailsCustomThemePreview() {
+    val isDark = isSystemInDarkTheme()
+    val presetConfig = AppearancePresets.findById("gradient_sunset")?.config
+    val resolved = presetConfig?.let {
+        AppearanceThemeResolver.resolve(
+            config = it,
+            isDarkTheme = isDark,
+            isBlackTheme = false,
+            baseLight = compoundColorsLight,
+            baseDark = compoundColorsDark,
+        )
+    }
+    CompositionLocalProvider(LocalCustomAppearance provides resolved) {
+        ElementTheme(
+            theme = if (isDark) Theme.Dark else Theme.Light,
+            compoundLight = if (resolved != null && !isDark) resolved.semanticColors else compoundColorsLight,
+            compoundDark = if (resolved != null && isDark) resolved.semanticColors else compoundColorsDark,
+        ) {
+            ContentToPreview(
+                state = aRoomDetailsState(displayAdminSettings = false)
+            )
+        }
+    }
 }
 
 @ExcludeFromCoverage

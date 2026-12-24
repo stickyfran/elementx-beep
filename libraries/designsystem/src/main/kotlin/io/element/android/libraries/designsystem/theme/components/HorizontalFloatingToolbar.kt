@@ -41,6 +41,7 @@ import io.element.android.libraries.designsystem.components.tooltip.PlainTooltip
 import io.element.android.libraries.designsystem.components.tooltip.TooltipBox
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 
 /**
  * Ref: https://www.figma.com/design/G1xy0HDZKJf5TCRFmKb5d5/Compound-Android-Components?node-id=4457-1136
@@ -51,7 +52,8 @@ fun HorizontalFloatingToolbar(
     expanded: Boolean = true,
     floatingActionButton: (@Composable () -> Unit)? = null,
     colors: FloatingToolbarColors = FloatingToolbarDefaults.standardFloatingToolbarColors().copy(
-        toolbarContainerColor = ElementTheme.colors.bgSubtleSecondary,
+        toolbarContainerColor = LocalCustomAppearance.current?.topBarRepresentativeColor ?: ElementTheme.colors.bgSubtleSecondary,
+        toolbarContentColor = LocalCustomAppearance.current?.topBarTextPrimary ?: ElementTheme.colors.iconPrimary,
     ),
     contentPadding: PaddingValues = PaddingValues(
         vertical = 8.dp,
@@ -126,15 +128,16 @@ fun HorizontalFloatingToolbarItem(
         ),
         modifier = modifier,
     ) {
+        val customAppearance = LocalCustomAppearance.current
         val colors = if (isSelected) {
             IconButtonDefaults.filledIconButtonColors().copy(
-                containerColor = ElementTheme.colors.bgCanvasDefault,
-                contentColor = ElementTheme.colors.iconPrimary,
+                containerColor = customAppearance?.composerInputColor ?: ElementTheme.colors.bgCanvasDefault,
+                contentColor = customAppearance?.composerTextPrimary ?: ElementTheme.colors.iconPrimary,
             )
         } else {
             IconButtonDefaults.filledIconButtonColors().copy(
                 containerColor = Color.Transparent,
-                contentColor = ElementTheme.colors.iconSecondary,
+                contentColor = customAppearance?.topBarTextSecondary ?: ElementTheme.colors.iconSecondary,
             )
         }
         BadgedBox(
