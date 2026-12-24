@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
@@ -17,10 +18,13 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -231,13 +236,33 @@ fun TimelineView(
         state.eventSink(TimelineEvent.ToggleSelection(eventId))
     }
 
-    // Animate alpha when timeline is first displayed, to avoid flashes or glitching when viewing rooms
-    val initialTimelineIds = remember(state.timelineRoomInfo.roomId) { mutableSetOf<Any>() }
+    // Track seen timeline items so WhatsApp-style injection animations trigger ONLY for newly sent
+    // outgoing stickers & photos (never when reopening a chat or scrolling up through history).
+    val seenTimelineIds = remember(state.timelineRoomInfo.roomId) { mutableSetOf<Any>() }
+    val animatedMediaIds = remember(state.timelineRoomInfo.roomId) { mutableSetOf<Any>() }
     var hasCapturedInitialTimeline by remember(state.timelineRoomInfo.roomId) { mutableStateOf(false) }
     LaunchedEffect(state.timelineRoomInfo.roomId, state.timelineItems) {
-        if (!hasCapturedInitialTimeline && state.timelineItems.isNotEmpty()) {
-            state.timelineItems.forEach { initialTimelineIds.add(it.identifier()) }
-            hasCapturedInitialTimeline = true
+        if (!hasCapturedInitialTimeline) {
+            if (state.timelineItems.isNotEmpty()) {
+                state.timelineItems.forEach { seenTimelineIds.add(it.identifier()) }
+                hasCapturedInitialTimeline = true
+            }
+        } else {
+            if (state.isLive) {
+                state.timelineItems.take(3).forEach { item ->
+                    val id = item.identifier()
+                    if (id !in seenTimelineIds &&
+                        item is TimelineItem.Event &&
+                        item.isMine &&
+                        (item.content is TimelineItemStickerContent ||
+                            item.content is TimelineItemImageContent ||
+                            item.content is TimelineItemGalleryContent)
+                    ) {
+                        animatedMediaIds.add(id)
+                    }
+                }
+            }
+            state.timelineItems.forEach { seenTimelineIds.add(it.identifier()) }
         }
     }
     AnimatedVisibility(visible = true, enter = fadeIn()) {
@@ -305,7 +330,14 @@ fun TimelineView(
                     }
                     if (state.canShowManualReadBottom) {
                         item(key = "manual_read_bottom_item") {
-                            AnimatedVisibility(visible = !isOptimisticallyRead) {
+                            AnimatedVisibility(
+                                visible = !isOptimisticallyRead,
+                                enter = expandVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                                    fadeIn(animationSpec = tween(200)),
+                                exit = scaleOut(targetScale = 0.85f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                                    fadeOut(animationSpec = tween(180)) +
+                                    shrinkVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                            ) {
                                 ManualReadBottomButton(
                                     onClick = ::onMarkAllAsRead,
                                 )
@@ -335,6 +367,8 @@ fun TimelineView(
                             ),
                         // animateTimelineItem animates the resizes itself
                         animateSizeChanges = !state.areTimelineAnimationsEnabled,
+                        isOptimisticallyRead = isOptimisticallyRead,
+                        shouldAnimateMediaEntrance = timelineItem.identifier() in animatedMediaIds,
                         timelineItem = timelineItem,
                         timelineMode = state.timelineMode,
                         timelineRoomInfo = state.timelineRoomInfo,
@@ -810,27 +844,51 @@ private fun JumpToPositionButton(
                         ) {
                             // Hand-rolled instead of DropdownMenuItem: padding here is tighter
                             // than DropdownMenuItem's 12.dp default to match the Figma spec.
+                            val popupView = LocalView.current
+                            val popupScope = rememberCoroutineScope()
+                            var isPopupMarkingRead by remember { mutableStateOf(false) }
                             Row(
                                 modifier = Modifier
                                     .shadow(elevation = 1.dp, shape = RoundedCornerShape(8.dp))
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(ElementTheme.colors.bgCanvasDefaultLevel1)
+                                    .background(
+                                        if (isPopupMarkingRead) {
+                                            ElementTheme.colors.bgAccentSubtle
+                                        } else {
+                                            ElementTheme.colors.bgCanvasDefaultLevel1
+                                        }
+                                    )
                                     .border(1.dp, ElementTheme.colors.borderDisabled, RoundedCornerShape(8.dp))
                                     .clickable(
+                                        enabled = !isPopupMarkingRead,
                                         interactionSource = null,
                                         indication = ripple(focusRingShape = RoundedCornerShape(8.dp)),
                                     ) {
-                                        menuExpanded = false
-                                        onMarkAsRead()
+                                        popupView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        isPopupMarkingRead = true
+                                        popupScope.launch {
+                                            kotlinx.coroutines.delay(180)
+                                            menuExpanded = false
+                                            onMarkAsRead()
+                                        }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = CompoundIcons.MarkAsRead(),
-                                    contentDescription = null,
-                                    tint = ElementTheme.colors.iconTertiary,
-                                )
+                                AnimatedContent(
+                                    targetState = isPopupMarkingRead,
+                                    transitionSpec = {
+                                        (scaleIn(initialScale = 0.7f, animationSpec = tween(150)) + fadeIn(tween(150))) togetherWith
+                                            (scaleOut(targetScale = 0.7f, animationSpec = tween(140)) + fadeOut(tween(140)))
+                                    },
+                                    label = "JumpPopupMarkReadIcon",
+                                ) { marked ->
+                                    Icon(
+                                        imageVector = if (marked) CompoundIcons.CheckCircle() else CompoundIcons.MarkAsRead(),
+                                        contentDescription = null,
+                                        tint = if (marked) ElementTheme.colors.iconAccentPrimary else ElementTheme.colors.iconTertiary,
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(id = CommonStrings.action_mark_as_read),
@@ -1010,6 +1068,14 @@ private fun ManualReadBottomButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var isMarked by remember { mutableStateOf(false) }
+    val popScale by animateFloatAsState(
+        targetValue = if (isMarked) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        label = "ManualReadBottomPopScale",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1018,10 +1084,24 @@ private fun ManualReadBottomButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
+            modifier = Modifier.graphicsLayer {
+                scaleX = popScale
+                scaleY = popScale
+            },
             text = stringResource(id = CommonStrings.action_mark_as_read),
-            leadingIcon = IconSource.Vector(CompoundIcons.MarkAsRead()),
+            leadingIcon = IconSource.Vector(
+                if (isMarked) CompoundIcons.CheckCircle() else CompoundIcons.MarkAsRead()
+            ),
             size = ButtonSize.Small,
-            onClick = onClick,
+            enabled = !isMarked,
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                isMarked = true
+                scope.launch {
+                    kotlinx.coroutines.delay(220)
+                    onClick()
+                }
+            },
         )
     }
 }
