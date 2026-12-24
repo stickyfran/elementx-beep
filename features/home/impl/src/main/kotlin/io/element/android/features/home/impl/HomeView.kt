@@ -11,6 +11,7 @@ package io.element.android.features.home.impl
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -35,7 +36,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -255,6 +255,7 @@ private fun HomeScaffold(
     onMenuActionClick: (RoomListMenuAction) -> Unit,
     onSwitchToAccount: (SessionId) -> Unit,
     modifier: Modifier = Modifier,
+    initialMinimalHeaderRevealed: Boolean = false,
 ) {
     fun onRoomClick(room: RoomListRoomSummary) {
         onRoomClick(room.roomId)
@@ -268,8 +269,8 @@ private fun HomeScaffold(
     val isMinimalistHeaderActive = roomListState.isMinimalistChatHeaderEnabled &&
         state.currentHomeNavigationBarItem == HomeNavigationBarItem.Chats
     val scrollBehavior = if (isMinimalistHeaderActive) pinnedScrollBehavior else enterAlwaysScrollBehavior
-    var isMinimalHeaderRevealed by rememberSaveable(roomListState.isMinimalistChatHeaderEnabled) {
-        mutableStateOf(false)
+    var isMinimalHeaderRevealed by rememberSaveable(roomListState.isMinimalistChatHeaderEnabled, initialMinimalHeaderRevealed) {
+        mutableStateOf(initialMinimalHeaderRevealed)
     }
     LaunchedEffect(isMinimalistHeaderActive) {
         if (!isMinimalistHeaderActive) {
@@ -377,8 +378,18 @@ private fun HomeScaffold(
         topBar = {
             AnimatedVisibility(
                 visible = !isMinimalistHeaderActive || isMinimalHeaderRevealed,
-                enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(220)) + fadeIn(tween(180)),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(200)) + fadeOut(tween(150)),
+                enter = expandVertically(
+                    expandFrom = Alignment.Top,
+                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                ) + fadeIn(
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                ),
+                exit = shrinkVertically(
+                    shrinkTowards = Alignment.Top,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) + fadeOut(
+                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                ),
             ) {
                 HomeTopBar(
                     selectedNavigationItem = state.currentHomeNavigationBarItem,
@@ -526,13 +537,6 @@ private fun HomeScaffold(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(
-                                    if (isMinimalistHeaderActive && !isMinimalHeaderRevealed) {
-                                        Modifier.statusBarsPadding()
-                                    } else {
-                                        Modifier
-                                    }
-                                )
                                 .padding(outerPadding)
                                 .consumeWindowInsets(outerPadding)
                                 .pointerInput(Unit) {
@@ -883,5 +887,25 @@ internal fun HomeViewMinimalistHeaderHiddenPreview() = ElementPreview {
         onDeclineInviteAndBlockUser = {},
         acceptDeclineInviteView = {},
         leaveRoomView = {}
+    )
+}
+
+@PreviewsDayNight
+@Composable
+internal fun HomeViewMinimalistHeaderRevealedPreview() = ElementPreview {
+    val base = aHomeState()
+    HomeScaffold(
+        state = base.copy(
+            roomListState = base.roomListState.copy(isMinimalistChatHeaderEnabled = true),
+        ),
+        onSetUpRecoveryClick = {},
+        onConfirmRecoveryKeyClick = {},
+        onRoomClick = {},
+        onOpenSettings = {},
+        onStartChatClick = {},
+        onCreateSpaceClick = {},
+        onMenuActionClick = {},
+        onSwitchToAccount = {},
+        initialMinimalHeaderRevealed = true,
     )
 }

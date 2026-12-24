@@ -35,6 +35,7 @@ import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.matrix.ui.media.contentvalidation.collectOverallState
@@ -85,6 +86,9 @@ private fun EditingModeView(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val customAppearance = LocalCustomAppearance.current
+    val secondaryColor = customAppearance?.composerTextSecondary ?: ElementTheme.colors.textSecondary
+    val secondaryIconColor = customAppearance?.composerTextSecondary ?: ElementTheme.colors.iconSecondary
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -95,7 +99,7 @@ private fun EditingModeView(
         Icon(
             imageVector = CompoundIcons.Edit(),
             contentDescription = null,
-            tint = ElementTheme.colors.iconSecondary,
+            tint = secondaryIconColor,
             modifier = Modifier
                 .padding(vertical = 8.dp)
                 .size(16.dp),
@@ -104,7 +108,7 @@ private fun EditingModeView(
             text = text,
             style = ElementTheme.typography.fontBodySmRegular,
             textAlign = TextAlign.Start,
-            color = ElementTheme.colors.textSecondary,
+            color = secondaryColor,
             modifier = Modifier
                 .padding(vertical = 8.dp)
                 .weight(1f)
@@ -112,7 +116,7 @@ private fun EditingModeView(
         Icon(
             imageVector = CompoundIcons.Close(),
             contentDescription = stringResource(CommonStrings.action_close),
-            tint = ElementTheme.colors.iconSecondary,
+            tint = secondaryIconColor,
             modifier = Modifier
                 .padding(top = 8.dp, bottom = 8.dp, start = 16.dp, end = 12.dp)
                 .size(16.dp)
@@ -144,17 +148,26 @@ private fun ReplyToModeView(
     val currentValidationState by contentValidationState.collectOverallState()
 
     val contentHasErrors = currentValidationState.hasError()
+    val customAppearance = LocalCustomAppearance.current
 
     Box(
         modifier
             .clip(shape)
             .background(
-                color = if (contentHasErrors) ElementTheme.colors.bgCriticalSubtle else ElementTheme.colors.bgCanvasDefault,
+                color = if (contentHasErrors) {
+                    ElementTheme.colors.bgCriticalSubtle
+                } else {
+                    customAppearance?.composerReplyBgColor ?: ElementTheme.colors.bgCanvasDefault
+                },
                 shape = shape,
             )
             .border(
                 width = 1.dp,
-                color = if (contentHasErrors) ElementTheme.colors.borderCriticalSubtle else ElementTheme.colors.separatorPrimary,
+                color = if (contentHasErrors) {
+                    ElementTheme.colors.borderCriticalSubtle
+                } else {
+                    customAppearance?.composerInputBorderColor ?: ElementTheme.colors.separatorPrimary
+                },
                 shape = shape,
             )
             .padding(4.dp)
@@ -174,7 +187,11 @@ private fun ReplyToModeView(
         Icon(
             imageVector = CompoundIcons.Close(),
             contentDescription = stringResource(CommonStrings.action_close),
-            tint = if (contentHasErrors) ElementTheme.colors.iconCriticalPrimary else ElementTheme.colors.iconSecondary,
+            tint = if (contentHasErrors) {
+                ElementTheme.colors.iconCriticalPrimary
+            } else {
+                customAppearance?.composerTextSecondary ?: ElementTheme.colors.iconSecondary
+            },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(end = 4.dp, top = 4.dp, start = 8.dp, bottom = 16.dp)

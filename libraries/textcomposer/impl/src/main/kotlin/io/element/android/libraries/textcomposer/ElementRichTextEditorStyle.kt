@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isUnspecified
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.libraries.designsystem.theme.appearance.LocalCustomAppearance
 import io.element.android.wysiwyg.compose.RichTextEditorDefaults
 import io.element.android.wysiwyg.compose.RichTextEditorStyle
 
@@ -25,14 +26,13 @@ object ElementRichTextEditorStyle {
         hasFocus: Boolean,
     ): RichTextEditorStyle {
         val baseStyle = common()
+        val customAppearance = LocalCustomAppearance.current
+        val focusedColor = customAppearance?.composerTextPrimary ?: ElementTheme.colors.textPrimary
+        val unfocusedColor = customAppearance?.composerTextSecondary ?: ElementTheme.colors.textSecondary
         return baseStyle.copy(
             text = baseStyle.text.copy(
-                color = if (hasFocus) {
-                    ElementTheme.colors.textPrimary
-                } else {
-                    ElementTheme.colors.textSecondary
-                },
-                placeholderColor = ElementTheme.colors.textSecondary,
+                color = if (hasFocus) focusedColor else unfocusedColor,
+                placeholderColor = unfocusedColor,
                 lineHeight = TextUnit.Unspecified,
                 includeFontPadding = true,
             )

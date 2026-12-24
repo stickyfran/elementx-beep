@@ -10,9 +10,18 @@ package io.element.android.features.home.impl.components
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -491,14 +500,19 @@ private fun NameAndTimestampRow(
             nameFontStyle = FontStyle.Italic.takeIf { name == null },
         )
         // Timestamp
-        Text(
-            text = timestamp.orEmpty(),
-            style = ElementTheme.typography.fontBodySmMedium,
-            color = if (isHighlighted) {
+        val timestampColor by animateColorAsState(
+            targetValue = if (isHighlighted) {
                 ElementTheme.colors.textActionAccent
             } else {
                 ElementTheme.colors.roomListRoomMessageDate
             },
+            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+            label = "RoomTimestampColor",
+        )
+        Text(
+            text = timestamp.orEmpty(),
+            style = ElementTheme.typography.fontBodySmMedium,
+            color = timestampColor,
         )
     }
 }
@@ -720,10 +734,45 @@ private fun MessagePreviewAndIndicatorRow(
             val isMuted = room.userDefinedNotificationMode == RoomNotificationMode.MUTE
             if (isMuted) {
                 NotificationOffIndicatorAtom()
-            } else if (room.numberOfUnreadMentions > 0) {
+            }
+            AnimatedVisibility(
+                visible = !isMuted && room.numberOfUnreadMentions > 0,
+                enter = scaleIn(
+                    initialScale = 0.65f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                ) + fadeIn(tween(180)) + expandHorizontally(
+                    expandFrom = Alignment.End,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                ),
+                exit = scaleOut(
+                    targetScale = 0.45f,
+                    animationSpec = tween(170, easing = FastOutSlowInEasing),
+                ) + fadeOut(tween(150)) + shrinkHorizontally(
+                    shrinkTowards = Alignment.End,
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                ),
+                label = "MentionIndicatorAnimation",
+            ) {
                 MentionIndicatorAtom()
             }
-            if (room.hasNewContent) {
+            AnimatedVisibility(
+                visible = room.hasNewContent,
+                enter = scaleIn(
+                    initialScale = 0.65f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                ) + fadeIn(tween(180)) + expandHorizontally(
+                    expandFrom = Alignment.End,
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                ),
+                exit = scaleOut(
+                    targetScale = 0.45f,
+                    animationSpec = tween(170, easing = FastOutSlowInEasing),
+                ) + fadeOut(tween(150)) + shrinkHorizontally(
+                    shrinkTowards = Alignment.End,
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                ),
+                label = "UnreadBadgeVisibilityAnimation",
+            ) {
                 val contentDescription = stringResource(CommonStrings.a11y_notifications_new_messages)
                 val count = room.unreadIndicatorCount(showUnreadCount = showUnreadCount, showAllActivity = showAllActivity)
                 val view = LocalView.current
@@ -742,7 +791,8 @@ private fun MessagePreviewAndIndicatorRow(
                     AnimatedContent(
                         targetState = isMarkingRead,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(150))
+                            (scaleIn(initialScale = 0.75f, animationSpec = tween(150)) + fadeIn(animationSpec = tween(150))) togetherWith
+                                (scaleOut(targetScale = 0.75f, animationSpec = tween(140)) + fadeOut(animationSpec = tween(140)))
                         },
                         label = "BadgeMarkAsReadAnimation",
                     ) { marking ->
