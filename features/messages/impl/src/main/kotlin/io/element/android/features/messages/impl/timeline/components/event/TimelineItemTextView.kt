@@ -89,8 +89,17 @@ fun TimelineItemTextView(
         isExplicitInstagram || (isGenericViewOnce && senderMxid.contains("instagram", ignoreCase = true))
     }
 
+    val reelUrl = remember(bodyText, content.plainText) {
+        extractInstagramReelUrl(bodyText) ?: extractInstagramReelUrl(content.plainText)
+    }
+
     @Composable
     fun BeeperActionButton() {
+        if (reelUrl != null) {
+            InstagramReelCard(
+                reelUrl = reelUrl,
+            )
+        }
         if (isWhatsAppAction) {
             BeeperMessageActionButton(
                 type = BeeperMessageActionType.WHATSAPP,

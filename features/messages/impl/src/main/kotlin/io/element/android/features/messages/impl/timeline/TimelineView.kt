@@ -119,6 +119,7 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
+import io.element.android.features.beeperbridge.api.LocalBeeperInstagramReelResolver
 import io.element.android.features.voicetranscription.api.LocalAutoTranscribeVoiceNotes
 import io.element.android.features.voicetranscription.api.LocalVoiceTranscriptionService
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
@@ -297,6 +298,7 @@ fun TimelineView(
         CompositionLocalProvider(
             LocalTimelineEventRendererConfig provides composeLocalTimelineEventRendererConfig,
             LocalVoiceTranscriptionService provides state.voiceTranscriptionService,
+            LocalBeeperInstagramReelResolver provides state.beeperInstagramReelResolver,
             LocalTimelineRoomId provides state.timelineRoomInfo.roomId,
             LocalAutoTranscribeVoiceNotes provides state.isAutoTranscribeVoiceNotesEnabled,
         ) {

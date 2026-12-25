@@ -27,6 +27,7 @@ import dev.zacsweers.metro.AssistedInject
 import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
 import io.element.android.features.beeperbridge.api.BeeperAppLauncher
 import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperInstagramReelResolver
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
 import io.element.android.features.beeperbridge.api.BeeperNetwork
 import io.element.android.features.beeperbridge.api.DisplayNameSanitizer
@@ -134,6 +135,7 @@ class TimelinePresenter(
     private val beeperMergeRepository: BeeperMergeRepository,
     private val beeperBridgeService: BeeperBridgeService,
     private val beeperAiSummaryService: BeeperAiSummaryService,
+    private val beeperInstagramReelResolver: BeeperInstagramReelResolver,
     private val voiceTranscriptionService: VoiceTranscriptionService,
     private val clipboardHelper: ClipboardHelper,
     private val toastHelper: ToastHelper,
@@ -816,6 +818,7 @@ class TimelinePresenter(
             isFloatingAiButtonEnabled = isFloatingAiButtonEnabled,
             isAutoTranscribeVoiceNotesEnabled = isAutoTranscribeVoiceNotesEnabled,
             voiceTranscriptionService = voiceTranscriptionService,
+            beeperInstagramReelResolver = beeperInstagramReelResolver,
             timelineFontScale = timelineFontScale,
             areTimelineAnimationsEnabled = areTimelineAnimationsEnabled,
             eventSink = ::handleEvent,

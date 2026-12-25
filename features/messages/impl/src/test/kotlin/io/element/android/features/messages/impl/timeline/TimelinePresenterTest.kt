@@ -12,9 +12,11 @@ import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.beeperbridge.api.BeeperAiSummaryService
 import io.element.android.features.beeperbridge.api.BeeperBridgeService
+import io.element.android.features.beeperbridge.api.BeeperInstagramReelResolver
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
 import io.element.android.features.beeperbridge.test.FakeBeeperAiSummaryService
 import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
+import io.element.android.features.beeperbridge.test.FakeBeeperInstagramReelResolver
 import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.FakeMessagesNavigator
@@ -2094,6 +2096,7 @@ class TimelinePresenterTest {
         beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
         beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
         beeperAiSummaryService: BeeperAiSummaryService = FakeBeeperAiSummaryService(),
+        beeperInstagramReelResolver: BeeperInstagramReelResolver = FakeBeeperInstagramReelResolver(),
         voiceTranscriptionService: VoiceTranscriptionService = FakeVoiceTranscriptionService(),
         clipboardHelper: ClipboardHelper = FakeClipboardHelper(),
         toastHelper: ToastHelper = FakeToastHelper(),
@@ -2128,6 +2131,7 @@ class TimelinePresenterTest {
             beeperMergeRepository = beeperMergeRepository,
             beeperBridgeService = beeperBridgeService,
             beeperAiSummaryService = beeperAiSummaryService,
+            beeperInstagramReelResolver = beeperInstagramReelResolver,
             voiceTranscriptionService = voiceTranscriptionService,
             clipboardHelper = clipboardHelper,
             toastHelper = toastHelper,

@@ -11,6 +11,7 @@ package io.element.android.features.messages.impl.timeline
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.element.android.features.beeperbridge.api.AiSummaryState
+import io.element.android.features.beeperbridge.api.BeeperInstagramReelResolver
 import io.element.android.features.beeperbridge.api.components.MergedChannelItem
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
@@ -58,6 +59,7 @@ data class TimelineState(
     val isFloatingAiButtonEnabled: Boolean = true,
     val isAutoTranscribeVoiceNotesEnabled: Boolean = false,
     val voiceTranscriptionService: VoiceTranscriptionService? = null,
+    val beeperInstagramReelResolver: BeeperInstagramReelResolver? = null,
     // Multiplier applied to the timeline text. 1f is the regular app size.
     val timelineFontScale: Float = 1f,
     val areTimelineAnimationsEnabled: Boolean = false,

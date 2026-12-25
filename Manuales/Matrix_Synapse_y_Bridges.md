@@ -78,7 +78,8 @@ El servidor ejecuta un nodo liviano de Matrix en Rust con capacidad de sincroniz
         proxy_other: true
         min_full_reconnect_interval_seconds: 60
         force_refresh_interval_seconds: 21600 # Auto-reconexión cada 6h para evitar sockets muertos
-        disable_xma_backfill: false
+        disable_xma_backfill: true
+        disable_xma_always: true
         thread_backfill:
             batch_count: -1 # Ilimitado
             batch_delay: 2s
@@ -112,6 +113,7 @@ Element X Android (`elementx-beep`) utiliza **Simplified Sliding Sync (MSC4186)*
 - **Higiene de logs y contenedores legacy:** Docker tiene rotación global configurada en `/etc/docker/daemon.json` (`json-file`, `max-size: "50m"`, `max-file: "3"`), y los contenedores obsoletos `matrix-synapse` y `matrix-sliding-sync` (perfil `legacy`) permanecen eliminados para evitar loops de reinicio y consumo de disco.
 - **Limpieza instantánea de notificaciones al leer en otro medio (`matrix-read-push-sync.service`):** Servicio systemd en `/etc/systemd/system/matrix-read-push-sync.service` que ejecuta `/opt/matrix/scripts/read_push_sync.py`. Monitorea `bridge.log` de `mautrix-whatsapp` y `mautrix-meta` buscando `m.marked_unread` (`{"unread":false}`, `status_code=200`) para `@franco:francomusco.duckdns.org` y envía un push silencioso `$beeper_clear_room` por `ntfy` (`https://francomusco-ntfy.duckdns.org/upgTRovsSUYQPd`), que Element X intercepta en `DefaultPushHandler` para cancelar la notificación de esa sala sin despertar `FetchPendingNotificationsWorker`.
 - **Sincronización de `@username` de Instagram y teléfonos LID de WhatsApp (`beeper-room-handles-sync.timer`):** Timer systemd (cada 30 min) + servicio `beeper-room-handles-sync.service` que ejecuta `/opt/matrix/scripts/sync_room_handles.py`. Lee `ghost.metadata->>'username'` de `mautrix_meta` (Instagram) y `whatsmeow_lid_map.pn` para contactos `lid-*` de `mautrix_wa` (WhatsApp) y publica el mapa `{roomId -> {instagram, whatsapp}}` en Tuwunel `account_data` bajo la clave `com.beeper.room_handles` (consumida por `DefaultBeeperBridgeService`, `MessagesPresenter` y `RoomDetailsPresenter` sin alterar los nombres visibles de las salas).
+- **Streaming directo de Instagram Reels sin almacenamiento (`ig-reel-resolver.service`):** Servicio systemd que ejecuta `/opt/matrix/scripts/ig_reel_resolver.py` en `172.18.0.1:8095` detrás de Caddy (`handle /_api/ig/*`). Valida el Bearer token de Matrix contra Tuwunel (`/account/whoami`), lee cookies frescas de `mautrix_meta` en PostgreSQL y obtiene el HTML del Reel vía el proxy residencial obligatorio de Tailscale (`socks5h://127.0.0.1:5040`) para devolver la URL directa `fbcdn.net` MP4 + thumbnail + `@author` (caché en memoria de 20 min, 0 bytes en disco). En paralelo, `mautrix-meta` corre con `disable_xma_always: true` y `disable_xma_backfill: true` para no descargar Reels ni adjuntos XMA en Tuwunel. ElementX-Beep los reproduce directamente con `ExoPlayer` nativo (`InstagramReelInlinePlayer.kt`, sin WebViews).
 
 ---
 
