@@ -494,3 +494,9 @@ La arquitectura de Element X Android integra una capa integral de inteligencia d
   3. Se actualizaron `searchRooms(query, authToken)`, `getRoomMessages(roomId, limit, sinceTs, authToken)`, `generateRoomSummary(params, authToken)` y `answerChatQuery(params, authToken)` para usar el Bearer token del usuario (con fallback a `ADMIN_TOKEN`).
   4. Backup previo guardado en `/opt/matrix/gemini-bot/index.js.bak.*`.
 
+## Centro de Control IA & MCP y Agente Multi-Herramienta (2026-12-25)
+- Se añadieron 3 endpoints autenticados por `Authorization: Bearer <token>` (validado vía `/_matrix/client/v3/account/whoami` en Tuwunel):
+  - `GET /_api/gemini/control-status`: estado de sesión Google Gemini Web (`valid` / `expired` / `not_configured`), motivo (`last_error`), presencia de cookies y metadatos de conexión.
+  - `POST /_api/gemini/cookies`: actualiza `__Secure-1PSID`, `__Secure-1PSIDTS` y `__Secure-1PSIDCC` (o `rawCookieHeader` capturado desde el WebView de ElementX-Beep), re-inicializa `initWebClient()` y persiste en `config.json`.
+  - `POST /_api/gemini/agent`: bucle multi-paso (hasta 4 pasos) exclusivamente sobre **Gemini Web** con herramientas reales sobre Tuwunel/MSC4186 (`find_contact`, `list_rooms`, `get_unread_summary`, `get_room_messages`, `search_messages`, `send_message`, `mark_as_read`, `merge_rooms`, `update_contact_dossier`, `set_room_labels`). Respeta `allowWriteActions`.
+

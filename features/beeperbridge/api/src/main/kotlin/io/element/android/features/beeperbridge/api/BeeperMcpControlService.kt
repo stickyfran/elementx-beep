@@ -1,0 +1,61 @@
+/*
+ * Copyright (c) 2026 Element Creations Ltd.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
+ * Please see LICENSE files in the repository root for full details.
+ */
+
+package io.element.android.features.beeperbridge.api
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.StateFlow
+
+data class McpControlStatus(
+    val ok: Boolean,
+    val mode: String,
+    val cookieStatus: String,
+    val lastError: String?,
+    val lastSuccessSource: String?,
+    val hasPsid: Boolean,
+    val hasPsidts: Boolean,
+    val homeserverUrl: String,
+    val userId: String,
+    val accessToken: String,
+)
+
+data class AgentToolTrace(
+    val tool: String,
+    val summary: String,
+)
+
+data class AgentChatMessage(
+    val id: String,
+    val isUser: Boolean,
+    val text: String,
+    val toolsUsed: List<AgentToolTrace> = emptyList(),
+    val requiresGoogleLogin: Boolean = false,
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+interface BeeperMcpControlService {
+    val conversationFlow: StateFlow<List<AgentChatMessage>>
+    val isQueryingFlow: StateFlow<Boolean>
+
+    suspend fun fetchStatus(): Result<McpControlStatus>
+
+    suspend fun updateGoogleCookies(
+        psid: String,
+        psidts: String,
+        psidcc: String = "",
+        rawCookieHeader: String? = null,
+    ): Result<McpControlStatus>
+
+    suspend fun askAgent(
+        query: String,
+        allowWriteActions: Boolean = true,
+    ): Result<AgentChatMessage>
+
+    fun clearAgentConversation()
+}
+
+val LocalBeeperMcpControlService = staticCompositionLocalOf<BeeperMcpControlService?> { null }

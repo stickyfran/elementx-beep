@@ -11,6 +11,7 @@ package io.element.android.features.preferences.impl.root
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
+import io.element.android.features.beeperbridge.api.BeeperMcpControlService
 import io.element.android.features.preferences.impl.R
 import io.element.android.features.preferences.impl.account.PreferencesAccountState
 import io.element.android.features.preferences.impl.userstatus.UserStatusState
@@ -42,6 +43,7 @@ data class PreferencesRootState(
     val unifiedAvatarsLayout: UnifiedAvatarsLayoutOption = UnifiedAvatarsLayoutOption.SideBySide,
     val showNetworkBadgeDot: Boolean = true,
     val customAppearanceName: String? = null,
+    val beeperMcpControlService: BeeperMcpControlService? = null,
     val eventSink: (PreferencesRootEvent) -> Unit,
 )
 

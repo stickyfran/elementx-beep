@@ -399,6 +399,8 @@ class PreferencesRootPresenterTest {
         appPreferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
         locationService: LocationService = FakeLocationService(isServiceAvailable = true),
         matrixClientProvider: MatrixClientProvider = FakeMatrixClientProvider(),
+        beeperMcpControlService: io.element.android.features.beeperbridge.api.BeeperMcpControlService =
+            io.element.android.features.beeperbridge.test.FakeBeeperMcpControlService(),
     ) = PreferencesRootPresenter(
         matrixClient = matrixClient,
         analyticsService = FakeAnalyticsService(),
@@ -412,6 +414,7 @@ class PreferencesRootPresenterTest {
         appPreferencesStore = appPreferencesStore,
         userStatusPresenter = { aUserStatusState() },
         preferencesAccountPresenter = { aPreferencesAccountState() },
+        beeperMcpControlService = beeperMcpControlService,
         sessionCoroutineScope = this,
     )
 }

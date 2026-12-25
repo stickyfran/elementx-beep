@@ -129,6 +129,7 @@ fun HomeTopBar(
     spaceFiltersState: SpaceFiltersState,
     onSyncClick: () -> Unit = {},
     isSyncing: Boolean = false,
+    onAiClick: (() -> Unit)? = null,
     onLabelEditClick: ((io.element.android.features.beeperbridge.api.BeeperLabel) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -237,6 +238,7 @@ fun HomeTopBar(
                     RoomListMenuItems(
                         onStartChatClick = onStartChatClick,
                         onToggleSearch = onToggleSearch,
+                        onAiClick = onAiClick,
                         onSyncClick = onSyncClick,
                         isSyncing = isSyncing,
                         onMenuActionClick = onMenuActionClick,
@@ -268,6 +270,7 @@ fun HomeTopBar(
 private fun RowScope.RoomListMenuItems(
     onStartChatClick: () -> Unit,
     onToggleSearch: () -> Unit,
+    onAiClick: (() -> Unit)?,
     onSyncClick: () -> Unit,
     isSyncing: Boolean,
     onMenuActionClick: (RoomListMenuAction) -> Unit,
@@ -281,6 +284,17 @@ private fun RowScope.RoomListMenuItems(
             imageVector = CompoundIcons.Search(),
             contentDescription = stringResource(CommonStrings.action_search),
         )
+    }
+    if (onAiClick != null) {
+        IconButton(
+            onClick = onAiClick,
+        ) {
+            Icon(
+                imageVector = remember { io.element.android.features.beeperbridge.api.components.aiSparkleIcon() },
+                contentDescription = "Asistente IA MCP",
+                tint = ElementTheme.colors.textActionAccent,
+            )
+        }
     }
     IconButton(
         onClick = onSyncClick,

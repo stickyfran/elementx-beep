@@ -9,6 +9,7 @@
 package io.element.android.features.home.impl
 
 import io.element.android.features.beeperbridge.api.BeeperLabel
+import io.element.android.features.beeperbridge.api.BeeperMcpControlService
 import io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.roomlist.RoomListState
@@ -37,6 +38,7 @@ data class HomeState(
     val snackbarMessage: SnackbarMessage?,
     val canReportBug: Boolean,
     val beeperSyncState: io.element.android.features.beeperbridge.api.BeeperSyncState = io.element.android.features.beeperbridge.api.BeeperSyncState.Idle,
+    val beeperMcpControlService: BeeperMcpControlService? = null,
     val showMultiAccountAnnouncement: Boolean,
     val totalUnreadCount: Long,
     val eventSink: (HomeEvent) -> Unit,

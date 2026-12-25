@@ -92,6 +92,9 @@ import androidx.compose.ui.zIndex
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.beeperbridge.api.BeeperLabel
+import io.element.android.features.beeperbridge.api.components.GlobalAiMcpBottomSheet
+import io.element.android.features.beeperbridge.api.components.McpAiControlCenterDialog
+import io.element.android.features.beeperbridge.api.components.aiSparkleIcon
 import io.element.android.features.home.impl.components.HomeTopBar
 import io.element.android.features.home.impl.components.ManageLabelContactsBottomSheet
 import io.element.android.features.home.impl.components.MultiAccountAnnouncementBottomSheet
@@ -354,6 +357,36 @@ private fun HomeScaffold(
     }
     var activeManagingLabelId by remember { mutableStateOf<String?>(null) }
     val activeManagingLabel = state.beeperLabels.find { it.id == activeManagingLabelId }
+    var showGlobalAiSheet by remember { mutableStateOf(false) }
+    var showMcpControlCenter by remember { mutableStateOf(false) }
+    var openGoogleLoginDirectly by remember { mutableStateOf(false) }
+    var allowAgentWriteActions by remember { mutableStateOf(true) }
+
+    val mcpService = state.beeperMcpControlService
+    if (showGlobalAiSheet && mcpService != null) {
+        GlobalAiMcpBottomSheet(
+            service = mcpService,
+            allowWriteActions = allowAgentWriteActions,
+            onOpenControlCenter = { openGoogle ->
+                openGoogleLoginDirectly = openGoogle
+                showMcpControlCenter = true
+            },
+            onDismiss = { showGlobalAiSheet = false },
+        )
+    }
+
+    if (showMcpControlCenter && mcpService != null) {
+        McpAiControlCenterDialog(
+            service = mcpService,
+            allowWriteActions = allowAgentWriteActions,
+            onAllowWriteActionsChange = { allowAgentWriteActions = it },
+            initialOpenGoogleLogin = openGoogleLoginDirectly,
+            onDismiss = {
+                showMcpControlCenter = false
+                openGoogleLoginDirectly = false
+            },
+        )
+    }
 
     LaunchedEffect(activeManagingLabelId) {
         if (activeManagingLabelId != null) {
@@ -431,6 +464,11 @@ private fun HomeScaffold(
                     canReportBug = state.canReportBug,
                     onSyncClick = { state.eventSink(HomeEvent.TriggerSmartSync) },
                     isSyncing = state.beeperSyncState is io.element.android.features.beeperbridge.api.BeeperSyncState.Syncing,
+                    onAiClick = if (mcpService != null) {
+                        { showGlobalAiSheet = true }
+                    } else {
+                        null
+                    },
                     onLabelEditClick = { label ->
                         activeManagingLabelId = label.id
                     },
@@ -476,17 +514,32 @@ private fun HomeScaffold(
                 floatingActionButton = {
                     when (state.currentHomeNavigationBarItem) {
                         HomeNavigationBarItem.Chats -> {
-                            HomeFloatingActionButton(
-                                onClick = {
-                                    if (roomListState.globalSearchState.isEnabled) {
-                                        roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
-                                    } else {
-                                        roomListState.eventSink(RoomListEvent.ToggleSearchResults)
+                            Row(
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HomeFloatingActionButton(
+                                    onClick = {
+                                        if (roomListState.globalSearchState.isEnabled) {
+                                            roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+                                        } else {
+                                            roomListState.eventSink(RoomListEvent.ToggleSearchResults)
+                                        }
+                                    },
+                                    contentDescription = CommonStrings.action_search,
+                                    icon = CompoundIcons.Search(),
+                                )
+                                if (mcpService != null) {
+                                    FloatingActionButton(
+                                        onClick = { showGlobalAiSheet = true },
+                                    ) {
+                                        Icon(
+                                            imageVector = remember { aiSparkleIcon() },
+                                            contentDescription = "Asistente IA MCP",
+                                        )
                                     }
-                                },
-                                contentDescription = CommonStrings.action_search,
-                                icon = CompoundIcons.Search(),
-                            )
+                                }
+                            }
                         }
                         HomeNavigationBarItem.Spaces -> {
                             HomeFloatingActionButton(

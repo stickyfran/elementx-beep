@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import dev.zacsweers.metro.Inject
 import io.element.android.compound.theme.Theme
 import io.element.android.compound.theme.mapToTheme
+import io.element.android.features.beeperbridge.api.BeeperMcpControlService
 import io.element.android.features.location.api.LocationService
 import io.element.android.features.preferences.impl.account.PreferencesAccountState
 import io.element.android.features.preferences.impl.userstatus.UserStatusState
@@ -68,6 +69,7 @@ class PreferencesRootPresenter(
     private val appPreferencesStore: AppPreferencesStore,
     private val userStatusPresenter: Presenter<UserStatusState>,
     private val preferencesAccountPresenter: Presenter<PreferencesAccountState>,
+    private val beeperMcpControlService: BeeperMcpControlService,
     @SessionCoroutineScope
     private val sessionCoroutineScope: CoroutineScope,
 ) : Presenter<PreferencesRootState> {
@@ -229,6 +231,7 @@ class PreferencesRootPresenter(
             unifiedAvatarsLayout = unifiedAvatarsLayout,
             showNetworkBadgeDot = showNetworkBadgeDot,
             customAppearanceName = customAppearanceName,
+            beeperMcpControlService = beeperMcpControlService,
             eventSink = ::handleEvent,
         )
     }

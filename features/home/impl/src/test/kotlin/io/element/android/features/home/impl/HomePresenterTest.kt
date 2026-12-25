@@ -15,11 +15,13 @@ import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.announcement.test.FakeAnnouncementService
 import io.element.android.features.beeperbridge.api.BeeperLabelsRepository
+import io.element.android.features.beeperbridge.api.BeeperMcpControlService
 import io.element.android.features.beeperbridge.api.BeeperMergeRepository
 import io.element.android.features.beeperbridge.api.BeeperSyncService
 import io.element.android.features.beeperbridge.api.spaces.VirtualSpacesProvider
 import io.element.android.features.beeperbridge.test.FakeBeeperBridgeService
 import io.element.android.features.beeperbridge.test.FakeBeeperLabelsRepository
+import io.element.android.features.beeperbridge.test.FakeBeeperMcpControlService
 import io.element.android.features.beeperbridge.test.FakeBeeperMergeRepository
 import io.element.android.features.beeperbridge.test.FakeBeeperSyncService
 import io.element.android.features.beeperbridge.test.FakeVirtualSpacesProvider
@@ -327,6 +329,7 @@ internal fun TestScope.createHomePresenter(
     beeperLabelsRepository: BeeperLabelsRepository = FakeBeeperLabelsRepository(),
     beeperSyncService: BeeperSyncService = FakeBeeperSyncService(),
     beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
+    beeperMcpControlService: BeeperMcpControlService = FakeBeeperMcpControlService(),
     mergedRoomsCollapser: MergedRoomsCollapser = MergedRoomsCollapser(FakeBeeperBridgeService()),
     announcementService: AnnouncementService = FakeAnnouncementService(),
     featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
@@ -344,6 +347,7 @@ internal fun TestScope.createHomePresenter(
     beeperLabelsRepository = beeperLabelsRepository,
     beeperSyncService = beeperSyncService,
     beeperMergeRepository = beeperMergeRepository,
+    beeperMcpControlService = beeperMcpControlService,
     mergedRoomsCollapser = mergedRoomsCollapser,
     roomListSearchDataSourceFactory = object : io.element.android.features.home.impl.search.RoomListSearchDataSource.Factory {
         override fun create(coroutineScope: CoroutineScope): io.element.android.features.home.impl.search.RoomListSearchDataSource {

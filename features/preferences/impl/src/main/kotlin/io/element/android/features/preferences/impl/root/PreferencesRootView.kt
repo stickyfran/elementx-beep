@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,6 +36,8 @@ import io.element.android.features.preferences.impl.userstatus.UserStatusState
 import io.element.android.features.preferences.impl.userstatus.UserStatusView
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.architecture.coverage.ExcludeFromCoverage
+import io.element.android.features.beeperbridge.api.components.McpAiControlCenterDialog
+import io.element.android.features.beeperbridge.api.components.aiSparkleIcon
 import io.element.android.libraries.designsystem.components.async.AsyncActionIndicator
 import io.element.android.libraries.designsystem.components.async.AsyncIndicator
 import io.element.android.libraries.designsystem.components.list.ListItemContent
@@ -88,6 +94,18 @@ fun PreferencesRootView(
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
+    var showMcpControlCenter by remember { mutableStateOf(false) }
+    var allowAgentWriteActions by remember { mutableStateOf(true) }
+
+    val mcpService = state.beeperMcpControlService
+    if (showMcpControlCenter && mcpService != null) {
+        McpAiControlCenterDialog(
+            service = mcpService,
+            allowWriteActions = allowAgentWriteActions,
+            onAllowWriteActionsChange = { allowAgentWriteActions = it },
+            onDismiss = { showMcpControlCenter = false },
+        )
+    }
 
     Box(modifier = modifier) {
         // Include pref from other modules
@@ -144,6 +162,11 @@ fun PreferencesRootView(
             )
             BeeperSection(
                 onOpenBeeperNetworks = onOpenBeeperNetworks,
+                onOpenMcpControlCenter = if (mcpService != null) {
+                    { showMcpControlCenter = true }
+                } else {
+                    null
+                },
             )
             // General section
             GeneralSection(
@@ -220,6 +243,7 @@ private fun ColumnScope.MultiAccountSection(
 @Composable
 private fun ColumnScope.BeeperSection(
     onOpenBeeperNetworks: () -> Unit,
+    onOpenMcpControlCenter: (() -> Unit)? = null,
 ) {
     PreferenceCategory(
         title = "Beeper",
@@ -229,6 +253,14 @@ private fun ColumnScope.BeeperSection(
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Chat())),
             onClick = onOpenBeeperNetworks,
         )
+        if (onOpenMcpControlCenter != null) {
+            ListItem(
+                content = { Text("Centro de Control IA & MCP") },
+                supportingContent = { Text("Tokens OpenCode, login Google y agente MCP") },
+                leadingContent = ListItemContent.Icon(IconSource.Vector(aiSparkleIcon())),
+                onClick = onOpenMcpControlCenter,
+            )
+        }
     }
 }
 

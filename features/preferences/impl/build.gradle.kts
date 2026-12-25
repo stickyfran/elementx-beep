@@ -111,6 +111,7 @@ dependencies {
     testImplementation(projects.features.deactivation.test)
     testImplementation(projects.features.enterprise.test)
     testImplementation(projects.features.invite.test)
+    testImplementation(projects.features.beeperbridge.test)
     testImplementation(projects.features.licenses.test)
     testImplementation(projects.features.location.test)
     testImplementation(projects.features.lockscreen.test)
