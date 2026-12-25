@@ -177,23 +177,21 @@ private fun RoomListModalBottomSheetContent(
                 )
             ),
         )
-        if (contextMenu.isDm) {
-            ListItem(
-                content = {
-                    Text(
-                        text = if (contextMenu.isMerged) "Gestionar fusión de contacto" else "Fusionar con otro chat",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                },
-                modifier = Modifier.clickable { onMergeClick() },
-                leadingContent = ListItemContent.Icon(
-                    iconSource = IconSource.Vector(
-                        CompoundIcons.Link(),
-                    )
-                ),
-            )
-        }
-        if (contextMenu.isDm && contextMenu.isMerged) {
+        ListItem(
+            content = {
+                Text(
+                    text = if (contextMenu.isMerged) "Gestionar fusión de contacto" else "Fusionar con otro chat",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            },
+            modifier = Modifier.clickable { onMergeClick() },
+            leadingContent = ListItemContent.Icon(
+                iconSource = IconSource.Vector(
+                    CompoundIcons.Link(),
+                )
+            ),
+        )
+        if (contextMenu.isMerged) {
             ListItem(
                 content = {
                     Text(

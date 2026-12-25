@@ -84,6 +84,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Inject
 class RoomListPresenter(
@@ -204,11 +205,24 @@ class RoomListPresenter(
                 RoomListEvent.HideDeclineInviteMenu -> declineInviteMenu.value = RoomListState.DeclineInviteMenu.Hidden
                 is RoomListEvent.ShowMergePicker -> {
                     coroutineScope.launch {
-                        val currentRooms = roomListDataSource.roomSummariesFlow.first()
-                        val primaryRoom = currentRooms.find { it.id == event.roomId.value }
+                        val currentRooms = withTimeoutOrNull(1000L) {
+                            roomListDataSource.roomSummariesFlow.first()
+                        }.orEmpty()
+                        val unfilteredRooms = withTimeoutOrNull(1500L) {
+                            roomListDataSource.allUnfilteredRoomsFlow.first()
+                        }.orEmpty()
+                        if (unfilteredRooms.isEmpty()) {
+                            roomListDataSource.loadAllUnfilteredRooms()
+                        }
+                        val allRooms = (unfilteredRooms + currentRooms).distinctBy { it.id }
+                        val primaryRoom = allRooms.find { it.id == event.roomId.value }
                         val primaryName = primaryRoom?.name ?: "Chat"
                         val existingContact = beeperMergeRepository.getMergeForRoom(event.roomId.value)
-                        val candidates = currentRooms.filter { it.isDm && it.id != event.roomId.value }.toImmutableList()
+                        val alreadyLinkedIds = existingContact?.roomIds.orEmpty().toSet()
+                        val candidates = allRooms
+                            .filter { it.id != event.roomId.value && it.id !in alreadyLinkedIds }
+                            .sortedByDescending { it.isDm || it.beeperData != null }
+                            .toImmutableList()
                         mergePickerMenu.value = RoomListState.MergePickerMenu.Shown(
                             primaryRoomId = event.roomId,
                             primaryRoomName = primaryName,

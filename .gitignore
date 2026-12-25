@@ -145,3 +145,7 @@ test-job-log-*.txt
 *secrets*.md
 credentials.md
 .credentials.md
+
+# Element Matrix MCP server
+tools/element-mcp/.env
+tools/element-mcp/.venv/

@@ -1,0 +1,10 @@
+[project]
+name = "element-matrix-mcp"
+version = "0.1.0"
+description = "Complete MCP server for Element / Matrix (Tuwunel) conversations and Beeper bridge metadata"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.2.0",
+    "httpx>=0.27.0",
+    "python-dotenv>=1.0.0",
+]

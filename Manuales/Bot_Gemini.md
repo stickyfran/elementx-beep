@@ -484,3 +484,13 @@ La arquitectura de Element X Android integra una capa integral de inteligencia d
 
 ## Texto de respuesta en subidas (2026-11-26)
 - Cada imagen en `data/subidas/` ahora tiene `<archivo>.reply.md` con el texto de respuesta del bot; la galería enlaza "ver texto". Backup: `index.js.bak4`.
+
+## Reenvío de Bearer Token y Fix `ADMIN_TOKEN is not defined` (2026-12-25)
+- **Síntoma:** Al hacer consultas contextuales sobre un chat desde ElementX-Beep (`POST /_api/gemini/chat` o `/_api/gemini/summarize`), Gemini respondía que no tenía acceso a los mensajes del chat. Los logs mostraban `[getRoomMessages] Error fetching chunk: ADMIN_TOKEN is not defined`.
+- **Causa raíz:** `getRoomMessages()` y `searchRooms()` en `/opt/matrix/gemini-bot/index.js` referenciaban `ADMIN_TOKEN`, variable no declarada en el archivo (solo existían `ADMIN_USER_ID` y `BOT_TOKEN`).
+- **Solución:**
+  1. Se declaró `const ADMIN_TOKEN = process.env.ADMIN_TOKEN || process.env.FRANCO_TOKEN || BOT_TOKEN;`.
+  2. Se añadió `extractBearerToken(req)` para extraer el token `Authorization: Bearer <token>` que ElementX-Beep ya envía en cada petición HTTP.
+  3. Se actualizaron `searchRooms(query, authToken)`, `getRoomMessages(roomId, limit, sinceTs, authToken)`, `generateRoomSummary(params, authToken)` y `answerChatQuery(params, authToken)` para usar el Bearer token del usuario (con fallback a `ADMIN_TOKEN`).
+  4. Backup previo guardado en `/opt/matrix/gemini-bot/index.js.bak.*`.
+

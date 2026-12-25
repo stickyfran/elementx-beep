@@ -171,7 +171,7 @@ fun MergeContactPickerBottomSheet(
                 if (filteredCandidates.isEmpty()) {
                     item {
                         Text(
-                            text = "No se encontraron otros chats directos disponibles.",
+                            text = "No se encontraron otros chats disponibles.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 16.dp)
