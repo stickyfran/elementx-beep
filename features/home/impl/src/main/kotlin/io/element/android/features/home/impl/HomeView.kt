@@ -479,46 +479,46 @@ private fun HomeScaffold(
         },
         floatingActionButton = {
             val coroutineScope = rememberCoroutineScope()
-            HomeBottomBar(
-                // The Scaffold uses top-only insets so the scrollable content can go edge-to-edge behind the
-                // navigation bar, so the floating toolbar has to apply the bottom inset itself to avoid overlapping it.
+            Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
-                currentHomeNavigationBarItem = state.currentHomeNavigationBarItem,
-                selectedVirtualSpaceId = state.selectedVirtualSpaceId,
-                beeperLabels = state.beeperLabels,
-                onLabelLongClick = { label ->
-                    activeManagingLabelId = label.id
-                },
-                onItemClick = { item ->
-                    // scroll to top if selecting the same item
-                    if (item == state.currentHomeNavigationBarItem) {
-                        val lazyListStateTarget = when (item) {
-                            HomeNavigationBarItem.Chats -> roomsLazyListState
-                            HomeNavigationBarItem.Spaces -> spacesLazyListState
-                        }
-                        coroutineScope.launch {
-                            if (lazyListStateTarget.firstVisibleItemIndex > 10) {
-                                lazyListStateTarget.scrollToItem(10)
+            ) {
+                HomeBottomBar(
+                    // The Scaffold uses top-only insets so the scrollable content can go edge-to-edge behind the
+                    // navigation bar, so the floating toolbar has to apply the bottom inset itself to avoid overlapping it.
+                    currentHomeNavigationBarItem = state.currentHomeNavigationBarItem,
+                    selectedVirtualSpaceId = state.selectedVirtualSpaceId,
+                    beeperLabels = state.beeperLabels,
+                    onLabelLongClick = { label ->
+                        activeManagingLabelId = label.id
+                    },
+                    onItemClick = { item ->
+                        // scroll to top if selecting the same item
+                        if (item == state.currentHomeNavigationBarItem) {
+                            val lazyListStateTarget = when (item) {
+                                HomeNavigationBarItem.Chats -> roomsLazyListState
+                                HomeNavigationBarItem.Spaces -> spacesLazyListState
                             }
-                            // Also reset the scrollBehavior height offset as it's not triggered by programmatic scrolls
-                            scrollBehavior.state.heightOffset = 0f
-                            lazyListStateTarget.animateScrollToItem(0)
+                            coroutineScope.launch {
+                                if (lazyListStateTarget.firstVisibleItemIndex > 10) {
+                                    lazyListStateTarget.scrollToItem(10)
+                                }
+                                // Also reset the scrollBehavior height offset as it's not triggered by programmatic scrolls
+                                scrollBehavior.state.heightOffset = 0f
+                                lazyListStateTarget.animateScrollToItem(0)
+                            }
+                        } else {
+                            state.eventSink(HomeEvent.SelectHomeNavigationBarItem(item))
                         }
-                    } else {
-                        state.eventSink(HomeEvent.SelectHomeNavigationBarItem(item))
-                    }
-                },
-                showSpacesTab = state.showSpacesTab,
-                onSelectVirtualSpace = { spaceId ->
-                    state.eventSink(HomeEvent.SelectVirtualSpace(spaceId))
-                },
-                floatingActionButton = {
-                    when (state.currentHomeNavigationBarItem) {
-                        HomeNavigationBarItem.Chats -> {
-                            Row(
-                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                    },
+                    showSpacesTab = state.showSpacesTab,
+                    onSelectVirtualSpace = { spaceId ->
+                        state.eventSink(HomeEvent.SelectVirtualSpace(spaceId))
+                    },
+                    floatingActionButton = {
+                        when (state.currentHomeNavigationBarItem) {
+                            HomeNavigationBarItem.Chats -> {
                                 HomeFloatingActionButton(
                                     onClick = {
                                         if (roomListState.globalSearchState.isEnabled) {
@@ -530,29 +530,29 @@ private fun HomeScaffold(
                                     contentDescription = CommonStrings.action_search,
                                     icon = CompoundIcons.Search(),
                                 )
-                                if (mcpService != null) {
-                                    FloatingActionButton(
-                                        onClick = { showGlobalAiSheet = true },
-                                    ) {
-                                        Icon(
-                                            imageVector = remember { aiSparkleIcon() },
-                                            contentDescription = "Asistente IA MCP",
-                                        )
-                                    }
-                                }
+                            }
+                            HomeNavigationBarItem.Spaces -> {
+                                HomeFloatingActionButton(
+                                    onClick = onCreateSpaceClick,
+                                    contentDescription = CommonStrings.action_create_space,
+                                    icon = CompoundIcons.Plus(),
+                                )
                             }
                         }
-                        HomeNavigationBarItem.Spaces -> {
-                            HomeFloatingActionButton(
-                                onClick = onCreateSpaceClick,
-                                contentDescription = CommonStrings.action_create_space,
-                                icon = CompoundIcons.Plus(),
-                            )
-                        }
+                    },
+                    totalUnreadCount = state.totalUnreadCount.toInt(),
+                )
+                if (state.currentHomeNavigationBarItem == HomeNavigationBarItem.Chats && mcpService != null) {
+                    FloatingActionButton(
+                        onClick = { showGlobalAiSheet = true },
+                    ) {
+                        Icon(
+                            imageVector = remember { aiSparkleIcon() },
+                            contentDescription = "Asistente IA MCP",
+                        )
                     }
-                },
-                totalUnreadCount = state.totalUnreadCount.toInt(),
-            )
+                }
+            }
         },
         floatingActionButtonPosition = FabPosition.Center,
         contentWindowInsets = scaffoldScrollableContentInsets,
