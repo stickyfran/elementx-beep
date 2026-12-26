@@ -30,12 +30,20 @@ data class AgentToolTrace(
     val summary: String,
 )
 
+data class PendingAgentAction(
+    val tool: String,
+    val argsJson: String,
+    val title: String,
+    val preview: String,
+)
+
 data class AgentChatMessage(
     val id: String,
     val isUser: Boolean,
     val text: String,
     val toolsUsed: List<AgentToolTrace> = emptyList(),
     val requiresGoogleLogin: Boolean = false,
+    val pendingAction: PendingAgentAction? = null,
     val timestamp: Long = System.currentTimeMillis(),
 )
 
@@ -60,7 +68,17 @@ interface BeeperMcpControlService {
     suspend fun askAgent(
         query: String,
         allowWriteActions: Boolean = true,
+        confirmWriteActions: Boolean = true,
     ): Result<AgentChatMessage>
+
+    suspend fun confirmPendingAction(
+        messageId: String,
+        action: PendingAgentAction,
+    ): Result<AgentChatMessage>
+
+    fun dismissPendingAction(messageId: String)
+
+    suspend fun requestDailyBriefing(): Result<AgentChatMessage>
 
     fun clearAgentConversation()
 }

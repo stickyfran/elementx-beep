@@ -53,9 +53,25 @@ class FakeBeeperMcpControlService : BeeperMcpControlService {
     override suspend fun askAgent(
         query: String,
         allowWriteActions: Boolean,
+        confirmWriteActions: Boolean,
     ): Result<AgentChatMessage> {
         val reply = AgentChatMessage(id = "fake-reply", isUser = false, text = "Fake reply for: $query")
         _conversationFlow.value = _conversationFlow.value + AgentChatMessage(id = "fake-user", isUser = true, text = query) + reply
+        return Result.success(reply)
+    }
+
+    override suspend fun confirmPendingAction(
+        messageId: String,
+        action: io.element.android.features.beeperbridge.api.PendingAgentAction,
+    ): Result<AgentChatMessage> {
+        val reply = AgentChatMessage(id = "fake-confirmed", isUser = false, text = "Confirmed ${action.tool}")
+        return Result.success(reply)
+    }
+
+    override fun dismissPendingAction(messageId: String) = Unit
+
+    override suspend fun requestDailyBriefing(): Result<AgentChatMessage> {
+        val reply = AgentChatMessage(id = "fake-briefing", isUser = false, text = "Fake briefing")
         return Result.success(reply)
     }
 

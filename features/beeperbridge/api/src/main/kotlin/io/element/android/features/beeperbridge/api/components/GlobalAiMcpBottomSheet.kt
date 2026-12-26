@@ -7,6 +7,11 @@
 
 package io.element.android.features.beeperbridge.api.components
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,11 +80,25 @@ fun GlobalAiMcpBottomSheet(
 
     val quickPrompts = remember {
         listOf(
+            "¿Cómo viene mi día?",
             "¿Qué mensajes sin leer tengo?",
             "Resumí mis chats de hoy",
-            "Buscá a Rafa",
-            "¿Qué pendientes tengo en mis chats?",
+            "Agendá una tarea para mañana",
         )
+    }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                inputText = if (inputText.isBlank()) spoken else "$inputText $spoken"
+            }
+        }
     }
 
     fun send(text: String) {
@@ -87,7 +106,15 @@ fun GlobalAiMcpBottomSheet(
         if (q.isEmpty() || isQuerying) return
         inputText = ""
         scope.launch {
-            service.askAgent(query = q, allowWriteActions = allowWriteActions)
+            if (q == "¿Cómo viene mi día?") {
+                service.requestDailyBriefing()
+            } else {
+                service.askAgent(
+                    query = q,
+                    allowWriteActions = allowWriteActions,
+                    confirmWriteActions = true,
+                )
+            }
         }
     }
 
@@ -197,6 +224,14 @@ fun GlobalAiMcpBottomSheet(
                         AgentMessageBubble(
                             msg = msg,
                             onLoginClick = { onOpenControlCenter(true) },
+                            onConfirmAction = { action ->
+                                scope.launch {
+                                    service.confirmPendingAction(msg.id, action)
+                                }
+                            },
+                            onCancelAction = {
+                                service.dismissPendingAction(msg.id)
+                            },
                         )
                     }
                     if (isQuerying) {
@@ -239,6 +274,25 @@ fun GlobalAiMcpBottomSheet(
                     shape = RoundedCornerShape(16.dp),
                 )
                 IconButton(
+                    onClick = {
+                        runCatching {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla para pedirle algo al asistente")
+                            }
+                            voiceLauncher.launch(intent)
+                        }
+                    },
+                    enabled = !isQuerying,
+                ) {
+                    Icon(
+                        imageVector = CompoundIcons.MicOn(),
+                        contentDescription = "Dictar por voz",
+                        tint = ElementTheme.colors.iconPrimary,
+                    )
+                }
+                IconButton(
                     onClick = { send(inputText) },
                     enabled = inputText.isNotBlank() && !isQuerying,
                 ) {
@@ -262,6 +316,8 @@ fun GlobalAiMcpBottomSheet(
 private fun AgentMessageBubble(
     msg: AgentChatMessage,
     onLoginClick: () -> Unit,
+    onConfirmAction: (io.element.android.features.beeperbridge.api.PendingAgentAction) -> Unit = {},
+    onCancelAction: () -> Unit = {},
 ) {
     val alignment = if (msg.isUser) Alignment.End else Alignment.Start
     val bubbleColor = if (msg.isUser) {
@@ -309,6 +365,33 @@ private fun AgentMessageBubble(
                 if (msg.requiresGoogleLogin) {
                     Button(onClick = onLoginClick) {
                         Text("Iniciar sesión en Google")
+                    }
+                }
+                val pending = msg.pendingAction
+                if (pending != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ElementTheme.colors.bgSubtlePrimary,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = pending.title,
+                                style = ElementTheme.typography.fontBodySmMedium,
+                                color = ElementTheme.colors.textPrimary,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { onConfirmAction(pending) }) {
+                                    Text("Confirmar")
+                                }
+                                androidx.compose.material3.OutlinedButton(onClick = onCancelAction) {
+                                    Text("Cancelar")
+                                }
+                            }
+                        }
                     }
                 }
             }

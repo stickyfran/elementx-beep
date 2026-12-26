@@ -14,6 +14,7 @@ import io.element.android.features.beeperbridge.api.AgentChatMessage
 import io.element.android.features.beeperbridge.api.AgentToolTrace
 import io.element.android.features.beeperbridge.api.BeeperMcpControlService
 import io.element.android.features.beeperbridge.api.McpControlStatus
+import io.element.android.features.beeperbridge.api.PendingAgentAction
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.MatrixClient
@@ -223,6 +224,7 @@ class DefaultBeeperMcpControlService @Inject constructor(
     override suspend fun askAgent(
         query: String,
         allowWriteActions: Boolean,
+        confirmWriteActions: Boolean,
     ): Result<AgentChatMessage> = withContext(dispatchers.io) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
@@ -256,6 +258,7 @@ class DefaultBeeperMcpControlService @Inject constructor(
             val payload = JSONObject().apply {
                 put("query", trimmed)
                 put("allowWriteActions", allowWriteActions)
+                put("confirmWriteActions", confirmWriteActions)
                 put("history", historyJson)
             }
 
@@ -283,11 +286,21 @@ class DefaultBeeperMcpControlService @Inject constructor(
                         )
                     }
                 }
+                val pendingObj = json.optJSONObject("pendingAction")
+                val pendingAction = pendingObj?.let { pObj ->
+                    PendingAgentAction(
+                        tool = pObj.optString("tool"),
+                        argsJson = (pObj.optJSONObject("args") ?: JSONObject()).toString(),
+                        title = pObj.optString("title", "Confirmar acción"),
+                        preview = pObj.optString("preview"),
+                    )
+                }
                 val replyMsg = AgentChatMessage(
                     id = UUID.randomUUID().toString(),
                     isUser = false,
                     text = json.optString("reply", "Listo."),
                     toolsUsed = tools,
+                    pendingAction = pendingAction,
                 )
                 _conversationFlow.value = _conversationFlow.value + replyMsg
                 Result.success(replyMsg)
@@ -313,6 +326,114 @@ class DefaultBeeperMcpControlService @Inject constructor(
                 text = "Error de conexión: ${e.message ?: "sin respuesta del servidor"}",
             )
             _conversationFlow.value = _conversationFlow.value + errMsg
+            Result.failure(e)
+        } finally {
+            _isQueryingFlow.value = false
+        }
+    }
+
+    override suspend fun confirmPendingAction(
+        messageId: String,
+        action: PendingAgentAction,
+    ): Result<AgentChatMessage> = withContext(dispatchers.io) {
+        _isQueryingFlow.value = true
+        try {
+            val session = sessionStore.getSession(matrixClient.sessionId.value)
+            val baseUrl = session?.homeserverUrl?.trimEnd('/') ?: "https://francomusco.duckdns.org"
+            val token = session?.accessToken.orEmpty()
+
+            val payload = JSONObject().apply {
+                put("tool", action.tool)
+                put("args", runCatching { JSONObject(action.argsJson) }.getOrDefault(JSONObject()))
+            }
+            val requestBuilder = Request.Builder()
+                .url("$baseUrl/_api/gemini/agent/confirm")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+            if (token.isNotBlank()) {
+                requestBuilder.addHeader("Authorization", "Bearer $token")
+            }
+
+            val response = agentHttpClient.newCall(requestBuilder.build()).execute()
+            val bodyString = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(bodyString) }.getOrNull()
+            val replyText = json?.optString("reply")?.takeIf { it.isNotBlank() }
+                ?: json?.optString("summary")?.takeIf { it.isNotBlank() }
+                ?: "Acción completada."
+            val resultMsg = AgentChatMessage(
+                id = UUID.randomUUID().toString(),
+                isUser = false,
+                text = replyText,
+                toolsUsed = listOf(AgentToolTrace(action.tool, replyText)),
+            )
+            _conversationFlow.value = _conversationFlow.value.map {
+                if (it.id == messageId) it.copy(pendingAction = null) else it
+            } + resultMsg
+            Result.success(resultMsg)
+        } catch (e: Exception) {
+            Timber.w(e, "BeeperMcpControlService: confirmPendingAction failed")
+            Result.failure(e)
+        } finally {
+            _isQueryingFlow.value = false
+        }
+    }
+
+    override fun dismissPendingAction(messageId: String) {
+        _conversationFlow.value = _conversationFlow.value.map {
+            if (it.id == messageId) it.copy(pendingAction = null, text = "${it.text}\n\n(Acción cancelada)") else it
+        }
+    }
+
+    override suspend fun requestDailyBriefing(): Result<AgentChatMessage> = withContext(dispatchers.io) {
+        val userMsg = AgentChatMessage(
+            id = UUID.randomUUID().toString(),
+            isUser = true,
+            text = "¿Cómo viene mi día?",
+        )
+        _conversationFlow.value = _conversationFlow.value + userMsg
+        _isQueryingFlow.value = true
+        try {
+            val session = sessionStore.getSession(matrixClient.sessionId.value)
+            val baseUrl = session?.homeserverUrl?.trimEnd('/') ?: "https://francomusco.duckdns.org"
+            val token = session?.accessToken.orEmpty()
+
+            val requestBuilder = Request.Builder()
+                .url("$baseUrl/_api/gemini/briefing")
+                .post("{}".toRequestBody(jsonMediaType))
+            if (token.isNotBlank()) {
+                requestBuilder.addHeader("Authorization", "Bearer $token")
+            }
+
+            val response = agentHttpClient.newCall(requestBuilder.build()).execute()
+            val bodyString = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(bodyString) }.getOrNull()
+            if (json?.optBoolean("ok", false) == true) {
+                val toolsArr = json.optJSONArray("toolsUsed") ?: JSONArray()
+                val tools = buildList {
+                    for (i in 0 until toolsArr.length()) {
+                        val obj = toolsArr.optJSONObject(i) ?: continue
+                        add(AgentToolTrace(obj.optString("tool"), obj.optString("summary")))
+                    }
+                }
+                val replyMsg = AgentChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    isUser = false,
+                    text = json.optString("reply", "Sin novedades para hoy."),
+                    toolsUsed = tools,
+                )
+                _conversationFlow.value = _conversationFlow.value + replyMsg
+                Result.success(replyMsg)
+            } else {
+                val errMsg = AgentChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    isUser = false,
+                    text = json?.optString("error") ?: "HTTP ${response.code}",
+                    requiresGoogleLogin = json?.optString("error_code") == "GOOGLE_AUTH_REQUIRED" || response.code == 503,
+                )
+                _conversationFlow.value = _conversationFlow.value + errMsg
+                Result.success(errMsg)
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "BeeperMcpControlService: requestDailyBriefing failed")
             Result.failure(e)
         } finally {
             _isQueryingFlow.value = false

@@ -501,3 +501,12 @@ La arquitectura de Element X Android integra una capa integral de inteligencia d
   - `POST /_api/gemini/agent`: bucle multi-paso (hasta 4 pasos) exclusivamente sobre **Gemini Web** con herramientas reales sobre Tuwunel/MSC4186 (`find_contact`, `list_rooms`, `get_unread_summary`, `get_room_messages`, `search_messages`, `send_message`, `mark_as_read`, `merge_rooms`, `update_contact_dossier`, `set_room_labels`). Respeta `allowWriteActions`.
   - `POST /_api/gemini/model-config`: persiste `web_model` (`auto` / `helium` / `neon`, default `helium`) y `thinking_level` (`low` / `medium` / `high`, default `low`) en `config.json`, también devueltos por `GET /_api/gemini/control-status`.
 
+## Agente Personal Diario: CardDAV/CalDAV, Memoria, Briefing y Confirmaciones (2026-12-26)
+- **Fachada REST CardDAV/CalDAV (`personal-dav-api.service`):** `/opt/matrix/scripts/personal_dav_api.py` en `172.18.0.1:8096` detrás de Caddy (`handle /_api/dav/*`), autenticada por Bearer token de Matrix contra Tuwunel. Opera sobre las colecciones reales de Radicale (`contacts/` con 638 vCards y `calendar/` para `VEVENT`/`VTODO`):
+  - `GET /_api/dav/contacts?query=...` y `POST /_api/dav/contacts/note`
+  - `GET /_api/dav/calendar?days_ahead=7`, `POST /_api/dav/calendar/event` y `POST /_api/dav/calendar/task`
+- **Memoria personal:** `com.beeper.personal_memory` en Tuwunel `account_data` (`notes` + `aliases`).
+- **Briefing diario:** `POST /_api/gemini/briefing` combina agenda, tareas, chats sin leer y memoria personal vía Gemini Web.
+- **Tarjetas de confirmación:** `POST /_api/gemini/agent` soporta `confirmWriteActions: true` devolviendo `pendingAction`, y `POST /_api/gemini/agent/confirm` ejecuta la acción aprobada.
+- **Voz en ElementX-Beep:** botón de micrófono (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`, `es-AR`) en `GlobalAiMcpBottomSheet.kt`.
+

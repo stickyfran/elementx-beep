@@ -1283,6 +1283,105 @@ async def transcribe_audio(mxc_url: str, room_id: str = "", room_name: str = "")
     return {"ok": False, "error": f"Unexpected response: {res!r}"}
 
 
+PERSONAL_MEMORY_KEY = "com.beeper.personal_memory"
+
+
+@mcp.tool()
+async def get_phone_contact(query: str, limit: int = 15) -> dict[str, Any]:
+    """Search real phone contacts stored in Radicale CardDAV (638+ vCards)."""
+    return await _matrix.request(
+        "GET",
+        "/_api/dav/contacts",
+        params={"query": query, "limit": limit},
+    )
+
+
+@mcp.tool()
+async def update_contact_note(query: str, note: str, append: bool = True) -> dict[str, Any]:
+    """Append or replace the NOTE field on a real Radicale CardDAV phone contact."""
+    return await _matrix.request(
+        "POST",
+        "/_api/dav/contacts/note",
+        json_body={"query": query, "note": note, "append": append},
+    )
+
+
+@mcp.tool()
+async def list_calendar_events(days_ahead: int = 7) -> dict[str, Any]:
+    """List upcoming calendar events (VEVENT) and open tasks (VTODO) from Radicale CalDAV."""
+    return await _matrix.request(
+        "GET",
+        "/_api/dav/calendar",
+        params={"days_ahead": days_ahead},
+    )
+
+
+@mcp.tool()
+async def create_calendar_event(
+    summary: str,
+    start_iso: str,
+    end_iso: str = "",
+    description: str = "",
+) -> dict[str, Any]:
+    """Create a calendar event (VEVENT) in Radicale CalDAV."""
+    return await _matrix.request(
+        "POST",
+        "/_api/dav/calendar/event",
+        json_body={
+            "summary": summary,
+            "start_iso": start_iso,
+            "end_iso": end_iso,
+            "description": description,
+        },
+    )
+
+
+@mcp.tool()
+async def add_task_note(summary: str, due_iso: str = "", notes: str = "") -> dict[str, Any]:
+    """Create a task / reminder (VTODO) in Radicale CalDAV."""
+    return await _matrix.request(
+        "POST",
+        "/_api/dav/calendar/task",
+        json_body={"summary": summary, "due_iso": due_iso, "notes": notes},
+    )
+
+
+@mcp.tool()
+async def get_personal_memory() -> dict[str, Any]:
+    """Read personal notes and contact aliases stored in com.beeper.personal_memory."""
+    data = await _matrix.get_account_data(PERSONAL_MEMORY_KEY)
+    if isinstance(data, dict):
+        return data
+    return {"notes": [], "aliases": {}}
+
+
+@mcp.tool()
+async def save_personal_memory(
+    note: str = "",
+    category: str = "general",
+    alias_key: str = "",
+    alias_value: str = "",
+) -> dict[str, Any]:
+    """Save a persistent personal note or contact alias in com.beeper.personal_memory."""
+    mem = await get_personal_memory()
+    notes = list(mem.get("notes") or [])
+    aliases = dict(mem.get("aliases") or {})
+    if note.strip():
+        notes.append(
+            {
+                "text": note.strip(),
+                "category": category.strip() or "general",
+                "created_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            }
+        )
+        notes = notes[-100:]
+    if alias_key.strip() and alias_value.strip():
+        aliases[alias_key.strip().lower()] = alias_value.strip()
+    updated = {"notes": notes, "aliases": aliases}
+    await _matrix.set_account_data(PERSONAL_MEMORY_KEY, updated)
+    return {"ok": True, "notes_count": len(notes), "aliases_count": len(aliases)}
+
+
 def main() -> None:
     mcp.run(transport="stdio")
 
