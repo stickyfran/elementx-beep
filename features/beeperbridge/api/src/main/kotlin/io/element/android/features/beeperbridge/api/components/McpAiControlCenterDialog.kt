@@ -94,6 +94,7 @@ fun McpAiControlCenterDialog(
     var showGoogleWebView by remember { mutableStateOf(initialOpenGoogleLogin) }
     var manualPsid by remember { mutableStateOf("") }
     var manualPsidts by remember { mutableStateOf("") }
+    var isSavingModel by remember { mutableStateOf(false) }
 
     fun refreshStatus() {
         scope.launch {
@@ -303,6 +304,132 @@ fun McpAiControlCenterDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text("Guardar cookies manualmente")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Card 1.5: Gemini Web Model & Thinking Level
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = ElementTheme.colors.bgSubtleSecondary),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val selectedModel = status?.webModel ?: "helium"
+                    val selectedThinking = status?.thinkingLevel ?: "low"
+                    val models = listOf(
+                        "auto" to "Automático",
+                        "helium" to "Helium",
+                        "neon" to "Neon",
+                    )
+                    val thinkingLevels = listOf(
+                        "low" to "Bajo",
+                        "medium" to "Medio",
+                        "high" to "Alto",
+                    )
+
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Modelo Gemini Web",
+                            style = ElementTheme.typography.fontHeadingSmMedium,
+                            color = ElementTheme.colors.textPrimary,
+                        )
+                        Text(
+                            text = "Se guarda en el servidor y se aplica al bot y al agente MCP (el protocolo v1/processSession de Google se mapeará desde la versión Rust).",
+                            style = ElementTheme.typography.fontBodyXsRegular,
+                            color = ElementTheme.colors.textSecondary,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            models.forEach { (key, label) ->
+                                val active = selectedModel == key
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (active) ElementTheme.colors.textActionAccent else ElementTheme.colors.bgSubtlePrimary,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(enabled = !isSavingModel) {
+                                            scope.launch {
+                                                isSavingModel = true
+                                                service.updateModelConfig(key, selectedThinking)
+                                                    .onSuccess {
+                                                        status = it
+                                                        feedbackMessage = "Modelo actualizado a $label."
+                                                    }
+                                                    .onFailure {
+                                                        feedbackMessage = "Error actualizando modelo: ${it.message}"
+                                                    }
+                                                isSavingModel = false
+                                            }
+                                        },
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (active) Color.White else ElementTheme.colors.textPrimary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = selectedModel == "helium" || selectedModel == "neon") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Nivel de pensamiento",
+                                    style = ElementTheme.typography.fontBodySmMedium,
+                                    color = ElementTheme.colors.textSecondary,
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    thinkingLevels.forEach { (key, label) ->
+                                        val active = selectedThinking == key
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (active) ElementTheme.colors.textActionAccent else ElementTheme.colors.bgSubtlePrimary,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable(enabled = !isSavingModel) {
+                                                    scope.launch {
+                                                        isSavingModel = true
+                                                        service.updateModelConfig(selectedModel, key)
+                                                            .onSuccess {
+                                                                status = it
+                                                                feedbackMessage = "Pensamiento actualizado a $label."
+                                                            }
+                                                            .onFailure {
+                                                                feedbackMessage = "Error actualizando nivel: ${it.message}"
+                                                            }
+                                                        isSavingModel = false
+                                                    }
+                                                },
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.padding(vertical = 7.dp),
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = if (active) Color.White else ElementTheme.colors.textPrimary,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

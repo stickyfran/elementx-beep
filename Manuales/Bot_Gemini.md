@@ -499,4 +499,5 @@ La arquitectura de Element X Android integra una capa integral de inteligencia d
   - `GET /_api/gemini/control-status`: estado de sesión Google Gemini Web (`valid` / `expired` / `not_configured`), motivo (`last_error`), presencia de cookies y metadatos de conexión.
   - `POST /_api/gemini/cookies`: actualiza `__Secure-1PSID`, `__Secure-1PSIDTS` y `__Secure-1PSIDCC` (o `rawCookieHeader` capturado desde el WebView de ElementX-Beep), re-inicializa `initWebClient()` y persiste en `config.json`.
   - `POST /_api/gemini/agent`: bucle multi-paso (hasta 4 pasos) exclusivamente sobre **Gemini Web** con herramientas reales sobre Tuwunel/MSC4186 (`find_contact`, `list_rooms`, `get_unread_summary`, `get_room_messages`, `search_messages`, `send_message`, `mark_as_read`, `merge_rooms`, `update_contact_dossier`, `set_room_labels`). Respeta `allowWriteActions`.
+  - `POST /_api/gemini/model-config`: persiste `web_model` (`auto` / `helium` / `neon`, default `helium`) y `thinking_level` (`low` / `medium` / `high`, default `low`) en `config.json`, también devueltos por `GET /_api/gemini/control-status`.
 

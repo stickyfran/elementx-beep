@@ -102,6 +102,8 @@ class DefaultBeeperMcpControlService @Inject constructor(
                     homeserverUrl = json.optString("homeserver", baseUrl).ifBlank { baseUrl },
                     userId = json.optString("user_id", userId).ifBlank { userId },
                     accessToken = token,
+                    webModel = json.optString("web_model", "helium").ifBlank { "helium" },
+                    thinkingLevel = json.optString("thinking_level", "low").ifBlank { "low" },
                 )
             )
         } catch (e: Exception) {
@@ -156,10 +158,64 @@ class DefaultBeeperMcpControlService @Inject constructor(
                 homeserverUrl = json?.optString("homeserver", baseUrl)?.ifBlank { baseUrl } ?: baseUrl,
                 userId = json?.optString("user_id", userId)?.ifBlank { userId } ?: userId,
                 accessToken = token,
+                webModel = json?.optString("web_model", "helium")?.ifBlank { "helium" } ?: "helium",
+                thinkingLevel = json?.optString("thinking_level", "low")?.ifBlank { "low" } ?: "low",
             )
             Result.success(status)
         } catch (e: Exception) {
             Timber.w(e, "BeeperMcpControlService: updateGoogleCookies failed")
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateModelConfig(
+        webModel: String,
+        thinkingLevel: String,
+    ): Result<McpControlStatus> = withContext(dispatchers.io) {
+        try {
+            val session = sessionStore.getSession(matrixClient.sessionId.value)
+            val baseUrl = session?.homeserverUrl?.trimEnd('/') ?: "https://francomusco.duckdns.org"
+            val userId = session?.userId ?: matrixClient.sessionId.value
+            val token = session?.accessToken.orEmpty()
+
+            val payload = JSONObject().apply {
+                put("web_model", webModel)
+                put("thinking_level", thinkingLevel)
+            }
+
+            val requestBuilder = Request.Builder()
+                .url("$baseUrl/_api/gemini/model-config")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+            if (token.isNotBlank()) {
+                requestBuilder.addHeader("Authorization", "Bearer $token")
+            }
+
+            val response = agentHttpClient.newCall(requestBuilder.build()).execute()
+            val bodyString = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(bodyString) }.getOrNull()
+            if (!response.isSuccessful || json == null) {
+                val errMsg = json?.optString("error", "HTTP ${response.code}") ?: "HTTP ${response.code}"
+                return@withContext Result.failure(Exception(errMsg))
+            }
+
+            Result.success(
+                McpControlStatus(
+                    ok = json.optBoolean("ok", false),
+                    mode = json.optString("mode", "web"),
+                    cookieStatus = json.optString("cookie_status", "not_configured"),
+                    lastError = json.optString("last_error").takeIf { it.isNotBlank() && it != "null" },
+                    lastSuccessSource = json.optString("last_success_source").takeIf { it.isNotBlank() && it != "null" },
+                    hasPsid = json.optBoolean("has_psid", false),
+                    hasPsidts = json.optBoolean("has_psidts", false),
+                    homeserverUrl = json.optString("homeserver", baseUrl).ifBlank { baseUrl },
+                    userId = json.optString("user_id", userId).ifBlank { userId },
+                    accessToken = token,
+                    webModel = json.optString("web_model", webModel).ifBlank { webModel },
+                    thinkingLevel = json.optString("thinking_level", thinkingLevel).ifBlank { thinkingLevel },
+                )
+            )
+        } catch (e: Exception) {
+            Timber.w(e, "BeeperMcpControlService: updateModelConfig failed")
             Result.failure(e)
         }
     }

@@ -21,6 +21,8 @@ data class McpControlStatus(
     val homeserverUrl: String,
     val userId: String,
     val accessToken: String,
+    val webModel: String = "helium",
+    val thinkingLevel: String = "low",
 )
 
 data class AgentToolTrace(
@@ -48,6 +50,11 @@ interface BeeperMcpControlService {
         psidts: String,
         psidcc: String = "",
         rawCookieHeader: String? = null,
+    ): Result<McpControlStatus>
+
+    suspend fun updateModelConfig(
+        webModel: String,
+        thinkingLevel: String,
     ): Result<McpControlStatus>
 
     suspend fun askAgent(

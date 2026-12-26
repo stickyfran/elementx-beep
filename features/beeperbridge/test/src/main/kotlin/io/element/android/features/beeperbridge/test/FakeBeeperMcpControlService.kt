@@ -45,6 +45,11 @@ class FakeBeeperMcpControlService : BeeperMcpControlService {
         rawCookieHeader: String?,
     ): Result<McpControlStatus> = statusResult
 
+    override suspend fun updateModelConfig(
+        webModel: String,
+        thinkingLevel: String,
+    ): Result<McpControlStatus> = statusResult.map { it.copy(webModel = webModel, thinkingLevel = thinkingLevel) }
+
     override suspend fun askAgent(
         query: String,
         allowWriteActions: Boolean,
