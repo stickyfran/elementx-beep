@@ -159,6 +159,7 @@ class MessagesPresenter(
     private val beeperMergeRepository: io.element.android.features.beeperbridge.api.BeeperMergeRepository,
     private val beeperContactResolver: io.element.android.features.beeperbridge.api.BeeperContactResolver,
     private val beeperAppLauncher: io.element.android.features.beeperbridge.api.BeeperAppLauncher,
+    private val beeperOptimisticReadStore: io.element.android.features.beeperbridge.api.BeeperOptimisticReadStore,
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
@@ -348,6 +349,7 @@ class MessagesPresenter(
                     coroutineScope.launch {
                         val isManualRead = sessionPreferencesStore.isManualReadReceiptsEnabled().first()
                         if (!isManualRead) {
+                            beeperOptimisticReadStore.markAsRead(room.roomId.value)
                             val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
                                 Timber.w(it, "Failed to get latest event id to mark as fully read")
                                 null

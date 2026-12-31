@@ -102,6 +102,7 @@ internal fun TimelineItemRow(
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
     isOptimisticallyRead: Boolean = false,
+    onMarkAllAsRead: (() -> Unit)? = null,
     shouldAnimateMediaEntrance: Boolean = false,
     animateSizeChanges: Boolean = true,
     eventContentView: @Composable (TimelineItem.Event, Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit =
@@ -190,6 +191,7 @@ internal fun TimelineItemRow(
             onSwipeToReply = onSwipeToReply,
             eventSink = eventSink,
             isOptimisticallyRead = isOptimisticallyRead,
+            onMarkAllAsRead = onMarkAllAsRead,
             animateSizeChanges = animateSizeChanges,
             eventContentView = eventContentView,
         )
@@ -238,6 +240,7 @@ private fun TimelineItemRowContent(
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
     isOptimisticallyRead: Boolean = false,
+    onMarkAllAsRead: (() -> Unit)? = null,
     selectionData: TimelineItemSelectionData = TimelineItemSelectionData(),
     animateSizeChanges: Boolean = true,
     eventContentView: @Composable (TimelineItem.Event, Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit,
@@ -250,6 +253,7 @@ private fun TimelineItemRowContent(
                     timelineRoomInfo = timelineRoomInfo,
                     eventSink = eventSink,
                     isOptimisticallyRead = isOptimisticallyRead,
+                    onMarkAllAsRead = onMarkAllAsRead,
                 )
             }
             is TimelineItem.Event -> {

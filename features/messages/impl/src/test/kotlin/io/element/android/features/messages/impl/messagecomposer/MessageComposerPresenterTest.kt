@@ -1880,6 +1880,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
         context = context,
         matrixMediaLoader = matrixMediaLoader,
         beeperBridgeService = beeperBridgeService,
+        beeperOptimisticReadStore = io.element.android.features.beeperbridge.test.FakeBeeperOptimisticReadStore(),
         dispatchers = testCoroutineDispatchers(useUnconfinedTestDispatcher = true),
         emojiPickerPresenterFactory = fakeEmojiPickerPresenterFactory(emojiPickerPresenter),
         getRecentEmojis = EmptyGetRecentEmojis,

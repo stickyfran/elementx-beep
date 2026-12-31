@@ -8,10 +8,12 @@
 package io.element.android.features.messages.impl.timeline
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -98,6 +100,7 @@ internal fun Modifier.animateTimelineItem(
         .animateItem(
             fadeInSpec = if (insertion != null) null else spring(stiffness = STIFFNESS),
             placementSpec = placementSpec,
+            fadeOutSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         )
         .then(ReverseLayoutResizeElement(offsetSpec, animationScope, resizes, key, index, insertion))
 }

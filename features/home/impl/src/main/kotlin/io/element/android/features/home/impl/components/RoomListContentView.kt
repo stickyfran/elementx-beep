@@ -218,6 +218,12 @@ private fun EmptyView(
     }
 }
 
+private enum class RoomsDisplayMode {
+    EMPTY_LABEL,
+    EMPTY_FILTER,
+    LIST,
+}
+
 @Composable
 private fun RoomsView(
     state: RoomListContentState.Rooms,
@@ -242,47 +248,65 @@ private fun RoomsView(
 ) {
     val isSpaceFilterSelected = spaceFiltersState is SpaceFiltersState.Selected
     val hasAnyFilterSelected = filtersState.hasAnyFilterSelected || isSpaceFilterSelected
-    when {
-        state.summaries.isEmpty() && activeLabelTitle != null && onManageCurrentLabelClick != null -> {
-            EmptyScaffold(
-                title = "Sin chats en $activeLabelTitle",
-                subtitle = "Agrega conversaciones a este grupo para verlas aquí",
-                modifier = modifier.fillMaxSize(),
-                bottomPart = {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        text = "Agregar chats",
-                        leadingIcon = IconSource.Vector(CompoundIcons.UserAdd()),
-                        onClick = onManageCurrentLabelClick,
-                    )
-                },
-            )
-        }
-        state.summaries.isEmpty() && hasAnyFilterSelected -> {
-            EmptyViewForFilterStates(
-                selectedFilters = filtersState.selectedFilters(),
-                isSpaceFilterSelected = isSpaceFilterSelected,
-                modifier = modifier.fillMaxSize()
-            )
-        }
-        else -> {
-            RoomsViewList(
-                state = state,
-                hideInvitesAvatars = hideInvitesAvatars,
-                chatListDensity = chatListDensity,
-                networkAvatarBorderStyle = networkAvatarBorderStyle,
-                networkAvatarBorderUnderline = networkAvatarBorderUnderline,
-                unifiedAvatarsLayout = unifiedAvatarsLayout,
-                showNetworkBadgeDot = showNetworkBadgeDot,
-                onAccountAvatarClick = onAccountAvatarClick,
-                eventSink = eventSink,
-                onSetUpRecoveryClick = onSetUpRecoveryClick,
-                onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
-                onRoomClick = onRoomClick,
-                contentPadding = contentPadding,
-                lazyListState = lazyListState,
-                modifier = modifier.fillMaxSize(),
-            )
+    val displayMode = when {
+        state.summaries.isEmpty() && activeLabelTitle != null && onManageCurrentLabelClick != null -> RoomsDisplayMode.EMPTY_LABEL
+        state.summaries.isEmpty() && hasAnyFilterSelected -> RoomsDisplayMode.EMPTY_FILTER
+        else -> RoomsDisplayMode.LIST
+    }
+    AnimatedContent(
+        modifier = modifier,
+        targetState = displayMode,
+        transitionSpec = {
+            (androidx.compose.animation.scaleIn(
+                initialScale = 0.96f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            ) + fadeIn(animationSpec = tween(durationMillis = 200))) togetherWith
+                fadeOut(animationSpec = tween(durationMillis = 160))
+        },
+        label = "RoomsDisplayModeTransition",
+    ) { mode ->
+        when (mode) {
+            RoomsDisplayMode.EMPTY_LABEL -> {
+                EmptyScaffold(
+                    title = "Sin chats en ${activeLabelTitle.orEmpty()}",
+                    subtitle = "Agrega conversaciones a este grupo para verlas aquí",
+                    modifier = Modifier.fillMaxSize(),
+                    bottomPart = {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            text = "Agregar chats",
+                            leadingIcon = IconSource.Vector(CompoundIcons.UserAdd()),
+                            onClick = { onManageCurrentLabelClick?.invoke() },
+                        )
+                    },
+                )
+            }
+            RoomsDisplayMode.EMPTY_FILTER -> {
+                EmptyViewForFilterStates(
+                    selectedFilters = filtersState.selectedFilters(),
+                    isSpaceFilterSelected = isSpaceFilterSelected,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            RoomsDisplayMode.LIST -> {
+                RoomsViewList(
+                    state = state,
+                    hideInvitesAvatars = hideInvitesAvatars,
+                    chatListDensity = chatListDensity,
+                    networkAvatarBorderStyle = networkAvatarBorderStyle,
+                    networkAvatarBorderUnderline = networkAvatarBorderUnderline,
+                    unifiedAvatarsLayout = unifiedAvatarsLayout,
+                    showNetworkBadgeDot = showNetworkBadgeDot,
+                    onAccountAvatarClick = onAccountAvatarClick,
+                    eventSink = eventSink,
+                    onSetUpRecoveryClick = onSetUpRecoveryClick,
+                    onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
+                    onRoomClick = onRoomClick,
+                    contentPadding = contentPadding,
+                    lazyListState = lazyListState,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

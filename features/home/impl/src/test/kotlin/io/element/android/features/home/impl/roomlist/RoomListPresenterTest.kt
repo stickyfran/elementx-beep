@@ -791,6 +791,8 @@ class RoomListPresenterTest {
         beeperLabelsRepository: BeeperLabelsRepository = FakeBeeperLabelsRepository(),
         beeperMergeRepository: BeeperMergeRepository = FakeBeeperMergeRepository(),
         beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
+        beeperOptimisticReadStore: io.element.android.features.beeperbridge.api.BeeperOptimisticReadStore =
+            io.element.android.features.beeperbridge.test.FakeBeeperOptimisticReadStore(),
         mergedRoomsCollapser: MergedRoomsCollapser = MergedRoomsCollapser(beeperBridgeService),
         coroutineDispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
         sessionStore: SessionStore = InMemorySessionStore(),
@@ -832,6 +834,7 @@ class RoomListPresenterTest {
         beeperLabelsRepository = beeperLabelsRepository,
         beeperMergeRepository = beeperMergeRepository,
         beeperBridgeService = beeperBridgeService,
+        beeperOptimisticReadStore = beeperOptimisticReadStore,
         mergedRoomsCollapser = mergedRoomsCollapser,
         coroutineDispatchers = coroutineDispatchers,
         sessionStore = sessionStore,

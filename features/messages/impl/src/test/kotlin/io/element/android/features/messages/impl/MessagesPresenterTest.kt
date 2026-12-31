@@ -1658,6 +1658,7 @@ class MessagesPresenterTest {
             beeperMergeRepository = FakeBeeperMergeRepository(),
             beeperContactResolver = FakeBeeperContactResolver(),
             beeperAppLauncher = FakeBeeperAppLauncher(),
+            beeperOptimisticReadStore = io.element.android.features.beeperbridge.test.FakeBeeperOptimisticReadStore(),
         )
     }
 }

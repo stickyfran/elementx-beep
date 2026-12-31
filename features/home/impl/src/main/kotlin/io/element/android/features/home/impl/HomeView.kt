@@ -303,12 +303,13 @@ private fun HomeScaffold(
     }
 
     val roomsLazyListState = rememberLazyListState()
+    val currentActiveLazyListState = remember { mutableStateOf(roomsLazyListState) }
     val spacesLazyListState = rememberLazyListState()
     val density = LocalDensity.current
     val headerHaptic = LocalHapticFeedback.current
     val revealThresholdPx = remember(density) { with(density) { 44.dp.toPx() } }
     val hideThresholdPx = remember(density) { with(density) { 32.dp.toPx() } }
-    val minimalHeaderNestedScrollConnection = remember(roomsLazyListState, revealThresholdPx, hideThresholdPx, headerHaptic) {
+    val minimalHeaderNestedScrollConnection = remember(currentActiveLazyListState, revealThresholdPx, hideThresholdPx, headerHaptic) {
         object : NestedScrollConnection {
             private var overscrollPullDownPx = 0f
             private var scrollDownHidePx = 0f
@@ -334,8 +335,9 @@ private fun HomeScaffold(
                 source: NestedScrollSource,
             ): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
-                val isAtTop = roomsLazyListState.firstVisibleItemIndex == 0 &&
-                    roomsLazyListState.firstVisibleItemScrollOffset == 0
+                val activeListState = currentActiveLazyListState.value
+                val isAtTop = activeListState.firstVisibleItemIndex == 0 &&
+                    activeListState.firstVisibleItemScrollOffset == 0
                 if (!isMinimalHeaderRevealed && isAtTop && available.y > 0f) {
                     overscrollPullDownPx += available.y
                     if (overscrollPullDownPx >= revealThresholdPx) {
@@ -589,12 +591,21 @@ private fun HomeScaffold(
                         val swipeScope = rememberCoroutineScope()
                         val currentLabel = (state.selectedVirtualSpaceId as? io.element.android.features.beeperbridge.api.spaces.VirtualSpaceId.LabelSpace)
                             ?.let { labelSpace -> state.beeperLabels.find { it.id == labelSpace.labelId } }
-                        val activeFilterStep = when (roomListState.filtersState.selectedFilters().singleOrNull()) {
-                            RoomListFilter.Favourites -> -1
-                            RoomListFilter.Unread -> 1
-                            RoomListFilter.Rooms -> 2
-                            else -> 0
+                        val activeFilterStep = SWIPE_FILTER_ORDER.indexOf(
+                            roomListState.filtersState.selectedFilters().singleOrNull()
+                        ).let { if (it == -1) 0 else it }
+                        val filterLazyListStates = remember { mutableMapOf<Int, androidx.compose.foundation.lazy.LazyListState>() }
+                        val filterContentCache = remember(state.selectedVirtualSpaceId, roomListState.spaceFiltersState) {
+                            mutableMapOf<Int, io.element.android.features.home.impl.roomlist.RoomListContentState>()
                         }
+                        filterContentCache[activeFilterStep] = roomListState.contentState
+                        val activeListState = filterLazyListStates.getOrPut(activeFilterStep) {
+                            if (activeFilterStep == 0) roomsLazyListState else androidx.compose.foundation.lazy.LazyListState()
+                        }
+                        androidx.compose.runtime.SideEffect {
+                            currentActiveLazyListState.value = activeListState
+                        }
+                        var swipeSlideDirection by remember { mutableStateOf<Int?>(null) }
                         val layoutDirection = LocalLayoutDirection.current
                         val statusBarTopPadding = WindowInsets.safeDrawing
                             .only(WindowInsetsSides.Top)
@@ -633,21 +644,29 @@ private fun HomeScaffold(
                                         },
                                         onDragEnd = {
                                             val finalDrag = totalDragX
+                                            var didSwitch = false
                                             if (!hasTriggered && abs(finalDrag) >= swipeThresholdPx) {
                                                 val swipedRight = finalDrag > 0f
-                                                val changed = switchFilterOnSwipe(currentFiltersState, swipedRight)
-                                                if (changed) {
+                                                swipeSlideDirection = if (swipedRight) -1 else 1
+                                                didSwitch = switchFilterOnSwipe(currentFiltersState, swipedRight)
+                                                if (didSwitch) {
                                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                } else {
+                                                    swipeSlideDirection = null
                                                 }
                                             }
                                             swipeScope.launch {
-                                                dragOffsetX.animateTo(
-                                                    targetValue = 0f,
-                                                    animationSpec = androidx.compose.animation.core.spring(
-                                                        dampingRatio = 0.82f,
-                                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                                    ),
-                                                )
+                                                if (didSwitch) {
+                                                    dragOffsetX.snapTo(0f)
+                                                } else {
+                                                    dragOffsetX.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = androidx.compose.animation.core.spring(
+                                                            dampingRatio = 0.82f,
+                                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                                        ),
+                                                    )
+                                                }
                                             }
                                             totalDragX = 0f
                                             hasTriggered = false
@@ -676,38 +695,49 @@ private fun HomeScaffold(
                                     )
                                 },
                         ) {
+                            LaunchedEffect(activeFilterStep) {
+                                swipeSlideDirection = null
+                            }
                             AnimatedContent(
                                 modifier = Modifier.graphicsLayer {
                                     translationX = dragOffsetX.value
                                 },
                                 targetState = activeFilterStep,
                                 transitionSpec = {
-                                    val forward = targetState > initialState
+                                    val forward = swipeSlideDirection?.let { it > 0 } ?: (targetState > initialState)
                                     val enter = slideInHorizontally(
                                         animationSpec = tween(
-                                            durationMillis = 260,
-                                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                            durationMillis = 250,
+                                            easing = FastOutSlowInEasing,
                                         ),
                                     ) { width ->
-                                        if (forward) (width * 0.45f).toInt() else -(width * 0.45f).toInt()
+                                        if (forward) (width * 0.28f).toInt() else -(width * 0.28f).toInt()
                                     } + fadeIn(animationSpec = tween(220))
                                     val exit = slideOutHorizontally(
                                         animationSpec = tween(
-                                            durationMillis = 220,
-                                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                            durationMillis = 210,
+                                            easing = FastOutSlowInEasing,
                                         ),
                                     ) { width ->
-                                        if (forward) -(width * 0.35f).toInt() else (width * 0.35f).toInt()
-                                    } + fadeOut(animationSpec = tween(160))
+                                        if (forward) -(width * 0.24f).toInt() else (width * 0.24f).toInt()
+                                    } + fadeOut(animationSpec = tween(150))
                                     enter togetherWith exit
                                 },
                                 label = "RoomListFilterTransition",
-                            ) { _ ->
+                            ) { step ->
+                                val stepContentState = if (step == activeFilterStep) {
+                                    roomListState.contentState
+                                } else {
+                                    filterContentCache[step] ?: roomListState.contentState
+                                }
+                                val stepLazyListState = filterLazyListStates.getOrPut(step) {
+                                    if (step == activeFilterStep) activeListState else androidx.compose.foundation.lazy.LazyListState()
+                                }
                                 RoomListContentView(
-                                    contentState = roomListState.contentState,
+                                    contentState = stepContentState,
                                     filtersState = roomListState.filtersState,
                                     spaceFiltersState = roomListState.spaceFiltersState,
-                                    lazyListState = roomsLazyListState,
+                                    lazyListState = stepLazyListState,
                                     hideInvitesAvatars = roomListState.hideInvitesAvatars,
                                     chatListDensity = roomListState.chatListDensity,
                                     networkAvatarBorderStyle = roomListState.networkAvatarBorderStyle,
@@ -778,25 +808,26 @@ private fun HomeScaffold(
     )
 }
 
+private val SWIPE_FILTER_ORDER = listOf<RoomListFilter?>(
+    null, // Todos
+    RoomListFilter.Unread,
+    RoomListFilter.Rooms,
+    RoomListFilter.People,
+    RoomListFilter.Favourites,
+)
+
 private fun switchFilterOnSwipe(
     filtersState: RoomListFiltersState,
     swipedRight: Boolean,
 ): Boolean {
     val selected = filtersState.selectedFilters().singleOrNull()
-    val ordered = listOf<RoomListFilter?>(
-        null, // Todos
-        RoomListFilter.Unread,
-        RoomListFilter.Rooms,
-        RoomListFilter.People,
-        RoomListFilter.Favourites,
-    )
-    val currentIndex = ordered.indexOf(selected).let { if (it == -1) 0 else it }
+    val currentIndex = SWIPE_FILTER_ORDER.indexOf(selected).let { if (it == -1) 0 else it }
     val nextIndex = if (swipedRight) {
-        (currentIndex - 1 + ordered.size) % ordered.size
+        (currentIndex - 1 + SWIPE_FILTER_ORDER.size) % SWIPE_FILTER_ORDER.size
     } else {
-        (currentIndex + 1) % ordered.size
+        (currentIndex + 1) % SWIPE_FILTER_ORDER.size
     }
-    val target = ordered[nextIndex]
+    val target = SWIPE_FILTER_ORDER[nextIndex]
     if (target == null) {
         filtersState.eventSink(RoomListFiltersEvent.ClearSelectedFilters)
     } else {

@@ -165,6 +165,7 @@ class MessageComposerPresenter(
     @ApplicationContext private val context: Context,
     private val matrixMediaLoader: MatrixMediaLoader,
     private val beeperBridgeService: BeeperBridgeService,
+    private val beeperOptimisticReadStore: io.element.android.features.beeperbridge.api.BeeperOptimisticReadStore,
     private val dispatchers: CoroutineDispatchers,
     emojiPickerPresenterFactory: EmojiPickerPresenter.Factory,
     getRecentEmojis: GetRecentEmojis,
@@ -338,14 +339,17 @@ class MessageComposerPresenter(
                     )
                     sessionCoroutineScope.launch {
                         if (sessionPreferencesStore.isManualReadReceiptsEnabled().first()) {
+                            beeperOptimisticReadStore.markAsRead(room.roomId.value)
                             val sendPublic = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
                             val receiptType = if (sendPublic) {
                                 io.element.android.libraries.matrix.api.timeline.ReceiptType.READ
                             } else {
                                 io.element.android.libraries.matrix.api.timeline.ReceiptType.READ_PRIVATE
                             }
-                            room.markAsRead(receiptType)
-                            room.setUnreadFlag(isUnread = false)
+                            kotlinx.coroutines.coroutineScope {
+                                launch { room.markAsRead(receiptType) }
+                                launch { room.setUnreadFlag(isUnread = false) }
+                            }
                         }
                     }
                 }

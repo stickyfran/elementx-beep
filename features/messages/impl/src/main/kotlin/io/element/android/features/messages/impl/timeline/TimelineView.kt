@@ -288,10 +288,32 @@ fun TimelineView(
             null
         }
 
+        val shouldShowSummaryCard = when (val aiState = state.aiSummaryState) {
+            is AiSummaryState.Idle -> false
+            is AiSummaryState.Success -> !aiState.isDismissedFromTimeline && aiState.summary.isNotBlank()
+            is AiSummaryState.Loading, is AiSummaryState.Error -> true
+        }
+        var keepManualReadBottomForExit by remember(state.timelineRoomInfo.roomId) { mutableStateOf(false) }
+        val isManualReadBottomContentVisible = state.canShowManualReadBottom && !isOptimisticallyRead
+        LaunchedEffect(isManualReadBottomContentVisible) {
+            if (isManualReadBottomContentVisible) {
+                keepManualReadBottomForExit = true
+            } else if (keepManualReadBottomForExit) {
+                delay(280)
+                keepManualReadBottomForExit = false
+            }
+        }
+        val shouldShowManualReadBottomItem = isManualReadBottomContentVisible || keepManualReadBottomForExit
+        val leadingItemsCount = (if (shouldShowSummaryCard) 1 else 0) + (if (shouldShowManualReadBottomItem) 1 else 0)
+
         if (timelineItemsInsertion != null) {
             // Runs once per insertion, before the new items are measured
             DisposableEffect(timelineItemsInsertion) {
-                lazyListState.keepScrollPositionIfNewestItemIsDisplayed(state.timelineItems, timelineItemsInsertion)
+                lazyListState.keepScrollPositionIfNewestItemIsDisplayed(
+                    timelineItems = state.timelineItems,
+                    insertion = timelineItemsInsertion,
+                    leadingItemsCount = leadingItemsCount,
+                )
                 onDispose {}
             }
         }
@@ -303,12 +325,6 @@ fun TimelineView(
             LocalAutoTranscribeVoiceNotes provides state.isAutoTranscribeVoiceNotesEnabled,
         ) {
             Box(modifier.appearanceTimelineBackground()) {
-                val shouldShowSummaryCard = when (val aiState = state.aiSummaryState) {
-                    is AiSummaryState.Idle -> false
-                    is AiSummaryState.Success -> !aiState.isDismissedFromTimeline && aiState.summary.isNotBlank()
-                    is AiSummaryState.Loading, is AiSummaryState.Error -> true
-                }
-                val leadingItemsCount = (if (shouldShowSummaryCard) 1 else 0) + (if (state.canShowManualReadBottom) 1 else 0)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -331,10 +347,10 @@ fun TimelineView(
                             )
                         }
                     }
-                    if (state.canShowManualReadBottom) {
+                    if (shouldShowManualReadBottomItem) {
                         item(key = "manual_read_bottom_item") {
                             AnimatedVisibility(
-                                visible = !isOptimisticallyRead,
+                                visible = isManualReadBottomContentVisible,
                                 enter = expandVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
                                     fadeIn(animationSpec = tween(200)),
                                 exit = scaleOut(targetScale = 0.85f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
@@ -371,6 +387,7 @@ fun TimelineView(
                         // animateTimelineItem animates the resizes itself
                         animateSizeChanges = !state.areTimelineAnimationsEnabled,
                         isOptimisticallyRead = isOptimisticallyRead,
+                        onMarkAllAsRead = ::onMarkAllAsRead,
                         shouldAnimateMediaEntrance = timelineItem.identifier() in animatedMediaIds,
                         timelineItem = timelineItem,
                         timelineMode = state.timelineMode,
@@ -439,6 +456,7 @@ fun TimelineView(
                 isShowManualReadInputBarEnabled = state.isShowManualReadInputBarEnabled,
                 isFloatingAiButtonEnabled = state.isFloatingAiButtonEnabled,
                 isOptimisticallyRead = isOptimisticallyRead,
+                leadingItemsCount = leadingItemsCount,
                 onAiSummaryClick = { showAiChatBottomSheet = true },
                 areTimelineAnimationsEnabled = state.areTimelineAnimationsEnabled,
                 onScrollFinishAt = ::onScrollFinishAt,
@@ -490,11 +508,16 @@ private val TIMELINE_BOTTOM_PADDING = 8.dp
  * is scrolled even a bit, the new items are then placed below it, out of the screen. Keeping the position by index places them at the bottom instead,
  * and they slide in like when the timeline is scrolled to the bottom. See [LazyListState.requestScrollToItem].
  */
-private fun LazyListState.keepScrollPositionIfNewestItemIsDisplayed(timelineItems: List<TimelineItem>, insertion: TimelineItemsInsertion) {
+private fun LazyListState.keepScrollPositionIfNewestItemIsDisplayed(
+    timelineItems: List<TimelineItem>,
+    insertion: TimelineItemsInsertion,
+    leadingItemsCount: Int = 0,
+) {
     if (isScrollInProgress) return
     // The index of the previously newest event, before the items were inserted below it
     val previousNewestEventIndex = timelineItems.indexOfFirst { it !is TimelineItem.Virtual && it.identifier() !in insertion.keys } - insertion.keys.size
-    if (firstVisibleItemIndex <= previousNewestEventIndex) {
+    if (previousNewestEventIndex < 0) return
+    if (firstVisibleItemIndex <= previousNewestEventIndex + leadingItemsCount) {
         // The position doesn't change, so the item animations are kept
         requestScrollToItem(firstVisibleItemIndex, firstVisibleItemScrollOffset)
     }
@@ -608,6 +631,7 @@ private fun BoxScope.TimelineScrollHelper(
     isShowManualReadInputBarEnabled: Boolean = true,
     isFloatingAiButtonEnabled: Boolean = true,
     isOptimisticallyRead: Boolean = false,
+    leadingItemsCount: Int = 0,
     onAiSummaryClick: () -> Unit = {},
     areTimelineAnimationsEnabled: Boolean = false,
     onScrollFinishAt: (Int) -> Unit,
@@ -618,12 +642,12 @@ private fun BoxScope.TimelineScrollHelper(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val isScrollFinished by remember { derivedStateOf { !lazyListState.isScrollInProgress } }
-    val canAutoScroll by remember {
+    val canAutoScroll by remember(leadingItemsCount, isLive) {
         derivedStateOf {
-            lazyListState.firstVisibleItemIndex < 3 && isLive
+            lazyListState.firstVisibleItemIndex < 3 + leadingItemsCount && isLive
         }
     }
-    val isJumpToUnreadVisible by remember(jumpToUnread, forceJumpToReadMarkerVisibility) {
+    val isJumpToUnreadVisible by remember(jumpToUnread, forceJumpToReadMarkerVisibility, leadingItemsCount) {
         derivedStateOf {
             if (forceJumpToReadMarkerVisibility) return@derivedStateOf true
             when (val jtu = jumpToUnread) {
@@ -633,7 +657,7 @@ private fun BoxScope.TimelineScrollHelper(
                 // Marker is in the loaded window — hide once it's scrolled into the visible range.
                 is JumpToUnreadState.InWindow -> {
                     val lastVisibleIndex = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-                    jtu.index > lastVisibleIndex
+                    jtu.index + leadingItemsCount > lastVisibleIndex
                 }
             }
         }
@@ -688,7 +712,7 @@ private fun BoxScope.TimelineScrollHelper(
         when (val jtu = jumpToUnread) {
             JumpToUnreadState.Hidden -> Unit
             is JumpToUnreadState.InWindow -> coroutineScope.launch {
-                lazyListState.animateScrollToItemCenter(jtu.index)
+                lazyListState.animateScrollToItemCenter(jtu.index + leadingItemsCount)
             }
             is JumpToUnreadState.OutOfWindow -> onFocusOnEvent(jtu.eventId)
         }
@@ -702,9 +726,9 @@ private fun BoxScope.TimelineScrollHelper(
     }
 
     val latestOnFocusEventRender by rememberUpdatedState(onFocusEventRender)
-    LaunchedEffect(focusRequestState) {
+    LaunchedEffect(focusRequestState, leadingItemsCount) {
         if (focusRequestState is FocusRequestState.Success && focusRequestState.isIndexed && !focusRequestState.rendered) {
-            lazyListState.animateScrollToItemCenter(focusRequestState.index)
+            lazyListState.animateScrollToItemCenter(focusRequestState.index + leadingItemsCount)
             latestOnFocusEventRender()
         }
     }
@@ -720,10 +744,10 @@ private fun BoxScope.TimelineScrollHelper(
         }
     }
 
-    LaunchedEffect(isScrollFinished, hasAnyEvent) {
+    LaunchedEffect(isScrollFinished, hasAnyEvent, leadingItemsCount) {
         if (isScrollFinished && hasAnyEvent) {
             // Notify the parent composable about the first visible item index when scrolling finishes
-            latestOnScrollFinishAt(lazyListState.firstVisibleItemIndex)
+            latestOnScrollFinishAt((lazyListState.firstVisibleItemIndex - leadingItemsCount).coerceAtLeast(0))
         }
     }
 
@@ -849,7 +873,6 @@ private fun JumpToPositionButton(
                             // Hand-rolled instead of DropdownMenuItem: padding here is tighter
                             // than DropdownMenuItem's 12.dp default to match the Figma spec.
                             val popupView = LocalView.current
-                            val popupScope = rememberCoroutineScope()
                             var isPopupMarkingRead by remember { mutableStateOf(false) }
                             Row(
                                 modifier = Modifier
@@ -870,11 +893,8 @@ private fun JumpToPositionButton(
                                     ) {
                                         popupView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         isPopupMarkingRead = true
-                                        popupScope.launch {
-                                            kotlinx.coroutines.delay(180)
-                                            menuExpanded = false
-                                            onMarkAsRead()
-                                        }
+                                        menuExpanded = false
+                                        onMarkAsRead()
                                     }
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1073,7 +1093,6 @@ private fun ManualReadBottomButton(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
     var isMarked by remember { mutableStateOf(false) }
     val popScale by animateFloatAsState(
         targetValue = if (isMarked) 1.06f else 1f,
@@ -1101,10 +1120,7 @@ private fun ManualReadBottomButton(
             onClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 isMarked = true
-                scope.launch {
-                    kotlinx.coroutines.delay(220)
-                    onClick()
-                }
+                onClick()
             },
         )
     }

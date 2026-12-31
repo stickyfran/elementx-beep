@@ -2097,6 +2097,10 @@ class TimelinePresenterTest {
         beeperBridgeService: BeeperBridgeService = FakeBeeperBridgeService(),
         beeperAiSummaryService: BeeperAiSummaryService = FakeBeeperAiSummaryService(),
         beeperInstagramReelResolver: BeeperInstagramReelResolver = FakeBeeperInstagramReelResolver(),
+        beeperOptimisticReadStore: io.element.android.features.beeperbridge.api.BeeperOptimisticReadStore =
+            io.element.android.features.beeperbridge.test.FakeBeeperOptimisticReadStore(),
+        voiceMessagePrefetcher: io.element.android.libraries.voiceplayer.api.VoiceMessagePrefetcher =
+            io.element.android.libraries.voiceplayer.api.NoopVoiceMessagePrefetcher,
         voiceTranscriptionService: VoiceTranscriptionService = FakeVoiceTranscriptionService(),
         clipboardHelper: ClipboardHelper = FakeClipboardHelper(),
         toastHelper: ToastHelper = FakeToastHelper(),
@@ -2132,6 +2136,8 @@ class TimelinePresenterTest {
             beeperBridgeService = beeperBridgeService,
             beeperAiSummaryService = beeperAiSummaryService,
             beeperInstagramReelResolver = beeperInstagramReelResolver,
+            beeperOptimisticReadStore = beeperOptimisticReadStore,
+            voiceMessagePrefetcher = voiceMessagePrefetcher,
             voiceTranscriptionService = voiceTranscriptionService,
             clipboardHelper = clipboardHelper,
             toastHelper = toastHelper,

@@ -92,10 +92,9 @@ internal fun ManualReadButton(
                 .clickable(enabled = !isMarked) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     isMarked = true
+                    onClick()
                     coroutineScope.launch {
-                        delay(220)
-                        onClick()
-                        delay(280)
+                        delay(320)
                         isMarked = false
                     }
                 },

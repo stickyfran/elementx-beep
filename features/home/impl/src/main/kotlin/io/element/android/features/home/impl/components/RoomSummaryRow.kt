@@ -727,7 +727,11 @@ private fun MessagePreviewAndIndicatorRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val tint = if (room.isHighlighted) ElementTheme.colors.textActionAccent else ElementTheme.colors.iconQuaternary
+            val tint by animateColorAsState(
+                targetValue = if (room.isHighlighted) ElementTheme.colors.textActionAccent else ElementTheme.colors.iconQuaternary,
+                animationSpec = tween(200),
+                label = "UnreadBadgeTint",
+            )
             if (room.hasRoomCall) {
                 OnGoingCallIcon(
                     color = tint,
@@ -788,7 +792,7 @@ private fun MessagePreviewAndIndicatorRow(
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             isMarkingRead = true
                             badgeScope.launch {
-                                delay(160)
+                                delay(120)
                                 eventSink(RoomListEvent.MarkAsReadFromBadge(room.roomId))
                             }
                         }

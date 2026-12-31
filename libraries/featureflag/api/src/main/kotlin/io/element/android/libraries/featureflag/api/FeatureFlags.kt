@@ -213,8 +213,9 @@ enum class FeatureFlags(
         key = "feature.timeline_animations",
         title = "Timeline animations",
         description = "Enable animations in the timeline for a smoother user experience.",
-        defaultValue = { false },
+        defaultValue = { true },
         isFinished = false,
+        isInLabs = true,
     ),
     ExitChatOnKeyboardBack(
         key = "feature.exit_chat_on_keyboard_back",

@@ -108,6 +108,7 @@ class RoomListPresenter(
     private val beeperLabelsRepository: BeeperLabelsRepository,
     private val beeperMergeRepository: BeeperMergeRepository,
     private val beeperBridgeService: BeeperBridgeService,
+    private val beeperOptimisticReadStore: io.element.android.features.beeperbridge.api.BeeperOptimisticReadStore,
     private val mergedRoomsCollapser: MergedRoomsCollapser,
     private val coroutineDispatchers: CoroutineDispatchers,
     private val sessionStore: SessionStore,
@@ -186,10 +187,19 @@ class RoomListPresenter(
                     leaveRoomState.eventSink(LeaveRoomEvent.LeaveRoom(event.roomId, needsConfirmation = event.needsConfirmation))
                 }
                 is RoomListEvent.SetRoomIsFavorite -> coroutineScope.setRoomIsFavorite(event.roomId, event.isFavorite)
-                is RoomListEvent.MarkAsRead -> coroutineScope.markAsRead(event.roomId)
-                is RoomListEvent.MarkAsUnread -> coroutineScope.markAsUnread(event.roomId)
-                is RoomListEvent.MarkAsReadFromBadge -> coroutineScope.launch {
-                    markRoomAsRead(event.roomId)
+                is RoomListEvent.MarkAsRead -> {
+                    beeperOptimisticReadStore.markAsRead(event.roomId.value)
+                    coroutineScope.markAsRead(event.roomId)
+                }
+                is RoomListEvent.MarkAsUnread -> {
+                    beeperOptimisticReadStore.markAsUnread(event.roomId.value)
+                    coroutineScope.markAsUnread(event.roomId)
+                }
+                is RoomListEvent.MarkAsReadFromBadge -> {
+                    beeperOptimisticReadStore.markAsRead(event.roomId.value)
+                    coroutineScope.launch {
+                        markRoomAsRead(event.roomId)
+                    }
                 }
                 is RoomListEvent.AcceptInvite -> {
                     acceptDeclineInviteState.eventSink(
@@ -292,12 +302,14 @@ class RoomListPresenter(
         val showNetworkBadgeDot by appPreferencesStore.isNetworkBadgeDotEnabledFlow().collectAsState(initial = true)
         val isMinimalistChatHeaderEnabled by appPreferencesStore.isMinimalistChatHeaderEnabledFlow().collectAsState(initial = false)
 
+        val isUnreadFilterActive = filtersState.selectedFilters().contains(io.element.android.features.home.impl.filters.RoomListFilter.Unread)
         val contentState = roomListContentState(
             securityBannerDismissed,
             showNewNotificationSoundBanner,
             showSwipeAvatarBanner,
             showUnreadCount,
             showAllActivity,
+            isUnreadFilterActive,
         )
 
         return RoomListState(
@@ -365,6 +377,7 @@ class RoomListPresenter(
         showSwipeAvatarBanner: Boolean,
         showUnreadCount: Boolean,
         showAllActivity: Boolean,
+        isUnreadFilterActive: Boolean,
     ): RoomListContentState {
         val selectedSpace by virtualSpacesProvider.getSelectedSpace().collectAsState()
         val mergedContacts by beeperMergeRepository.mergedContactsFlow.collectAsState()
@@ -376,15 +389,42 @@ class RoomListPresenter(
             key2 = mergedContacts,
             key3 = beeperLabels,
         ) {
-            roomListDataSource.roomSummariesFlow
-                .conflate()
-                .collect { summaries ->
-                    val merged = withContext(coroutineDispatchers.computation) {
-                        val filtered = filterRoomsForSpace(summaries, selectedSpace, beeperLabels)
-                        mergedRoomsCollapser.collapse(filtered, mergedContacts)
+            combine(
+                roomListDataSource.roomSummariesFlow.conflate(),
+                beeperOptimisticReadStore.overrides,
+            ) { summaries, overrides ->
+                summaries to overrides
+            }.collect { (summaries, overrides) ->
+                val merged = withContext(coroutineDispatchers.computation) {
+                    val effectiveSummaries = if (overrides.isEmpty()) {
+                        summaries
+                    } else {
+                        summaries.map { summary ->
+                            beeperOptimisticReadStore.reconcile(
+                                roomId = summary.id,
+                                backendHasNewContent = summary.hasNewContent,
+                                backendLatestEventTimestampMs = summary.latestEventTimestamp,
+                            )
+                            val activeEntry = beeperOptimisticReadStore.overrides.value[summary.id]
+                            when (activeEntry?.state) {
+                                io.element.android.features.beeperbridge.api.OptimisticReadState.MARKED_READ -> summary.copy(
+                                    numberOfUnreadMessages = 0L,
+                                    numberOfUnreadMentions = 0L,
+                                    numberOfUnreadNotifications = 0L,
+                                    isMarkedUnread = false,
+                                )
+                                io.element.android.features.beeperbridge.api.OptimisticReadState.MARKED_UNREAD -> summary.copy(
+                                    isMarkedUnread = true,
+                                )
+                                null -> summary
+                            }
+                        }
                     }
-                    value = AsyncData.Success(merged)
+                    val filtered = filterRoomsForSpace(effectiveSummaries, selectedSpace, beeperLabels)
+                    mergedRoomsCollapser.collapse(filtered, mergedContacts)
                 }
+                value = AsyncData.Success(merged)
+            }
         }
         val hydratedMissingSiblings = remember { mutableSetOf<String>() }
         LaunchedEffect(roomSummaries) {
@@ -426,6 +466,12 @@ class RoomListPresenter(
             showSkeleton -> RoomListContentState.Skeleton(count = 16)
             else -> {
                 coldStartWatcher.onRoomListVisible()
+                val rawSummaries = roomSummaries.dataOrNull().orEmpty()
+                val displayedSummaries = if (isUnreadFilterActive) {
+                    rawSummaries.filter { it.hasNewContent }
+                } else {
+                    rawSummaries
+                }
 
                 RoomListContentState.Rooms(
                     securityBannerState = securityBannerState,
@@ -434,7 +480,7 @@ class RoomListPresenter(
                     showUnreadCount = showUnreadCount,
                     fullScreenIntentPermissionsState = fullScreenIntentPermissionsPresenter.present(),
                     batteryOptimizationState = batteryOptimizationPresenter.present(),
-                    summaries = roomSummaries.dataOrNull().orEmpty().toImmutableList(),
+                    summaries = displayedSummaries.toImmutableList(),
                     showAllActivity = showAllActivity,
                     seenRoomInvites = seenRoomInvites.toImmutableSet(),
                 )

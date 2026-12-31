@@ -15,6 +15,8 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
 import io.element.android.libraries.push.api.notifications.NotificationCleaner
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -30,16 +32,27 @@ class DefaultMarkRoomAsRead(
     private val coroutineDispatchers: CoroutineDispatchers,
 ) : MarkRoomAsRead {
     override suspend fun invoke(roomId: RoomId): Result<Unit> = withContext(coroutineDispatchers.io) {
-        notificationCleaner.clearMessagesForRoom(client.sessionId, roomId)
         val room = client.getRoom(roomId) ?: return@withContext Result.failure(IllegalStateException("Room not found"))
-        room.use {
-            it.setUnreadFlag(isUnread = false)
-            val receiptType = if (sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()) {
-                ReceiptType.READ
-            } else {
-                ReceiptType.READ_PRIVATE
+        room.use { joinedRoom ->
+            coroutineScope {
+                val clearNotificationsJob = async { notificationCleaner.clearMessagesForRoom(client.sessionId, roomId) }
+                val unreadFlagJob = async { joinedRoom.setUnreadFlag(isUnread = false) }
+                val markReadJob = async {
+                    val receiptType = if (sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()) {
+                        ReceiptType.READ
+                    } else {
+                        ReceiptType.READ_PRIVATE
+                    }
+                    joinedRoom.markAsRead(receiptType)
+                }
+                clearNotificationsJob.await()
+                val unreadResult = unreadFlagJob.await()
+                val markReadResult = markReadJob.await()
+                markReadResult.fold(
+                    onSuccess = { unreadResult },
+                    onFailure = { Result.failure(it) },
+                )
             }
-            it.markAsRead(receiptType)
         }
     }
 }

@@ -136,6 +136,8 @@ class TimelinePresenter(
     private val beeperBridgeService: BeeperBridgeService,
     private val beeperAiSummaryService: BeeperAiSummaryService,
     private val beeperInstagramReelResolver: BeeperInstagramReelResolver,
+    private val beeperOptimisticReadStore: io.element.android.features.beeperbridge.api.BeeperOptimisticReadStore,
+    private val voiceMessagePrefetcher: io.element.android.libraries.voiceplayer.api.VoiceMessagePrefetcher,
     private val voiceTranscriptionService: VoiceTranscriptionService,
     private val clipboardHelper: ClipboardHelper,
     private val toastHelper: ToastHelper,
@@ -500,19 +502,35 @@ class TimelinePresenter(
                     exitSelectionMode()
                 }
                 TimelineEvent.HideShieldDialog -> messageShieldDialogData.value = null
-                TimelineEvent.MarkAllAsRead -> sessionCoroutineScope.launch {
+                TimelineEvent.MarkAllAsRead -> {
                     suppressJumpToUnread.value = true
-                    val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
-                        Timber.tag(tag).w(it, "Failed to get latest event id to mark as fully read")
-                        null
+                    val latestTimestamp = (timelineItems.firstOrNull { it is TimelineItem.Event } as? TimelineItem.Event)
+                        ?.sentTimeMillis
+                    beeperOptimisticReadStore.markAsRead(
+                        roomId = room.roomId.value,
+                        latestEventTimestampMs = latestTimestamp,
+                    )
+                    sessionCoroutineScope.launch {
+                        kotlinx.coroutines.coroutineScope {
+                            kotlinx.coroutines.launch {
+                                val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
+                                    Timber.tag(tag).w(it, "Failed to get latest event id to mark as fully read")
+                                    null
+                                }
+                                if (latestEventId != null) {
+                                    markAsFullyRead(room.roomId, latestEventId)
+                                }
+                            }
+                            kotlinx.coroutines.launch {
+                                val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
+                                val readReceiptType = if (sendPublicReadReceipts) ReceiptType.READ else ReceiptType.READ_PRIVATE
+                                room.markAsRead(readReceiptType)
+                            }
+                            kotlinx.coroutines.launch {
+                                room.setUnreadFlag(isUnread = false)
+                            }
+                        }
                     }
-                    if (latestEventId != null) {
-                        markAsFullyRead(room.roomId, latestEventId)
-                    }
-                    val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
-                    val readReceiptType = if (sendPublicReadReceipts) ReceiptType.READ else ReceiptType.READ_PRIVATE
-                    room.markAsRead(readReceiptType)
-                    room.setUnreadFlag(isUnread = false)
                 }
                 is TimelineEvent.ShowShieldDialog -> messageShieldDialogData.value = event.messageShieldData
                 is TimelineEvent.ShowSendFailureDialog -> {
@@ -675,6 +693,28 @@ class TimelinePresenter(
         //    load via the existing TimelineEvent.FocusOnEvent path.
         //  - Hidden: feature flag off, no marker, caught-up (marker loaded but no virtual item),
         //    or initial load (no items yet).
+        val optimisticReadOverrides by beeperOptimisticReadStore.overrides.collectAsState()
+        val isOptimisticallyMarkedRead = optimisticReadOverrides[room.roomId.value]?.state ==
+            io.element.android.features.beeperbridge.api.OptimisticReadState.MARKED_READ
+
+        val prefetchedVoiceUrls = remember(room.roomId) { mutableSetOf<String>() }
+        LaunchedEffect(timelineItemsStructureVersion) {
+            val voiceItems = timelineItems
+                .asSequence()
+                .filterIsInstance<TimelineItem.Event>()
+                .mapNotNull { it.content as? io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContent }
+                .filter { it.mediaSource.safeUrl.isNotBlank() && prefetchedVoiceUrls.add(it.mediaSource.safeUrl) }
+                .take(MAX_VOICE_PREFETCH_COUNT)
+                .toList()
+            voiceItems.forEach { voice ->
+                voiceMessagePrefetcher.prefetch(
+                    mediaSource = voice.mediaSource,
+                    mimeType = voice.mimeType,
+                    filename = voice.filename,
+                )
+            }
+        }
+
         val jumpToUnread = remember { mutableStateOf<JumpToUnreadState>(JumpToUnreadState.Hidden) }
         // The SDK is authoritative again once it pushes a new fully-read marker, so drop the
         // post-mark-as-read suppression and let the recompute below pick up the new value.
@@ -693,8 +733,9 @@ class TimelinePresenter(
             roomFullyReadEventId,
             roomInfo.numUnreadMessages,
             suppressJumpToUnread.value,
+            isOptimisticallyMarkedRead,
         ) {
-            if (!displayJumpToUnread || suppressJumpToUnread.value) {
+            if (!displayJumpToUnread || suppressJumpToUnread.value || isOptimisticallyMarkedRead) {
                 jumpToUnread.value = JumpToUnreadState.Hidden
                 return@LaunchedEffect
             }
@@ -787,7 +828,7 @@ class TimelinePresenter(
                 roomInfo.notificationCount == 0L &&
                 !hasUnreadMarker)
 
-        val hasUnreadMessages = isRoomUnread && !suppressJumpToUnread.value
+        val hasUnreadMessages = isRoomUnread && !suppressJumpToUnread.value && !isOptimisticallyMarkedRead
 
         LaunchedEffect(focusRequestState.value) {
             Timber.tag(tag).d("Timeline: $timelineMode | focus state: ${focusRequestState.value}")
@@ -975,3 +1016,5 @@ private fun calculateServerNamesForRoom(room: JoinedRoom): List<String> {
         }
         .take(3)
 }
+
+private const val MAX_VOICE_PREFETCH_COUNT = 5
