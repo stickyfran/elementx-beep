@@ -40,12 +40,20 @@ internal fun PaginateNearLoadingIndicators(
     lazyListState: LazyListState,
     timelineItems: ImmutableList<TimelineItem>,
     onPaginate: (Timeline.PaginationDirection) -> Unit,
+    leadingItemsCount: Int = 0,
 ) {
     val latestTimelineItems by rememberUpdatedState(timelineItems)
+    val latestLeadingItemsCount by rememberUpdatedState(leadingItemsCount)
     val latestOnPaginate by rememberUpdatedState(onPaginate)
     LaunchedEffect(lazyListState) {
         var previousLoadingIndicators = emptySet<TimelineItemLoadingIndicatorModel>()
-        snapshotFlow { latestTimelineItems.loadingIndicatorsNearViewport(lazyListState.layoutInfo, LOADING_INDICATOR_DISTANCE) }
+        snapshotFlow {
+            latestTimelineItems.loadingIndicatorsNearViewport(
+                layoutInfo = lazyListState.layoutInfo,
+                distance = LOADING_INDICATOR_DISTANCE,
+                leadingItemsCount = latestLeadingItemsCount,
+            )
+        }
             .filterNotNull()
             .collect { loadingIndicators ->
                 for ((direction) in loadingIndicators - previousLoadingIndicators) {
@@ -60,17 +68,27 @@ internal fun PaginateNearLoadingIndicators(
 /**
  * Returns the loading indicators at [distance] positions or less from the first or last item in the viewport, or `null` if the layout info doesn't
  * match these items yet.
+ *
+ * [leadingItemsCount] is the number of non-timeline items placed before [this] list in the `LazyColumn` (such as the AI summary card or manual
+ * read button). Their indices are ignored when matching against [this] list.
  */
-internal fun List<TimelineItem>.loadingIndicatorsNearViewport(layoutInfo: LazyListLayoutInfo, distance: Int): Set<TimelineItemLoadingIndicatorModel>? {
+internal fun List<TimelineItem>.loadingIndicatorsNearViewport(
+    layoutInfo: LazyListLayoutInfo,
+    distance: Int,
+    leadingItemsCount: Int = 0,
+): Set<TimelineItemLoadingIndicatorModel>? {
     // Not the items out of the viewport, like the items moving out of it with their placement animation, which report their target position
     val itemsInViewport = layoutInfo.visibleItemsInfo.filter {
-        it.offset < layoutInfo.viewportEndOffset && it.offset + it.size > layoutInfo.viewportStartOffset
+        it.offset < layoutInfo.viewportEndOffset && it.offset + it.size > layoutInfo.viewportStartOffset &&
+            it.index >= leadingItemsCount
     }
     val first = itemsInViewport.minByOrNull { it.index } ?: return null
     val last = itemsInViewport.maxBy { it.index }
+    val firstTimelineIndex = first.index - leadingItemsCount
+    val lastTimelineIndex = last.index - leadingItemsCount
     // The items are updated before the layout info: indexes from a previous layout could match the wrong items
-    if (getOrNull(first.index)?.identifier() != first.key || getOrNull(last.index)?.identifier() != last.key) return null
-    val nearIndexes = (first.index - distance).coerceAtLeast(0)..(last.index + distance).coerceAtMost(lastIndex)
+    if (getOrNull(firstTimelineIndex)?.identifier() != first.key || getOrNull(lastTimelineIndex)?.identifier() != last.key) return null
+    val nearIndexes = (firstTimelineIndex - distance).coerceAtLeast(0)..(lastTimelineIndex + distance).coerceAtMost(lastIndex)
     return nearIndexes.mapNotNullTo(HashSet()) { index ->
         (get(index) as? TimelineItem.Virtual)?.model as? TimelineItemLoadingIndicatorModel
     }

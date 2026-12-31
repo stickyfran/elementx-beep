@@ -62,10 +62,42 @@ class PaginateNearLoadingIndicatorsTest {
         assertThat(items.loadingIndicatorsNearViewport(layoutInfo(items, inViewport = IntRange.EMPTY), distance = 5)).isNull()
     }
 
-    private fun layoutInfo(items: List<TimelineItem>, inViewport: IntRange, outOfViewport: List<Int> = emptyList()): LazyListLayoutInfo {
-        val visibleItems = inViewport.mapIndexed { position, index -> ItemInfo(index, items[index].identifier(), offset = position * ITEM_SIZE) } +
-            outOfViewport.map { index -> ItemInfo(index, items[index].identifier(), offset = inViewport.count() * ITEM_SIZE + ITEM_SIZE) }
-        return FakeLazyListLayoutInfo(visibleItems, viewportEndOffset = inViewport.count() * ITEM_SIZE, totalItemsCount = items.size)
+    @Test
+    fun `loading indicators are detected when leading non-timeline items are present`() {
+        val leadingKeys = listOf("manual_read_bottom_item")
+        val layoutInfoWithLeading = layoutInfo(items, inViewport = 0..5, leadingKeys = leadingKeys)
+        assertThat(items.loadingIndicatorsNearViewport(layoutInfoWithLeading, distance = 5, leadingItemsCount = leadingKeys.size))
+            .containsExactly(forwardModel)
+    }
+
+    @Test
+    fun `loading indicators are detected with both leading non-timeline items`() {
+        val leadingKeys = listOf("ai_summary_card", "manual_read_bottom_item")
+        val layoutInfoWithLeading = layoutInfo(items, inViewport = 17..21, leadingKeys = leadingKeys)
+        assertThat(items.loadingIndicatorsNearViewport(layoutInfoWithLeading, distance = 5, leadingItemsCount = leadingKeys.size))
+            .containsExactly(backwardModel)
+    }
+
+    private fun layoutInfo(
+        items: List<TimelineItem>,
+        inViewport: IntRange,
+        outOfViewport: List<Int> = emptyList(),
+        leadingKeys: List<Any> = emptyList(),
+    ): LazyListLayoutInfo {
+        val leadingItems = leadingKeys.mapIndexed { index, key -> ItemInfo(index, key, offset = index * ITEM_SIZE) }
+        val offsetBase = leadingItems.size * ITEM_SIZE
+        val visibleItems = leadingItems +
+            inViewport.mapIndexed { position, index ->
+                ItemInfo(index + leadingItems.size, items[index].identifier(), offset = offsetBase + position * ITEM_SIZE)
+            } +
+            outOfViewport.map { index ->
+                ItemInfo(index + leadingItems.size, items[index].identifier(), offset = offsetBase + inViewport.count() * ITEM_SIZE + ITEM_SIZE)
+            }
+        return FakeLazyListLayoutInfo(
+            visibleItemsInfo = visibleItems,
+            viewportEndOffset = offsetBase + inViewport.count() * ITEM_SIZE,
+            totalItemsCount = leadingItems.size + items.size,
+        )
     }
 
     private data class ItemInfo(override val index: Int, override val key: Any, override val offset: Int) : LazyListItemInfo {

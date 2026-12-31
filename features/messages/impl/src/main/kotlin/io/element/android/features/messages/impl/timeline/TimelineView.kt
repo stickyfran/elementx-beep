@@ -303,6 +303,12 @@ fun TimelineView(
             LocalAutoTranscribeVoiceNotes provides state.isAutoTranscribeVoiceNotesEnabled,
         ) {
             Box(modifier.appearanceTimelineBackground()) {
+                val shouldShowSummaryCard = when (val aiState = state.aiSummaryState) {
+                    is AiSummaryState.Idle -> false
+                    is AiSummaryState.Success -> !aiState.isDismissedFromTimeline && aiState.summary.isNotBlank()
+                    is AiSummaryState.Loading, is AiSummaryState.Error -> true
+                }
+                val leadingItemsCount = (if (shouldShowSummaryCard) 1 else 0) + (if (state.canShowManualReadBottom) 1 else 0)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -316,11 +322,6 @@ fun TimelineView(
                             PaddingValues(top = 64.dp, bottom = TIMELINE_BOTTOM_PADDING)
                         ).extendedAbove(timelineItemResizes),
                 ) {
-                    val shouldShowSummaryCard = when (val aiState = state.aiSummaryState) {
-                        is AiSummaryState.Idle -> false
-                        is AiSummaryState.Success -> !aiState.isDismissedFromTimeline && aiState.summary.isNotBlank()
-                        is AiSummaryState.Loading, is AiSummaryState.Error -> true
-                    }
                     if (shouldShowSummaryCard) {
                         item(key = "ai_summary_card") {
                             AiSummaryCard(
@@ -419,6 +420,7 @@ fun TimelineView(
             PaginateNearLoadingIndicators(
                 lazyListState = lazyListState,
                 timelineItems = state.timelineItems,
+                leadingItemsCount = leadingItemsCount,
                 onPaginate = { direction -> state.eventSink(TimelineEvent.LoadMore(direction)) },
             )
 
