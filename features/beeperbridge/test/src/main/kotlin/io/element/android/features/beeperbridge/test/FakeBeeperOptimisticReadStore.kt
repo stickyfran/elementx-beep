@@ -44,9 +44,10 @@ class FakeBeeperOptimisticReadStore : BeeperOptimisticReadStore {
         val entry = _overrides.value[roomId] ?: return
         val shouldClear = when (entry.state) {
             OptimisticReadState.MARKED_READ -> {
-                val hasNewerMessage = entry.latestEventTimestampMs != null &&
+                val markedLatestTimestampMs = entry.latestEventTimestampMs
+                val hasNewerMessage = markedLatestTimestampMs != null &&
                     backendLatestEventTimestampMs != null &&
-                    backendLatestEventTimestampMs > entry.latestEventTimestampMs
+                    backendLatestEventTimestampMs > markedLatestTimestampMs
                 !backendHasNewContent || hasNewerMessage
             }
             OptimisticReadState.MARKED_UNREAD -> backendHasNewContent
