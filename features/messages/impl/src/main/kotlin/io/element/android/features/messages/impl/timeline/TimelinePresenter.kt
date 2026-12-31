@@ -512,7 +512,7 @@ class TimelinePresenter(
                     )
                     sessionCoroutineScope.launch {
                         kotlinx.coroutines.coroutineScope {
-                            kotlinx.coroutines.launch {
+                            launch {
                                 val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
                                     Timber.tag(tag).w(it, "Failed to get latest event id to mark as fully read")
                                     null
@@ -521,12 +521,12 @@ class TimelinePresenter(
                                     markAsFullyRead(room.roomId, latestEventId)
                                 }
                             }
-                            kotlinx.coroutines.launch {
+                            launch {
                                 val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
                                 val readReceiptType = if (sendPublicReadReceipts) ReceiptType.READ else ReceiptType.READ_PRIVATE
                                 room.markAsRead(readReceiptType)
                             }
-                            kotlinx.coroutines.launch {
+                            launch {
                                 room.setUnreadFlag(isUnread = false)
                             }
                         }
