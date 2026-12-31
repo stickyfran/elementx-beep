@@ -8,22 +8,32 @@
 
 package io.element.android.libraries.mediaviewer.impl.viewer
 
+import android.net.Uri
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ProduceStateScope
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import io.element.android.features.contentscanner.api.ContentScannerService
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.core.extensions.mapCatchingExceptions
+import io.element.android.libraries.core.extensions.runCatchingExceptions
+import io.element.android.libraries.core.mimetype.MimeTypes
+import io.element.android.libraries.core.mimetype.MimeTypes.ensureDefaultSubtype
+import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeAudio
+import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeVideo
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.matrix.api.media.MediaSource
+import io.element.android.libraries.matrix.api.mxc.isMxcUrl
+import io.element.android.libraries.matrix.api.mxc.removeMxcPrefix
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.ui.media.contentvalidation.ContentValidationState
 import io.element.android.libraries.matrix.ui.media.contentvalidation.DefaultContentValidationState
@@ -48,14 +58,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 
+data class StreamingCredentials(
+    val homeserverUrl: String,
+    val accessToken: String,
+)
+
 class MediaViewerDataSource(
     mode: MediaViewerMode,
     coroutineScope: CoroutineScope,
-    dispatcher: CoroutineDispatcher,
+    private val dispatcher: CoroutineDispatcher,
     private val galleryDataSource: MediaGalleryDataSource,
     private val mediaLoader: MatrixMediaLoader,
     private val localMediaFactory: LocalMediaFactory,
@@ -63,6 +79,7 @@ class MediaViewerDataSource(
     private val pagerKeysHandler: PagerKeysHandler,
     private val contentScannerService: ContentScannerService,
     private val contentValidationCache: EventContentValidationCache,
+    private val streamingCredentialsProvider: (suspend () -> StreamingCredentials?)? = null,
 ) {
     // List of media files that are currently being loaded
     private val mediaFiles: ConcurrentHashMap<MediaSource, MediaFile> = ConcurrentHashMap()
@@ -80,8 +97,23 @@ class MediaViewerDataSource(
     private val mediaValidationState: MutableMap<String, ContentValidationState> =
         mutableMapOf()
 
+    private val streamingCredentials = mutableStateOf<StreamingCredentials?>(null)
+    private val streamingFailedUrls = mutableStateMapOf<String, Boolean>()
+    private val streamingMediaStates: MutableMap<String, State<StreamingMediaSource?>> = mutableMapOf()
+
     fun setup(coroutineScope: CoroutineScope) {
         galleryDataSource.start(coroutineScope)
+        val provider = streamingCredentialsProvider
+        if (provider != null) {
+            coroutineScope.launch {
+                val credentials = withContext(dispatcher) {
+                    runCatchingExceptions { provider() }.getOrNull()
+                }
+                if (credentials != null) {
+                    streamingCredentials.value = credentials
+                }
+            }
+        }
     }
 
     fun dispose() {
@@ -89,6 +121,8 @@ class MediaViewerDataSource(
         mediaFiles.values.forEach { it.close() }
         mediaFiles.clear()
         localMediaStates.clear()
+        streamingMediaStates.clear()
+        streamingFailedUrls.clear()
     }
 
     /**
@@ -167,22 +201,41 @@ class MediaViewerDataSource(
             when (mediaItem) {
                 is MediaItem.DateSeparator -> Unit
                 is MediaItem.Event -> {
-                    val sourceUrl = mediaItem.mediaSource().safeUrl
+                    val mediaSource = mediaItem.mediaSource()
+                    val mediaInfo = mediaItem.mediaInfo()
+                    val sourceUrl = mediaSource.safeUrl
                     val localMedia = localMediaStates.getOrPut(sourceUrl) {
                         mutableStateOf(AsyncData.Uninitialized)
                     }
                     val validationState = mediaValidationState.getOrPut(sourceUrl) {
                         mediaItem.eventId()?.let { contentValidationCache[it] } ?: DefaultContentValidationState()
                     }
+                    val streamingMedia = streamingMediaStates.getOrPut(sourceUrl) {
+                        derivedStateOf {
+                            val mimeType = mediaInfo.mimeType
+                            val canStreamType = mimeType.isMimeTypeVideo() || mimeType.isMimeTypeAudio()
+                            if (!canStreamType || mediaSource.json != null || streamingFailedUrls[sourceUrl] == true) {
+                                null
+                            } else {
+                                val credentials = streamingCredentials.value ?: return@derivedStateOf null
+                                buildStreamingMediaSource(
+                                    credentials = credentials,
+                                    mediaSource = mediaSource,
+                                    mimeType = mimeType,
+                                )
+                            }
+                        }
+                    }
                     add(
                         MediaViewerPageData.MediaViewerData(
                             eventId = mediaItem.eventId(),
-                            mediaInfo = mediaItem.mediaInfo(),
-                            mediaSource = mediaItem.mediaSource(),
+                            mediaInfo = mediaInfo,
+                            mediaSource = mediaSource,
                             thumbnailSource = mediaItem.thumbnailSource(),
                             downloadedMedia = localMedia,
                             pagerKey = pagerKeysHandler.getKey(mediaItem),
                             validationState = validationState,
+                            streamingMedia = streamingMedia,
                         )
                     )
                 }
@@ -196,6 +249,36 @@ class MediaViewerDataSource(
             }
         }
     }.toImmutableList()
+
+    private fun buildStreamingMediaSource(
+        credentials: StreamingCredentials,
+        mediaSource: MediaSource,
+        mimeType: String,
+    ): StreamingMediaSource? {
+        if (!mediaSource.safeUrl.isMxcUrl()) return null
+        val withoutScheme = mediaSource.safeUrl.removeMxcPrefix()
+        val slashIndex = withoutScheme.indexOf('/')
+        if (slashIndex <= 0 || slashIndex >= withoutScheme.lastIndex) return null
+        val serverName = withoutScheme.substring(0, slashIndex)
+        val mediaId = withoutScheme.substring(slashIndex + 1).substringBefore('?')
+        if (serverName.isBlank() || mediaId.isBlank()) return null
+        val baseUrl = credentials.homeserverUrl.trimEnd('/')
+        val url = "$baseUrl/_matrix/client/v1/media/download/${Uri.encode(serverName)}/${Uri.encode(mediaId)}"
+        return StreamingMediaSource(
+            url = url,
+            accessToken = credentials.accessToken.takeIf { it.isNotBlank() },
+            cacheKey = mediaSource.safeUrl,
+            mimeType = mimeType.takeIf { it.isNotBlank() && it != MimeTypes.OctetStream }?.ensureDefaultSubtype(),
+        )
+    }
+
+    suspend fun fallbackToDownload(data: MediaViewerPageData.MediaViewerData) {
+        val sourceUrl = data.mediaSource.safeUrl
+        if (streamingFailedUrls[sourceUrl] == true) return
+        Timber.w("Streaming failed for ${data.eventId}, falling back to full download")
+        streamingFailedUrls[sourceUrl] = true
+        loadMedia(data)
+    }
 
     fun clearLoadingError(data: MediaViewerPageData.MediaViewerData) {
         localMediaStates[data.mediaSource.safeUrl]?.value = AsyncData.Uninitialized

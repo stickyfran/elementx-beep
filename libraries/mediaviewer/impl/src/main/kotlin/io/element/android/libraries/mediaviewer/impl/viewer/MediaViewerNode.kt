@@ -41,6 +41,7 @@ import io.element.android.libraries.mediaviewer.api.local.LocalMediaFactory
 import io.element.android.libraries.mediaviewer.impl.datasource.FocusedTimelineMediaGalleryDataSourceFactory
 import io.element.android.libraries.mediaviewer.impl.datasource.TimelineMediaGalleryDataSource
 import io.element.android.libraries.mediaviewer.impl.model.hasEvent
+import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 
 @ContributesNode(RoomScope::class)
@@ -59,6 +60,7 @@ class MediaViewerNode(
     private val textFileViewer: TextFileViewer,
     private val audioFocus: AudioFocus,
     private val sessionId: SessionId,
+    private val sessionStore: SessionStore,
     private val enterpriseService: EnterpriseService,
     contentScannerService: ContentScannerService,
     private val contentValidationCache: EventContentValidationCache,
@@ -150,6 +152,14 @@ class MediaViewerNode(
             pagerKeysHandler = pagerKeysHandler,
             contentScannerService = contentScannerService,
             contentValidationCache = contentValidationCache,
+            streamingCredentialsProvider = {
+                sessionStore.getSession(sessionId.value)?.let { session ->
+                    StreamingCredentials(
+                        homeserverUrl = session.homeserverUrl,
+                        accessToken = session.accessToken,
+                    )
+                }
+            },
         )
     )
 

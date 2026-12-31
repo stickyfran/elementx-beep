@@ -16,10 +16,14 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
 @OptIn(UnstableApi::class)
 @Composable
-fun rememberExoPlayer(forAudioOnly: Boolean): ExoPlayer {
+fun rememberExoPlayer(
+    forAudioOnly: Boolean,
+    authTokenProvider: () -> String? = { null },
+): ExoPlayer {
     return if (LocalInspectionMode.current) {
         remember {
             ExoPlayerForPreview()
@@ -27,13 +31,26 @@ fun rememberExoPlayer(forAudioOnly: Boolean): ExoPlayer {
     } else {
         val context = LocalContext.current
         remember {
+            val mediaSourceFactory = DefaultMediaSourceFactory(
+                MediaViewerStreamCache.buildDataSourceFactory(
+                    context = context,
+                    authTokenProvider = authTokenProvider,
+                )
+            )
+            val loadControl = MediaViewerStreamCache.buildFastLoadControl()
             if (forAudioOnly) {
                 // Required for media3-exoplayer-midi to decode MIDI samples produced by DefaultExtractorsFactory.
                 val renderersFactory = DefaultRenderersFactory(context)
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                ExoPlayer.Builder(context, renderersFactory).build()
+                ExoPlayer.Builder(context, renderersFactory)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .setLoadControl(loadControl)
+                    .build()
             } else {
-                ExoPlayer.Builder(context).build()
+                ExoPlayer.Builder(context)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .setLoadControl(loadControl)
+                    .build()
             }
         }
     }

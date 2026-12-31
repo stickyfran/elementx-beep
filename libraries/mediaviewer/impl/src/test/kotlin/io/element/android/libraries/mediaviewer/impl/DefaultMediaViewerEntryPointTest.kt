@@ -28,6 +28,7 @@ import io.element.android.libraries.mediaviewer.impl.viewer.PagerKeysHandler
 import io.element.android.libraries.mediaviewer.impl.viewer.createMediaViewerEntryPointParams
 import io.element.android.libraries.mediaviewer.impl.viewer.createMediaViewerPresenter
 import io.element.android.libraries.mediaviewer.test.FakeLocalMediaFactory
+import io.element.android.libraries.sessionstorage.test.InMemorySessionStore
 import io.element.android.services.toolbox.test.systemclock.FakeSystemClock
 import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.node.TestParentNode
@@ -72,6 +73,7 @@ class DefaultMediaViewerEntryPointTest {
                 textFileViewer = { _, _ -> lambdaError() },
                 audioFocus = FakeAudioFocus(),
                 sessionId = A_SESSION_ID,
+                sessionStore = InMemorySessionStore(),
                 enterpriseService = FakeEnterpriseService(),
                 contentValidationCache = NoopEventContentValidationCache(),
                 contentScannerService = ContentScannerService { _, _ -> },
@@ -121,6 +123,7 @@ class DefaultMediaViewerEntryPointTest {
                 textFileViewer = { _, _ -> lambdaError() },
                 audioFocus = FakeAudioFocus(),
                 sessionId = A_SESSION_ID,
+                sessionStore = InMemorySessionStore(),
                 enterpriseService = FakeEnterpriseService(),
                 contentValidationCache = NoopEventContentValidationCache(),
                 contentScannerService = ContentScannerService { _, _ -> },

@@ -10,6 +10,7 @@ package io.element.android.libraries.mediaviewer.impl.viewer
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
@@ -33,6 +34,14 @@ data class MediaViewerState(
     /** The current user ID, used to display UI sent by/owned by the current user differently in the formatted captions. */
     val currentUserId: UserId?,
     val eventSink: (MediaViewerEvent) -> Unit,
+)
+
+@Immutable
+data class StreamingMediaSource(
+    val url: String,
+    val accessToken: String?,
+    val cacheKey: String,
+    val mimeType: String?,
 )
 
 @Immutable
@@ -62,5 +71,6 @@ sealed interface MediaViewerPageData {
         val downloadedMedia: State<AsyncData<LocalMedia>>,
         val validationState: ContentValidationState,
         override val pagerKey: Long,
+        val streamingMedia: State<StreamingMediaSource?> = mutableStateOf(null),
     ) : MediaViewerPageData
 }

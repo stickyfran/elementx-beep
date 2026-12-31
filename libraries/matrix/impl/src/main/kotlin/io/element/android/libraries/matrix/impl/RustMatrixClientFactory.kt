@@ -112,10 +112,8 @@ class RustMatrixClientFactory(
 
         client.setMediaRetentionPolicy(
             MediaRetentionPolicy(
-                // Make this 500MB instead of 400MB
-                maxCacheSize = 500.megaBytes.into(ByteUnit.BYTES).toULong(),
-                // This is the default value, but let's make it explicit
-                maxFileSize = 20.megaBytes.into(ByteUnit.BYTES).toULong(),
+                maxCacheSize = 1024.megaBytes.into(ByteUnit.BYTES).toULong(),
+                maxFileSize = 100.megaBytes.into(ByteUnit.BYTES).toULong(),
                 // Use 30 days instead of 60
                 lastAccessExpiry = 30.days.toJavaDuration(),
                 // This is the default value, but let's make it explicit

@@ -124,7 +124,7 @@ class DefaultVoiceMessagePlayer(
     voiceMessageMediaRepoFactory: VoiceMessageMediaRepo.Factory,
     private val eventId: EventId?,
     mediaSource: MediaSource,
-    mimeType: String?,
+    private val mimeType: String?,
     filename: String?,
 ) : VoiceMessagePlayer {
     @ContributesBinding(RoomScope::class) // Scoped types can't use @Inject.
@@ -200,7 +200,7 @@ class DefaultVoiceMessagePlayer(
                 uri = mediaFile.path,
                 mediaId = eventId.value,
                 // Files in the voice cache have no extension so we need to set the mime type manually.
-                mimeType = MimeTypes.Ogg,
+                mimeType = mimeType?.takeIf { it.isNotBlank() && it != MimeTypes.OctetStream } ?: MimeTypes.Ogg,
                 startPositionMs = if (state.isEnded) 0L else state.currentPosition,
             )
         }

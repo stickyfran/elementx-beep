@@ -148,6 +148,11 @@ class MediaViewerPresenter(
                 is MediaViewerEvent.LoadMedia -> {
                     coroutineScope.downloadMedia(data = event.data)
                 }
+                is MediaViewerEvent.FallbackToDownload -> {
+                    coroutineScope.launch {
+                        dataSource.fallbackToDownload(event.data)
+                    }
+                }
                 is MediaViewerEvent.CancelLoadingMedia -> {
                     dataSource.cancelLoadingMedia(event.data)
                 }
@@ -156,15 +161,15 @@ class MediaViewerPresenter(
                 }
                 is MediaViewerEvent.SaveOnDisk -> {
                     mediaBottomSheetState = MediaBottomSheetState.Hidden
-                    coroutineScope.saveOnDisk(event.data.downloadedMedia.value)
+                    coroutineScope.saveOnDisk(event.data)
                 }
                 is MediaViewerEvent.Share -> {
                     mediaBottomSheetState = MediaBottomSheetState.Hidden
-                    coroutineScope.share(event.data.downloadedMedia.value)
+                    coroutineScope.share(event.data)
                 }
                 is MediaViewerEvent.OpenWith -> {
                     mediaBottomSheetState = MediaBottomSheetState.Hidden
-                    coroutineScope.open(event.data.downloadedMedia.value)
+                    coroutineScope.open(event.data)
                 }
                 is MediaViewerEvent.Delete -> {
                     mediaBottomSheetState = MediaBottomSheetState.Hidden
@@ -306,7 +311,15 @@ class MediaViewerPresenter(
         dataSource.loadMedia(data)
     }
 
-    private fun CoroutineScope.saveOnDisk(localMedia: AsyncData<LocalMedia>) = launch {
+    private suspend fun resolveLocalMedia(data: MediaViewerPageData.MediaViewerData): AsyncData<LocalMedia> {
+        val current = data.downloadedMedia.value
+        if (current is AsyncData.Success) return current
+        dataSource.loadMedia(data)
+        return data.downloadedMedia.value
+    }
+
+    private fun CoroutineScope.saveOnDisk(data: MediaViewerPageData.MediaViewerData) = launch {
+        val localMedia = resolveLocalMedia(data)
         if (localMedia is AsyncData.Success) {
             localMediaActions.saveOnDisk(localMedia.data)
                 .onSuccess {
@@ -317,6 +330,8 @@ class MediaViewerPresenter(
                     val snackbarMessage = SnackbarMessage(mediaActionsError(it))
                     snackbarDispatcher.post(snackbarMessage)
                 }
+        } else if (localMedia is AsyncData.Failure) {
+            snackbarDispatcher.post(SnackbarMessage(mediaActionsError(localMedia.error)))
         }
     }
 
@@ -331,23 +346,29 @@ class MediaViewerPresenter(
             }
     }
 
-    private fun CoroutineScope.share(localMedia: AsyncData<LocalMedia>) = launch {
+    private fun CoroutineScope.share(data: MediaViewerPageData.MediaViewerData) = launch {
+        val localMedia = resolveLocalMedia(data)
         if (localMedia is AsyncData.Success) {
             localMediaActions.share(localMedia.data)
                 .onFailure {
                     val snackbarMessage = SnackbarMessage(mediaActionsError(it))
                     snackbarDispatcher.post(snackbarMessage)
                 }
+        } else if (localMedia is AsyncData.Failure) {
+            snackbarDispatcher.post(SnackbarMessage(mediaActionsError(localMedia.error)))
         }
     }
 
-    private fun CoroutineScope.open(localMedia: AsyncData<LocalMedia>) = launch {
+    private fun CoroutineScope.open(data: MediaViewerPageData.MediaViewerData) = launch {
+        val localMedia = resolveLocalMedia(data)
         if (localMedia is AsyncData.Success) {
             localMediaActions.open(localMedia.data)
                 .onFailure {
                     val snackbarMessage = SnackbarMessage(mediaActionsError(it))
                     snackbarDispatcher.post(snackbarMessage)
                 }
+        } else if (localMedia is AsyncData.Failure) {
+            snackbarDispatcher.post(SnackbarMessage(mediaActionsError(localMedia.error)))
         }
     }
 

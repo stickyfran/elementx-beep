@@ -12,6 +12,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,14 +54,25 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.beeperbridge.api.InstagramReelMedia
 import io.element.android.features.beeperbridge.api.LocalBeeperInstagramReelResolver
+import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
+import java.io.File
 
 private val INSTAGRAM_REEL_URL_REGEX = Regex(
     """https?://(?:www\.)?instagram\.com/(?:reel|reels)/[A-Za-z0-9_-]+[^\s)\]"'<>]*""",
@@ -70,6 +82,55 @@ private val INSTAGRAM_REEL_URL_REGEX = Regex(
 fun extractInstagramReelUrl(text: String?): String? {
     if (text.isNullOrBlank()) return null
     return INSTAGRAM_REEL_URL_REGEX.find(text)?.value
+}
+
+@OptIn(UnstableApi::class)
+private object InstagramReelStreamCache {
+    private const val CACHE_DIR_NAME = "media3_reels_cache"
+    private const val MAX_CACHE_BYTES = 150L * 1024L * 1024L
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 20_000
+    private const val MIN_BUFFER_MS = 10_000
+    private const val MAX_BUFFER_MS = 30_000
+    private const val BUFFER_FOR_PLAYBACK_MS = 500
+    private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_000
+
+    @Volatile
+    private var cacheInstance: SimpleCache? = null
+
+    fun getCache(context: Context): SimpleCache {
+        return cacheInstance ?: synchronized(this) {
+            cacheInstance ?: SimpleCache(
+                File(context.applicationContext.cacheDir, CACHE_DIR_NAME),
+                LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES),
+                StandaloneDatabaseProvider(context.applicationContext),
+            ).also { cacheInstance = it }
+        }
+    }
+
+    fun buildMediaSourceFactory(context: Context): DefaultMediaSourceFactory {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
+            .setReadTimeoutMs(READ_TIMEOUT_MS)
+        val cacheFactory = CacheDataSource.Factory()
+            .setCache(getCache(context))
+            .setUpstreamDataSourceFactory(httpFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        return DefaultMediaSourceFactory(cacheFactory)
+    }
+
+    fun buildFastLoadControl(): DefaultLoadControl {
+        return DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                MIN_BUFFER_MS,
+                MAX_BUFFER_MS,
+                BUFFER_FOR_PLAYBACK_MS,
+                BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+    }
 }
 
 @Composable
@@ -105,6 +166,17 @@ fun InstagramReelCard(
     }
 
     val currentMedia = media
+    val cacheKey = currentMedia?.shortcode?.takeIf { it.isNotBlank() }?.let { "ig_reel:$it" }
+        ?: reelUrl.substringBefore("?").trimEnd('/')
+    val sharedExoPlayer = if (isPlaying && currentMedia != null) {
+        rememberReelExoPlayer(
+            videoUrl = currentMedia.videoUrl,
+            cacheKey = cacheKey,
+        )
+    } else {
+        null
+    }
+
     Box(
         modifier = modifier
             .width(240.dp)
@@ -112,9 +184,9 @@ fun InstagramReelCard(
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF121212)),
     ) {
-        if (isPlaying && currentMedia != null && !isFullscreen) {
-            InlineReelExoPlayer(
-                videoUrl = currentMedia.videoUrl,
+        if (sharedExoPlayer != null && !isFullscreen) {
+            ReelPlayerSurface(
+                exoPlayer = sharedExoPlayer,
                 modifier = Modifier.fillMaxSize(),
             )
             IconButton(
@@ -293,7 +365,7 @@ fun InstagramReelCard(
         }
     }
 
-    if (isFullscreen && currentMedia != null) {
+    if (isFullscreen && sharedExoPlayer != null) {
         Dialog(
             onDismissRequest = { isFullscreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -303,8 +375,8 @@ fun InstagramReelCard(
                     .fillMaxSize()
                     .background(Color.Black),
             ) {
-                InlineReelExoPlayer(
-                    videoUrl = currentMedia.videoUrl,
+                ReelPlayerSurface(
+                    exoPlayer = sharedExoPlayer,
                     modifier = Modifier.fillMaxSize(),
                 )
                 IconButton(
@@ -328,19 +400,28 @@ fun InstagramReelCard(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
-private fun InlineReelExoPlayer(
+private fun rememberReelExoPlayer(
     videoUrl: String,
-    modifier: Modifier = Modifier,
-) {
+    cacheKey: String,
+): ExoPlayer {
     val context = LocalContext.current
-    val exoPlayer = remember(videoUrl) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(videoUrl))
-            repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = true
-            prepare()
-        }
+    val exoPlayer = remember(videoUrl, cacheKey) {
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(InstagramReelStreamCache.buildMediaSourceFactory(context))
+            .setLoadControl(InstagramReelStreamCache.buildFastLoadControl())
+            .build()
+            .apply {
+                val mediaItem = MediaItem.Builder()
+                    .setUri(videoUrl)
+                    .setCustomCacheKey(cacheKey)
+                    .build()
+                setMediaItem(mediaItem)
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = true
+                prepare()
+            }
     }
 
     DisposableEffect(exoPlayer) {
@@ -349,24 +430,68 @@ private fun InlineReelExoPlayer(
         }
     }
 
-    AndroidView(
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                player = exoPlayer
-                useController = true
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
+    OnLifecycleEvent { _, event ->
+        if (event == Lifecycle.Event.ON_PAUSE && exoPlayer.isPlaying) {
+            exoPlayer.pause()
+        }
+    }
+
+    return exoPlayer
+}
+
+@Composable
+private fun ReelPlayerSurface(
+    exoPlayer: ExoPlayer,
+    modifier: Modifier = Modifier,
+) {
+    var isBuffering by remember(exoPlayer) {
+        mutableStateOf(exoPlayer.playbackState == Player.STATE_BUFFERING)
+    }
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
             }
-        },
-        update = { view ->
-            if (view.player !== exoPlayer) {
-                view.player = exoPlayer
-            }
-        },
-        modifier = modifier,
-    )
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+        }
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = exoPlayer
+                    useController = true
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                }
+            },
+            update = { view ->
+                if (view.player !== exoPlayer) {
+                    view.player = exoPlayer
+                }
+            },
+            onRelease = { view ->
+                view.player = null
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (isBuffering) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(36.dp),
+            )
+        }
+    }
 }
 
 private fun openInInstagram(context: Context, url: String) {

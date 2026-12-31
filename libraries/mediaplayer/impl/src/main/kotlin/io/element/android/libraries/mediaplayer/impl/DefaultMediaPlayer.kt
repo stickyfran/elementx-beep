@@ -119,8 +119,8 @@ class DefaultMediaPlayer(
             startPositionMs,
         )
         player.prepare()
-        // Will throw TimeoutCancellationException if the player is not ready after 1 second.
-        return state.timeout(1.seconds).first { it.isReady && it.mediaId == mediaId }
+        // Will throw TimeoutCancellationException if the player is not ready after 5 seconds.
+        return state.timeout(5.seconds).first { it.isReady && it.mediaId == mediaId }
     }
 
     override fun play() {

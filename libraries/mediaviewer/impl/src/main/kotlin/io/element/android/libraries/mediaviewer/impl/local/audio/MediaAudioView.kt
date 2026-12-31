@@ -12,6 +12,7 @@ import android.annotation.SuppressLint
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,9 +49,11 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -75,8 +79,10 @@ import io.element.android.libraries.mediaviewer.impl.local.player.rememberExoPla
 import io.element.android.libraries.mediaviewer.impl.local.player.seekToEnsurePlaying
 import io.element.android.libraries.mediaviewer.impl.local.player.togglePlay
 import io.element.android.libraries.mediaviewer.impl.local.rememberLocalMediaViewState
+import io.element.android.libraries.mediaviewer.impl.viewer.StreamingMediaSource
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
+import timber.log.Timber
 
 @SuppressLint("UnsafeOptInUsageError")
 @Composable
@@ -88,8 +94,15 @@ fun MediaAudioView(
     audioFocus: AudioFocus?,
     modifier: Modifier = Modifier,
     isDisplayed: Boolean = true,
+    streamingMedia: StreamingMediaSource? = null,
+    onStreamingError: (() -> Unit)? = null,
+    onStreamingBufferingChanged: ((Boolean) -> Unit)? = null,
 ) {
-    val exoPlayer = rememberExoPlayer(forAudioOnly = true)
+    val currentStreamingMedia by rememberUpdatedState(streamingMedia)
+    val exoPlayer = rememberExoPlayer(
+        forAudioOnly = true,
+        authTokenProvider = { currentStreamingMedia?.accessToken },
+    )
     ExoPlayerMediaAudioView(
         isDisplayed = isDisplayed,
         localMediaViewState = localMediaViewState,
@@ -98,11 +111,15 @@ fun MediaAudioView(
         localMedia = localMedia,
         info = info,
         audioFocus = audioFocus,
+        streamingMedia = streamingMedia,
+        onStreamingError = onStreamingError,
+        onStreamingBufferingChanged = onStreamingBufferingChanged,
         modifier = modifier,
     )
 }
 
 @SuppressLint("UnsafeOptInUsageError")
+@OptIn(UnstableApi::class)
 @Composable
 private fun ExoPlayerMediaAudioView(
     isDisplayed: Boolean,
@@ -112,8 +129,16 @@ private fun ExoPlayerMediaAudioView(
     localMedia: LocalMedia?,
     info: MediaInfo?,
     audioFocus: AudioFocus?,
+    streamingMedia: StreamingMediaSource?,
+    onStreamingError: (() -> Unit)?,
+    onStreamingBufferingChanged: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val currentStreamingMedia by rememberUpdatedState(streamingMedia)
+    val currentOnStreamingError by rememberUpdatedState(onStreamingError)
+    val currentOnStreamingBufferingChanged by rememberUpdatedState(onStreamingBufferingChanged)
+    var didFallbackUrl by remember { mutableStateOf<String?>(null) }
+
     var mediaPlayerControllerState: MediaPlayerControllerState by remember {
         mutableStateOf(
             MediaPlayerControllerState(
@@ -164,6 +189,17 @@ private fun ExoPlayerMediaAudioView(
                 )
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val isReady = playbackState == Player.STATE_READY
+                mediaPlayerControllerState = mediaPlayerControllerState.copy(
+                    isReady = isReady,
+                )
+                if (isReady) {
+                    localMediaViewState.isReady = true
+                }
+                currentOnStreamingBufferingChanged?.invoke(playbackState == Player.STATE_BUFFERING)
+            }
+
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 if (reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) {
                     exoPlayer.duration.takeIf { it >= 0 }
@@ -177,6 +213,17 @@ private fun ExoPlayerMediaAudioView(
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 metadata = mediaMetadata
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                super.onPlayerError(error)
+                Timber.w(error, "Audio player error")
+                val activeStreaming = currentStreamingMedia
+                if (activeStreaming != null && didFallbackUrl != activeStreaming.url) {
+                    didFallbackUrl = activeStreaming.url
+                    currentOnStreamingBufferingChanged?.invoke(false)
+                    currentOnStreamingError?.invoke()
+                }
             }
         }
     }
@@ -213,15 +260,24 @@ private fun ExoPlayerMediaAudioView(
             exoPlayer.pause()
         }
     }
-    if (localMedia?.uri != null) {
-        LaunchedEffect(localMedia.uri) {
-            val mediaItem = MediaItem.fromUri(localMedia.uri)
+    val activeUri = streamingMedia?.url ?: localMedia?.uri?.toString()
+    val activeCacheKey = streamingMedia?.cacheKey
+    val activeMimeType = streamingMedia?.mimeType
+    val activePlaybackKey = Triple(activeUri, activeCacheKey, activeMimeType)
+    LaunchedEffect(activePlaybackKey) {
+        if (activeUri != null) {
+            val mediaItem = MediaItem.Builder()
+                .setUri(activeUri)
+                .apply {
+                    if (activeCacheKey != null) setCustomCacheKey(activeCacheKey)
+                    if (activeMimeType != null) setMimeType(activeMimeType)
+                }
+                .build()
             exoPlayer.setMediaItem(mediaItem)
             exoPlayer.prepare()
-        }
-    } else {
-        LaunchedEffect(Unit) {
-            exoPlayer.setMediaItems(emptyList())
+        } else {
+            exoPlayer.clearMediaItems()
+            currentOnStreamingBufferingChanged?.invoke(false)
         }
     }
     val context = LocalContext.current

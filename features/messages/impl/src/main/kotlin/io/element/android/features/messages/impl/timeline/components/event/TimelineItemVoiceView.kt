@@ -281,7 +281,7 @@ private fun ControlIcon(
  * Progress button is shown when the voice message is being downloaded.
  *
  * The progress indicator is optimistic and displays a pause button (which
- * indicates the audio is playing) for 2 seconds before revealing the
+ * indicates the audio is playing) for 250 ms before revealing the
  * actual progress indicator.
  */
 @Composable
@@ -290,7 +290,7 @@ private fun ProgressButton(
 ) {
     var canDisplay by remember { mutableStateOf(displayImmediately) }
     LaunchedEffect(Unit) {
-        delay(2000L)
+        delay(250L)
         canDisplay = true
     }
     CustomIconButton(

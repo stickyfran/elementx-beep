@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import io.element.android.libraries.mediaviewer.impl.local.player.rememberExoPla
 import io.element.android.libraries.mediaviewer.impl.local.player.seekToEnsurePlaying
 import io.element.android.libraries.mediaviewer.impl.local.player.togglePlay
 import io.element.android.libraries.mediaviewer.impl.local.rememberLocalMediaViewState
+import io.element.android.libraries.mediaviewer.impl.viewer.StreamingMediaSource
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.libraries.ui.utils.a11y.isTalkbackActive
 import kotlinx.coroutines.delay
@@ -79,8 +81,15 @@ fun MediaVideoView(
     audioFocus: AudioFocus?,
     forPreview: Boolean,
     modifier: Modifier = Modifier,
+    streamingMedia: StreamingMediaSource? = null,
+    onStreamingError: (() -> Unit)? = null,
+    onStreamingBufferingChanged: ((Boolean) -> Unit)? = null,
 ) {
-    val exoPlayer = rememberExoPlayer(forAudioOnly = false)
+    val currentStreamingMedia by rememberUpdatedState(streamingMedia)
+    val exoPlayer = rememberExoPlayer(
+        forAudioOnly = false,
+        authTokenProvider = { currentStreamingMedia?.accessToken },
+    )
     ExoPlayerMediaVideoView(
         isDisplayed = isDisplayed,
         localMediaViewState = localMediaViewState,
@@ -90,11 +99,15 @@ fun MediaVideoView(
         autoplay = autoplay,
         audioFocus = audioFocus,
         forPreview = forPreview,
+        streamingMedia = streamingMedia,
+        onStreamingError = onStreamingError,
+        onStreamingBufferingChanged = onStreamingBufferingChanged,
         modifier = modifier,
     )
 }
 
 @SuppressLint("UnsafeOptInUsageError")
+@OptIn(UnstableApi::class)
 @Composable
 private fun ExoPlayerMediaVideoView(
     isDisplayed: Boolean,
@@ -105,8 +118,16 @@ private fun ExoPlayerMediaVideoView(
     autoplay: Boolean,
     audioFocus: AudioFocus?,
     forPreview: Boolean,
+    streamingMedia: StreamingMediaSource?,
+    onStreamingError: (() -> Unit)?,
+    onStreamingBufferingChanged: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val currentStreamingMedia by rememberUpdatedState(streamingMedia)
+    val currentOnStreamingError by rememberUpdatedState(onStreamingError)
+    val currentOnStreamingBufferingChanged by rememberUpdatedState(onStreamingBufferingChanged)
+    var didFallbackUrl by remember { mutableStateOf<String?>(null) }
+
     var mediaPlayerControllerState: MediaPlayerControllerState by remember {
         mutableStateOf(
             MediaPlayerControllerState(
@@ -166,12 +187,18 @@ private fun ExoPlayerMediaVideoView(
                 mediaPlayerControllerState = mediaPlayerControllerState.copy(
                     isReady = playbackState == STATE_READY,
                 )
+                currentOnStreamingBufferingChanged?.invoke(playbackState == Player.STATE_BUFFERING)
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 super.onPlayerError(error)
                 Timber.w(error, "Player error")
-                if (error is ExoPlaybackException && error.cause is ParserException) {
+                val activeStreaming = currentStreamingMedia
+                if (activeStreaming != null && didFallbackUrl != activeStreaming.url) {
+                    didFallbackUrl = activeStreaming.url
+                    currentOnStreamingBufferingChanged?.invoke(false)
+                    currentOnStreamingError?.invoke()
+                } else if (error is ExoPlaybackException && error.cause is ParserException) {
                     // The cause can be:
                     // androidx.media3.common.ParserException: Invalid NAL length {contentIsMalformed=true, dataType=1}
                     // This has been observed when the user wants to play a second time a recorded video.
@@ -202,13 +229,25 @@ private fun ExoPlayerMediaVideoView(
         }
     }
 
-    if (localMedia?.uri != null) {
-        LaunchedEffect(localMedia.uri) {
-            val mediaItem = MediaItem.fromUri(localMedia.uri)
+    val activeUri = streamingMedia?.url ?: localMedia?.uri?.toString()
+    val activeCacheKey = streamingMedia?.cacheKey
+    val activeMimeType = streamingMedia?.mimeType
+    val activePlaybackKey = Triple(activeUri, activeCacheKey, activeMimeType)
+    LaunchedEffect(activePlaybackKey) {
+        if (activeUri != null) {
+            val mediaItem = MediaItem.Builder()
+                .setUri(activeUri)
+                .apply {
+                    if (activeCacheKey != null) setCustomCacheKey(activeCacheKey)
+                    if (activeMimeType != null) setMimeType(activeMimeType)
+                }
+                .build()
             exoPlayer.setMediaItem(mediaItem)
+            exoPlayer.prepare()
+        } else {
+            exoPlayer.clearMediaItems()
+            currentOnStreamingBufferingChanged?.invoke(false)
         }
-    } else {
-        exoPlayer.setMediaItems(emptyList())
     }
     KeepScreenOn(mediaPlayerControllerState.isPlaying)
     Box(
@@ -255,7 +294,7 @@ private fun ExoPlayerMediaVideoView(
                 },
             )
         }
-        if (localMedia != null) {
+        if (localMedia != null || streamingMedia != null) {
             MediaPlayerControllerView(
                 state = mediaPlayerControllerState,
                 onTogglePlay = {
@@ -326,7 +365,6 @@ private fun ExoPlayerLifecycleHelper(
     DisposableEffect(Unit) {
         Timber.d("ExoPlayerMediaVideoView DisposableEffect: initializing exoPlayer")
         exoPlayer.addListener(playerListener)
-        exoPlayer.prepare()
 
         onDispose {
             Timber.d("Disposing exoplayer")

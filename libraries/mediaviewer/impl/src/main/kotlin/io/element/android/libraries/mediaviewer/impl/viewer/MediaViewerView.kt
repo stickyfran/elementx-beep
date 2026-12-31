@@ -234,6 +234,13 @@ fun MediaViewerView(
                     // The overall state would be invalid, so the whole gallery event and all its medias would be considered invalid.
                     val mediaValidationState by dataForPage.validationState.collectMediaState(dataForPage.mediaSource.safeUrl)
                     val thumbnailValidationState by dataForPage.validationState.collectMediaState(dataForPage.thumbnailSource?.safeUrl)
+                    val streamingMedia by dataForPage.streamingMedia
+                    val isStreaming = streamingMedia != null
+                    LaunchedEffect(isStreaming) {
+                        if (isStreaming) {
+                            state.eventSink(MediaViewerEvent.CancelLoadingMedia(dataForPage))
+                        }
+                    }
 
                     // Check if the media to display is valid or dangerous
                     LaunchedEffect(Unit) {
@@ -243,11 +250,13 @@ fun MediaViewerView(
                     }
 
                     var bottomPaddingInPixels by remember { mutableIntStateOf(defaultBottomPaddingInPixels) }
-                    val loadMediaOnVisibilityChangedModifier = remember(mediaValidationState) {
-                        if (mediaValidationState.isValid() && thumbnailValidationState.isValid()) {
-                            Modifier.onVisibilityChanged(minDurationMs = 200L) { isVisible ->
+                    val loadMediaOnVisibilityChangedModifier = remember(mediaValidationState, thumbnailValidationState, isStreaming) {
+                        if (mediaValidationState.isValid() && thumbnailValidationState.isValid() && !isStreaming) {
+                            Modifier.onVisibilityChanged(minDurationMs = 50L) { isVisible ->
                                 if (isVisible) {
-                                    state.eventSink(MediaViewerEvent.LoadMedia(dataForPage))
+                                    if (dataForPage.streamingMedia.value == null) {
+                                        state.eventSink(MediaViewerEvent.LoadMedia(dataForPage))
+                                    }
                                 } else {
                                     state.eventSink(MediaViewerEvent.CancelLoadingMedia(dataForPage))
                                 }
@@ -275,6 +284,9 @@ fun MediaViewerView(
                             onDismiss = onBackClick,
                             onRetry = {
                                 state.eventSink(MediaViewerEvent.LoadMedia(dataForPage))
+                            },
+                            onStreamingError = {
+                                state.eventSink(MediaViewerEvent.FallbackToDownload(dataForPage))
                             },
                             onOpenWith = {
                                 state.eventSink(MediaViewerEvent.OpenWith(dataForPage))
@@ -378,6 +390,7 @@ private fun MediaViewerPage(
     isUserSelected: Boolean,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
+    onStreamingError: () -> Unit,
     onOpenWith: () -> Unit,
     onDismissError: () -> Unit,
     onShowOverlayChange: (Boolean) -> Unit,
@@ -398,7 +411,8 @@ private fun MediaViewerPage(
         modifier = modifier,
     ) {
         val downloadedMedia by data.downloadedMedia
-        val showProgress = rememberShowProgress(downloadedMedia)
+        val streamingMedia by data.streamingMedia
+        var isStreamingBuffering by remember(data.mediaSource.safeUrl) { mutableStateOf(false) }
         val mediaValidationState by data.validationState.collectMediaState(data.mediaSource.safeUrl)
         val thumbnailValidationState by data.validationState.collectMediaState(data.thumbnailSource?.safeUrl)
 
@@ -407,6 +421,13 @@ private fun MediaViewerPage(
                 .fillMaxSize()
                 .navigationBarsPadding()
         ) {
+            val zoomableState = rememberZoomableState(
+                zoomSpec = ZoomSpec(maxZoomFactor = 4f, overzoomEffect = OverzoomEffect.NoLimits)
+            )
+            val localMediaViewState = rememberLocalMediaViewState(zoomableState)
+            val showProgress = rememberShowProgress(downloadedMedia) ||
+                (streamingMedia != null && isStreamingBuffering && !localMediaViewState.isReady)
+
             AnimatedVisibility(
                 visible = mediaValidationState.isLoading(),
                 modifier = Modifier.padding(top = containerPadding.calculateTopPadding()).align(Alignment.TopCenter),
@@ -428,10 +449,6 @@ private fun MediaViewerPage(
             }
 
             Box(contentAlignment = Alignment.Center) {
-                val zoomableState = rememberZoomableState(
-                    zoomSpec = ZoomSpec(maxZoomFactor = 4f, overzoomEffect = OverzoomEffect.NoLimits)
-                )
-                val localMediaViewState = rememberLocalMediaViewState(zoomableState)
                 val showThumbnail = !localMediaViewState.isReady
                 val playableState = localMediaViewState.playableState
                 val showError = downloadedMedia.isFailure()
@@ -471,6 +488,9 @@ private fun MediaViewerPage(
                         isUserSelected = isUserSelected,
                         audioFocus = audioFocus,
                         forPreview = false,
+                        streamingMedia = streamingMedia,
+                        onStreamingError = onStreamingError,
+                        onStreamingBufferingChanged = { isStreamingBuffering = it },
                     )
                     if (showThumbnail) {
                         ThumbnailView(
@@ -567,7 +587,8 @@ private fun MediaViewerTopBar(
     onInfoClick: () -> Unit,
 ) {
     val downloadedMedia by data.downloadedMedia
-    val actionsEnabled = downloadedMedia.isSuccess()
+    val streamingMedia by data.streamingMedia
+    val actionsEnabled = downloadedMedia.isSuccess() || streamingMedia != null
     val senderName = data.mediaInfo.senderName
     val dateSent = data.mediaInfo.dateSent
     TopAppBar(

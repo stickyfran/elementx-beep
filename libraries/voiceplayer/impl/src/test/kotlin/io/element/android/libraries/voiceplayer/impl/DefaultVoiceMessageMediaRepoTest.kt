@@ -142,7 +142,7 @@ private fun createDefaultVoiceMessageMediaRepo(
     mxcTools = FakeMxcTools(
         mxcUri2FilePathResult = mxcUri2FilePathResult,
     ),
-    matrixMediaLoader = matrixMediaLoader,
+    downloadCoordinator = VoiceMessageDownloadCoordinator(matrixMediaLoader),
     mediaSource = MediaSource(
         url = mxcUri,
         json = null

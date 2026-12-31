@@ -12,10 +12,8 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesBinding
-import io.element.android.libraries.core.extensions.mapCatchingExceptions
 import io.element.android.libraries.di.CacheDirectory
 import io.element.android.libraries.di.RoomScope
-import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.mxc.MxcTools
 import java.io.File
@@ -61,7 +59,7 @@ interface VoiceMessageMediaRepo {
 class DefaultVoiceMessageMediaRepo(
     @CacheDirectory cacheDir: File,
     mxcTools: MxcTools,
-    private val matrixMediaLoader: MatrixMediaLoader,
+    private val downloadCoordinator: VoiceMessageDownloadCoordinator,
     @Assisted private val mediaSource: MediaSource,
     @Assisted private val mimeType: String?,
     @Assisted private val filename: String?,
@@ -79,20 +77,13 @@ class DefaultVoiceMessageMediaRepo(
     override suspend fun getMediaFile(): Result<File> = when {
         cachedFile == null -> Result.failure(IllegalStateException("Invalid mxcUri."))
         cachedFile.exists() -> Result.success(cachedFile)
-        else -> matrixMediaLoader.downloadMediaFile(
-            source = mediaSource,
+        else -> downloadCoordinator.getOrDownload(
+            dest = cachedFile,
+            mediaSource = mediaSource,
             mimeType = mimeType,
             filename = filename,
-        ).mapCatchingExceptions {
-            it.use { mediaFile ->
-                val dest = cachedFile.apply { parentFile?.mkdirs() }
-                if (mediaFile.persist(dest.path)) {
-                    dest
-                } else {
-                    error("Failed to move file to cache.")
-                }
-            }
-        }
+            isPrefetch = false,
+        )
     }
 
     private val cachedFile: File? = mxcTools.mxcUri2FilePath(mediaSource.safeUrl)?.let {
@@ -103,4 +94,4 @@ class DefaultVoiceMessageMediaRepo(
 /**
  * Subdirectory of the application's cache directory where voice messages are stored.
  */
-private const val CACHE_VOICE_SUBDIR = "temp/voice"
+internal const val CACHE_VOICE_SUBDIR = "temp/voice"

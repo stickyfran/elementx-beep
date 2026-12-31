@@ -24,6 +24,7 @@ import io.element.android.libraries.mediaviewer.impl.local.image.MediaImageView
 import io.element.android.libraries.mediaviewer.impl.local.pdf.MediaPdfView
 import io.element.android.libraries.mediaviewer.impl.local.txt.TextFileView
 import io.element.android.libraries.mediaviewer.impl.local.video.MediaVideoView
+import io.element.android.libraries.mediaviewer.impl.viewer.StreamingMediaSource
 
 @Composable
 fun LocalMediaView(
@@ -39,6 +40,9 @@ fun LocalMediaView(
     isUserSelected: Boolean = false,
     localMediaViewState: LocalMediaViewState = rememberLocalMediaViewState(),
     mediaInfo: MediaInfo? = localMedia?.info,
+    streamingMedia: StreamingMediaSource? = null,
+    onStreamingError: (() -> Unit)? = null,
+    onStreamingBufferingChanged: ((Boolean) -> Unit)? = null,
 ) {
     val mimeType = mediaInfo?.mimeType
     when {
@@ -58,6 +62,9 @@ fun LocalMediaView(
             audioFocus = audioFocus,
             forPreview = forPreview,
             modifier = modifier,
+            streamingMedia = streamingMedia,
+            onStreamingError = onStreamingError,
+            onStreamingBufferingChanged = onStreamingBufferingChanged,
         )
         mimeType == MimeTypes.PlainText || mimeType == MimeTypes.Json -> TextFileView(
             localMedia = localMedia,
@@ -78,6 +85,9 @@ fun LocalMediaView(
             info = mediaInfo,
             audioFocus = audioFocus,
             modifier = modifier,
+            streamingMedia = streamingMedia,
+            onStreamingError = onStreamingError,
+            onStreamingBufferingChanged = onStreamingBufferingChanged,
         )
         else -> MediaFileView(
             localMediaViewState = localMediaViewState,
